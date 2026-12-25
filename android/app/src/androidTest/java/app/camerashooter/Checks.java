@@ -1,0 +1,156 @@
+package app.camerashooter;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.PermissionRequest;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.widget.TextView;
+import java.io.InputStream;
+import java.util.Collections;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Checks of the app's own code, run on a phone or emulator:
+    gradle :app:assembleDebug :app:assembleDebugAndroidTest, install both, then
+    adb shell am instrument -w app.camerashooter.test/app.camerashooter.Checks */
+public class Checks extends Instrumentation {
+    private static final String OURS = "https://appassets.androidplatform.net/";
+    private static final String CAMERA = PermissionRequest.RESOURCE_VIDEO_CAPTURE, SOUND = PermissionRequest.RESOURCE_AUDIO_CAPTURE;
+    private final StringBuilder report = new StringBuilder("\n");
+    private int bad;
+    private MainActivity app;
+
+    interface Check { void run() throws Throwable; }
+
+    @Override public void onCreate(Bundle b) { super.onCreate(b); start(); }
+
+    private void check(String name, Check c) {
+        Throwable[] wrong = new Throwable[1];
+        try { c.run(); } catch (Throwable t) { wrong[0] = t; }
+        if (wrong[0] != null) bad++;
+        report.append(wrong[0] == null ? "ok      " : "FAILED  ").append(name).append(wrong[0] == null ? "" : ": " + wrong[0]).append('\n');
+    }
+    private static void same(Object want, Object got) { if (want == null ? got != null : !want.equals(got)) throw new AssertionError("wanted " + want + ", got " + got); }
+    private void main(Check c) throws Throwable {
+        Throwable[] wrong = new Throwable[1];
+        runOnMainSync(() -> { try { c.run(); } catch (Throwable t) { wrong[0] = t; } });
+        if (wrong[0] != null) throw wrong[0];
+    }
+
+    static class Ask extends PermissionRequest {
+        final Uri from; final String[] what; String result = "waiting";
+        Ask(String from, String... what) { this.from = Uri.parse(from); this.what = what; }
+        @Override public Uri getOrigin() { return from; }
+        @Override public String[] getResources() { return what; }
+        @Override public void grant(String[] r) { result = "granted " + String.join(",", r); }
+        @Override public void deny() { result = "denied"; }
+    }
+    private static WebResourceRequest to(String url) {
+        return new WebResourceRequest() {
+            @Override public Uri getUrl() { return Uri.parse(url); }
+            @Override public boolean isForMainFrame() { return true; }
+            @Override public boolean isRedirect() { return false; }
+            @Override public boolean hasGesture() { return true; }
+            @Override public String getMethod() { return "GET"; }
+            @Override public Map<String, String> getRequestHeaders() { return Collections.emptyMap(); }
+        };
+    }
+    private WebResourceResponse get(String url) { return Files.answer(app.getAssets(), Uri.parse(url)); }
+
+    @Override public void onStart() {
+        Context phone = getTargetContext();
+        app = (MainActivity) startActivitySync(new Intent(phone, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+
+        check("every file the page asks for is in the app", () -> {
+            StringBuilder page = new StringBuilder();
+            byte[] part = new byte[8192];
+            try (InputStream in = get(Files.HOME).getData()) { for (int n; (n = in.read(part)) > 0; ) page.append(new String(part, 0, n, "ISO-8859-1")); }
+            Matcher m = Pattern.compile("(?:script src|stylesheet\" href)=\"([^\"]+)\"").matcher(page);
+            int files = 0;
+            while (m.find()) { files++; WebResourceResponse r = get(OURS + m.group(1)); if (r.getStatusCode() == 404 || r.getData().read() < 0) throw new AssertionError("missing " + m.group(1)); }
+            if (files < 20) throw new AssertionError("only " + files + " files");
+            same("font/woff2", get(OURS + "fonts/archivo.woff2").getMimeType());
+            same("text/javascript", get(OURS + "vendor/firebase.min.js").getMimeType());
+        });
+        check("nothing else is handed out", () -> {
+            same(404, get(OURS + "nothing.js").getStatusCode());
+            same(404, get(OURS + "../classes.js").getStatusCode());
+            same(404, get("http://appassets.androidplatform.net/index.html").getStatusCode());
+            same(null, get("https://example.com/a.js"));
+        });
+        check("it opens sideways", () -> same(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, phone.getPackageManager().getActivityInfo(app.getComponentName(), 0).screenOrientation));
+        check("other links open in another app, once", () -> {
+            IntentFilter web = new IntentFilter(Intent.ACTION_VIEW);
+            web.addDataScheme("https"); web.addCategory(Intent.CATEGORY_BROWSABLE); web.addCategory(Intent.CATEGORY_DEFAULT);
+            ActivityMonitor seen = addMonitor(web, new ActivityResult(Activity.RESULT_OK, null), true);
+            main(() -> same(false, app.new Pages().shouldOverrideUrlLoading(app.web, to(OURS + "index.html"))));
+            main(() -> same(true, app.new Pages().shouldOverrideUrlLoading(app.web, to("https://wa.me/?text=hi"))));
+            same(1, seen.getHits());
+            main(() -> same(true, app.new Pages().shouldOverrideUrlLoading(app.web, to("intent://x#Intent;scheme=https;end"))));
+            same(1, seen.getHits());
+            removeMonitor(seen);
+        });
+        check("the camera waits for the player's answer", () -> {
+            if (phone.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) throw new AssertionError("start this on a fresh install");
+            Ask first = new Ask(OURS, CAMERA), second = new Ask(OURS, CAMERA, SOUND), third = new Ask(OURS, CAMERA);
+            String[] camera = {Manifest.permission.CAMERA};
+            main(() -> app.new Asks().onPermissionRequest(first));
+            same("waiting", first.result);
+            /* The game asks again while Android's question is still on screen. */
+            main(() -> app.new Asks().onPermissionRequest(second));
+            waitForIdleSync();
+            same("denied", first.result);
+            same("waiting", second.result);
+            main(() -> app.onRequestPermissionsResult(MainActivity.ASK_CAMERA, camera, new int[] {PackageManager.PERMISSION_GRANTED}));
+            same("granted " + CAMERA, second.result);
+            main(() -> { app.waiting = third; app.onRequestPermissionsResult(MainActivity.ASK_CAMERA, camera, new int[] {PackageManager.PERMISSION_DENIED}); });
+            same("denied", third.result);
+        });
+        check("no camera for other sites, no microphone at all", () -> {
+            Ask other = new Ask("https://example.com/", CAMERA), sound = new Ask(OURS, SOUND);
+            main(() -> { app.new Asks().onPermissionRequest(other); app.new Asks().onPermissionRequest(sound); });
+            same("denied", other.result);
+            same("denied", sound.result);
+        });
+        check("vibrating and copying", () -> {
+            Bridge b = new Bridge(app);
+            b.buzz(30); b.buzz(-5); b.buzz(100000);
+            b.copy("ABC234");
+            waitForIdleSync();
+        });
+        check("sharing opens Android's share sheet", () -> {
+            ActivityMonitor seen = addMonitor(new IntentFilter(Intent.ACTION_CHOOSER), new ActivityResult(Activity.RESULT_OK, null), true);
+            new Bridge(app).share("Play with me");
+            waitForIdleSync();
+            same(1, seen.getHits());
+            removeMonitor(seen);
+        });
+        check("a lost page starts again twice, then explains itself", () -> main(() -> {
+            app.losses = 0;
+            for (int i = 0; i < 2; i++) { app.new Pages().onRenderProcessGone(app.web, null); if (app.web == null) throw new AssertionError("did not start again"); }
+            app.new Pages().onRenderProcessGone(app.web, null);
+            same(null, app.web);
+            TextView t = (TextView) ((android.view.ViewGroup) app.findViewById(android.R.id.content)).getChildAt(0);
+            if (!t.getText().toString().contains("WebView")) throw new AssertionError(t.getText());
+            app.onPause(); app.onResume();
+            t.performClick();
+            if (app.web == null) throw new AssertionError("a tap did not try again");
+        }));
+
+        Bundle out = new Bundle();
+        report.append(bad == 0 ? "ALL OK" : bad + " FAILED");
+        out.putString(REPORT_KEY_STREAMRESULT, report.toString());
+        finish(bad == 0 ? Activity.RESULT_OK : 1, out);
+    }
+}

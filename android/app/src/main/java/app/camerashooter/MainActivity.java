@@ -9,6 +9,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -21,6 +23,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.TextView;
 
 /** A full-screen window around the game. The game's own files are inside the app, in assets/www. */
 public class MainActivity extends Activity {
@@ -28,6 +31,10 @@ public class MainActivity extends Activity {
     WebView web;
     /** The game is waiting for the camera while Android asks the player. */
     PermissionRequest waiting;
+    private boolean asking;
+    /** How often the page was lost in a row, so a phone that cannot run it does not try for ever. */
+    int losses;
+    private long lastLoss;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -66,6 +73,20 @@ public class MainActivity extends Activity {
     }
 
 
+    /** Three losses in a row: say so. A tap tries again. */
+    private void giveUp() {
+        TextView t = new TextView(this);
+        t.setText(R.string.cannot_run);
+        t.setTextColor(0xFF13181A);
+        t.setTextSize(18);
+        t.setGravity(Gravity.CENTER);
+        t.setBackgroundColor(getColor(R.color.fog));
+        int gap = (int) (40 * getResources().getDisplayMetrics().density);
+        t.setPadding(gap, gap, gap, gap);
+        t.setOnClickListener(v -> { losses = 0; open(); });
+        setContentView(t);
+    }
+
     /** Hands the game its files, and sends every other link to the right app. */
     class Pages extends WebViewClient {
         @Override
@@ -91,8 +112,12 @@ public class MainActivity extends Activity {
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
             waiting = null;
+            web = null;
             view.destroy();
-            if (!isFinishing()) open();
+            long now = SystemClock.elapsedRealtime();
+            losses = losses > 0 && now - lastLoss < 120000 ? losses + 1 : 1;
+            lastLoss = now;
+            if (!isFinishing()) { if (losses < 3) open(); else giveUp(); }
             return true;
         }
     }
@@ -110,6 +135,9 @@ public class MainActivity extends Activity {
             } else {
                 if (waiting != null) waiting.deny();
                 waiting = request;
+                /* One question at a time: Android turns down a second one while the first is on screen. */
+                if (asking) return;
+                asking = true;
                 requestPermissions(new String[] {Manifest.permission.CAMERA}, ASK_CAMERA);
             }
         }
@@ -127,7 +155,9 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
-        if (code != ASK_CAMERA || waiting == null) return;
+        if (code != ASK_CAMERA) return;
+        asking = false;
+        if (waiting == null) return;
         PermissionRequest request = waiting;
         waiting = null;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) allow(request);
@@ -139,6 +169,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @SuppressLint("GestureBackNavigation")
     public void onBackPressed() {
+        if (web == null) { moveTaskToBack(true); return; }
         web.evaluateJavascript("Boolean(window.onAndroidBack && window.onAndroidBack())", handled -> {
             if (!"true".equals(handled)) moveTaskToBack(true);
         });
@@ -147,18 +178,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        web.onResume();
+        if (web != null) web.onResume();
     }
 
     @Override
     protected void onPause() {
-        web.onPause();
+        if (web != null) web.onPause();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        web.destroy();
+        if (web != null) web.destroy();
         super.onDestroy();
     }
 

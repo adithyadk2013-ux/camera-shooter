@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Camera Shooter</string>
+    <string name="cannot_run">The game could not start on this phone.\n\nUpdate \"Android System WebView\" and Chrome in the Play Store, then tap here to try again.</string>
     <color name="fog">#D3D7D2</color>
     <color name="red">#CC2A16</color>
     <style name="Game" parent="android:Theme.Material.Light.NoActionBar">

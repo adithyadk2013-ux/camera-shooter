@@ -22,6 +22,7 @@ android {
         targetSdk 36
         versionCode 1
         versionName '2.0'
+        testInstrumentationRunner 'app.camerashooter.Checks'
     }
     signingConfigs {
         if (keyFile.exists()) release {
@@ -39,11 +40,5 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets.main.assets.srcDir www
-    testOptions.unitTests.includeAndroidResources = true
 }
 tasks.named('preBuild') { dependsOn copyGame }
-
-dependencies {
-    testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.robolectric:robolectric:4.16'
-}

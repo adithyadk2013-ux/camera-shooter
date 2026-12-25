@@ -41,6 +41,7 @@ The second line refreshes the list of files that are saved for playing offline.
 ## Build the Android app
 
 Open the `android` folder in Android Studio, or run `gradle :app:assembleRelease` there.
+The checks in `android/app/src/androidTest` run on a phone or emulator; the first lines of `Checks.java` say how.
 Updates only install over an app signed with the same key, so keep `camera-shooter.p12` and `key.properties` safe.
 Put both in `android/` before building. They are never uploaded to GitHub.
 
