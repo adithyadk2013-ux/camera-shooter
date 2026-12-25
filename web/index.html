@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Camera Shooter 2</title>
+<meta name="claude:search" content="A first-person 3D wave survival shooter set in a foggy wasteland, or over your own camera view. Fight zombies, runners, drones, brutes and a giant boss with nine weapons, pick an upgrade after each wave, team up with friends or duel them by name. Works with touch, tilting the phone, or mouse and keyboard. Looks like a camcorder viewfinder. Also called: zombie shooter, FPS, AR shooting game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c9cdc8">
+<meta name="description" content="Survive the waves in a foggy wasteland, or in your own room through the camera.">
+<!-- web only -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Camera Shooter">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- /web only -->
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="in-menu loading">
+
+<video id="cam" autoplay muted playsinline disablepictureinpicture></video>
+<canvas id="gl"></canvas>
+<div id="film"></div>
+<div id="pain"></div>
+<canvas id="glass"></canvas>
+<div id="pad"></div>
+
+<!-- What you see while playing -->
+<div id="hud" hidden>
+  <div id="info">
+    <div class="line"><span class="rec">REC</span><span id="clock">0:00</span></div>
+    <div id="batt" role="img" aria-label="Health"><span><i id="hpbar"></i></span><b id="hp">100</b></div>
+    <div id="wave"></div>
+  </div>
+  <div id="tally"><b id="score">0</b><span id="combo"></span></div>
+  <button id="pausebtn" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+  <div id="boss" hidden><span></span><div><i></i></div></div>
+
+  <div id="stick" class="touch"><i></i></div>
+  <button id="fire" class="touch" aria-label="Fire"><i></i></button>
+  <button id="kit" class="round" aria-label="Grenade or medkit"><img alt=""><b></b><kbd>G</kbd></button>
+  <button id="reload" class="round touch" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 7.7 5.8l-2 .6A6 6 0 1 1 12 6v3l5-4-5-4z"/></svg></button>
+  <button id="scope" class="round touch" aria-label="Scope" hidden><svg viewBox="0 0 24 24"><path d="M11 2h2v3.1A7 7 0 0 1 18.9 11H22v2h-3.1A7 7 0 0 1 13 18.9V22h-2v-3.1A7 7 0 0 1 5.1 13H2v-2h3.1A7 7 0 0 1 11 5.1zm1 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm-1.2 3.8h2.4v2.4h-2.4z"/></svg></button>
+  <div id="slots"></div>
+  <div id="ammo"><b></b><span></span></div>
+  <div id="hint"></div>
+</div>
+
+<!-- Everything you can open -->
+<main id="menu">
+
+  <section id="home" class="screen">
+    <div class="lead">
+      <h1>Camera<br>Shooter</h1>
+      <p id="record">Something is walking out of the fog. Hold the road.</p>
+      <div class="go">
+        <button id="play" class="main">Play</button>
+        <button data-to="duel">Duel</button>
+        <button data-to="friends">Friends</button>
+      </div>
+      <div class="pick" id="worlds" role="radiogroup" aria-label="Where to play">
+        <button role="radio" data-v="arena">Wasteland</button><button role="radio" data-v="camera">Your room, by camera</button>
+      </div>
+    </div>
+    <nav class="corner">
+      <button data-to="awards">Awards</button>
+      <button data-to="settings">Settings</button>
+      <button id="install" hidden>Install app</button>
+    </nav>
+    <button id="kitbag" data-to="arms" aria-label="Change weapons"></button>
+    <label id="who">Name <input id="name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Player"></label>
+  </section>
+
+  <section id="arms" class="screen sheet" hidden>
+    <header><h2>Weapons</h2><button class="back">Done</button></header>
+    <div id="rack"></div>
+    <div class="field"><span>Jacket colour</span><div id="jackets" role="radiogroup" aria-label="Jacket colour"></div></div>
+  </section>
+
+  <section id="duel" class="screen sheet small" hidden>
+    <header><h2>Duel</h2><button class="back">Back</button></header>
+    <p>One round, 100 health each, no medkits. Type a name: if that player is here they get your challenge. If not, a bot takes the name.</p>
+    <div class="field"><label for="rival">Opponent</label><input id="rival" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Their name"></div>
+    <div class="field"><span>Bot skill</span><div class="pick levels" role="radiogroup" aria-label="Bot skill"></div></div>
+    <button id="challenge" class="main">Start duel</button>
+    <p class="note" id="duelnote" aria-live="polite"></p>
+  </section>
+
+  <section id="friends" class="screen sheet small" hidden>
+    <header><h2>Friends</h2><button class="back">Back</button></header>
+    <div id="nolink"><p>You are offline, so there is nobody to play with yet. Waves and bot duels work without a connection.</p></div>
+    <div id="lobby" hidden>
+      <div id="coderow">
+        <div id="hascode" hidden><span>Room code</span><b id="code"></b><button id="leave">Leave room</button></div>
+        <div id="nocode"><button id="make" class="main">Make a room</button><form id="joinform"><input id="joincode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" aria-label="Room code"><button>Join</button></form></div>
+      </div>
+      <ul id="people"></ul>
+      <p class="note" id="roomnote" aria-live="polite"></p>
+      <div class="go" id="invites"><button id="copy">Copy invite link</button><a id="whatsapp" class="btn" target="_blank" rel="noopener">Invite on WhatsApp</a><claude-share hidden><button>Give friends access</button></claude-share></div>
+      <button id="together" class="main">Play waves together</button>
+    </div>
+  </section>
+
+  <section id="settings" class="screen sheet small" hidden>
+    <header><h2>Settings</h2><button class="back">Done</button></header>
+    <div class="field"><span>Difficulty</span><div class="pick levels" role="radiogroup" aria-label="Difficulty"></div></div>
+    <div class="field"><label for="s-sens">Turning speed</label><input id="s-sens" type="range" min="0.4" max="2.2" step="0.1"></div>
+    <div class="field"><label for="s-sound">Sound</label><input id="s-sound" type="range" min="0" max="1" step="0.05"></div>
+    <label class="field"><span>Look around by moving the phone</span><input id="s-gyro" type="checkbox"></label>
+    <label class="field"><span>Real footsteps move you</span><input id="s-steps" type="checkbox"></label>
+    <label class="field"><span>Vibrate</span><input id="s-buzz" type="checkbox"></label>
+    <label class="field"><span>Left-handed buttons</span><input id="s-lefty" type="checkbox"></label>
+    <div class="field"><span>Graphics</span><div class="pick" id="s-quality" role="radiogroup" aria-label="Graphics"><button role="radio" data-v="auto">Auto</button><button role="radio" data-v="low">Low</button><button role="radio" data-v="medium">Medium</button><button role="radio" data-v="high">High</button></div></div>
+    <p class="note" id="sensornote"></p>
+    <div class="keys"><h3>Keyboard and mouse</h3><p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse to look, click to shoot, right click to scope, <kbd>R</kbd> reload, <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> or wheel to switch, <kbd>G</kbd> grenade or medkit, <kbd>Esc</kbd> pause.</p></div>
+  </section>
+
+  <section id="awards" class="screen sheet small" hidden>
+    <header><h2>Awards</h2><button class="back">Back</button></header>
+    <ul id="awardlist"></ul>
+    <dl id="stats"></dl>
+  </section>
+
+  <section id="perks" class="screen" hidden>
+    <h2>Pick an upgrade</h2>
+    <div id="perklist"></div>
+    <p id="perkclock"></p>
+  </section>
+
+  <section id="pause" class="screen sheet small" hidden>
+    <header><h2>Paused</h2></header>
+    <p class="note" id="pausenote"></p>
+    <div class="stack"><button id="resume" class="main">Keep playing</button><button id="restart">Restart</button><button data-to="settings">Settings</button><button id="exit">Exit to menu</button></div>
+  </section>
+
+  <section id="over" class="screen sheet small" hidden>
+    <header><h2 id="overhead"></h2></header>
+    <p id="overline"></p>
+    <dl id="result"></dl>
+    <div class="go"><button id="again" class="main">Play again</button><button id="brag">Share score</button><button id="overexit">Menu</button></div>
+  </section>
+</main>
+
+<div id="asked" role="alertdialog" aria-labelledby="askedline" hidden><p id="askedline"></p><div class="go"><button id="yes" class="main">Accept</button><button id="no">Not now</button></div></div>
+<div id="toast" aria-live="polite"></div>
+<div id="load"><p>Camera Shooter</p><div><i></i></div><span id="loadnote">Loading the wasteland</span></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/shapes.js"></script>
+<script src="js/models.js"></script>
+<script src="js/props.js"></script>
+<script src="js/world.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/guns.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/view.js"></script>
+<script src="js/device.js"></script>
+<script src="js/input.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/net.js"></script>
+<script src="js/link-claude.js"></script>
+<script src="js/link-firebase.js"></script>
+<script src="js/menu.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+/* The signing key is not part of the project. Put key.properties and the key file next to this
+   project's settings.gradle to build an update that phones accept over the version they have. */
+def keyFile = rootProject.file('key.properties')
+def key = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+
+/* The game itself lives in ../web and is copied in at every build. */
+def www = layout.buildDirectory.dir('game')
+def copyGame = tasks.register('copyGame', Sync) {
+    from('../../web') { exclude 'sw.js', 'manifest.webmanifest', 'icons/**' }
+    into www.map { it.dir('www') }
+}
+
+android {
+    namespace 'app.camerashooter'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.camerashooter'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '2.0'
+    }
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile rootProject.file(key['storeFile'])
+            storePassword key['storePassword']
+            keyAlias key['keyAlias']
+            keyPassword key['keyPassword']
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keyFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets.main.assets.srcDir www
+    testOptions.unitTests.includeAndroidResources = true
+}
+tasks.named('preBuild') { dependsOn copyGame }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

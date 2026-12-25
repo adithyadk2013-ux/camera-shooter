@@ -1,0 +1,8 @@
+dist/
+node_modules/
+.DS_Store
+key.properties
+*.p12
+*.jks
+*.apk
+claude/

@@ -1,0 +1,242 @@
+/* Camera Shooter - fingers, mouse, keys and the phone's own movement.
+   Every finger is followed on its own, so moving, turning and firing never clash. */
+(function () {
+  const CS = window.CS, { clamp, wrap } = CS, $ = (id) => document.getElementById(id);
+  const RAD = Math.PI / 180;
+
+  CS.Input = class Input {
+    /* app gets: act(name, data) for one-off things. Read move, turn and firing each frame. */
+    constructor(app, set) {
+      this.app = app;
+      this.set = set;
+      this.move = { x: 0, y: 0 };
+      this.keys = new Set();
+      this.fingers = new Map();
+      this.turnX = this.turnY = 0;
+      this.firing = false;
+      this.holding = false;
+      this.edge = 0;
+      this.gyro = { on: false, seen: 0, yaw: 0, pitch: 0, roll: 0 };
+      this.walk = { avg: 9.8, armed: true, at: 0, beats: 0 };
+      this.touchy(CS.device.touch);
+      this.fingersOn();
+      this.keysOn();
+      this.sensorsOn();
+    }
+
+    touchy(yes) {
+      if (this.isTouch === yes) return;
+      this.isTouch = yes;
+      document.body.classList.toggle('touchy', yes);
+      document.body.classList.toggle('mouse', !yes);
+    }
+    clear() {
+      this.keys.clear();
+      this.fingers.clear();
+      this.firing = this.holding = false;
+      this.move.x = this.move.y = 0;
+      this.turnX = this.turnY = this.edge = 0;
+      this.stick(null);
+      for (const id of ['fire', 'kit', 'reload', 'scope']) $(id).classList.remove('down');
+    }
+
+    /* ---------- fingers ---------- */
+    fingersOn() {
+      const pad = $('pad'), live = () => this.app.playing;
+      const grab = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch (x) { /* finger already gone */ } };
+      const drop = (e) => {
+        const f = this.fingers.get(e.pointerId);
+        if (!f) return;
+        this.fingers.delete(e.pointerId);
+        if (f.job === 'stick') { this.move.x = this.move.y = 0; this.stick(null); }
+        if (f.job === 'fire') { this.firing = [...this.fingers.values()].some((q) => q.job === 'fire'); $('fire').classList.toggle('down', this.firing); }
+        if (f.job === 'kit') { $('kit').classList.remove('down'); if (this.holding) { this.holding = false; if (e.type === 'pointerup') this.app.act('kit'); } }
+        /* A quick tap that did not slide fires at the spot you tapped. */
+        if (f.job === 'look' && e.type === 'pointerup' && !f.slid && performance.now() - f.at < 230 && live()) this.app.act('tap', { x: e.clientX, y: e.clientY });
+      };
+      const slide = (e) => {
+        const f = this.fingers.get(e.pointerId);
+        if (!f) return;
+        if (f.job === 'stick') { this.steer(f, e); return; }
+        if (!f.slid && Math.hypot(e.clientX - f.x0, e.clientY - f.y0) < 7) return;
+        f.slid = true;
+        this.turnX += e.clientX - f.x;
+        this.turnY += e.clientY - f.y;
+        f.x = e.clientX; f.y = e.clientY;
+      };
+      const start = (e, job) => { const f = { job, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), slid: false }; this.fingers.set(e.pointerId, f); return f; };
+
+      pad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (!live()) return;
+        if (e.pointerType === 'mouse') { this.touchy(false); this.mouseDown(e); return; }
+        this.touchy(true);
+        grab(pad, e);
+        const w = innerWidth, left = this.set.lefty ? e.clientX > w * 0.58 : e.clientX < w * 0.42;
+        if (left && e.clientY > innerHeight * 0.3 && ![...this.fingers.values()].some((f) => f.job === 'stick')) { const f = start(e, 'stick'); this.stick({ x: e.clientX, y: e.clientY }); this.steer(f, e); } else start(e, 'look');
+      });
+      const press = (id, job, down) => {
+        const b = $(id);
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!live()) return; if (e.pointerType !== 'mouse') this.touchy(true); grab(b, e); b.classList.add('down'); start(e, job); if (down) down(); });
+        b.addEventListener('pointermove', slide);
+        for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, (e) => { drop(e); if (job !== 'fire') b.classList.remove('down'); });
+      };
+      press('fire', 'fire', () => { this.firing = true; this.app.act('trigger'); });
+      press('kit', 'kit', () => { if (this.app.act('kitdown') === 'hold') this.holding = true; });
+      press('reload', 'press', () => this.app.act('reload'));
+      press('scope', 'press', () => this.app.act('scope'));
+      pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') return; slide(e); });
+      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, (e) => { if (e.pointerType === 'mouse') this.mouseUp(e); else drop(e); });
+      $('pausebtn').addEventListener('click', () => this.app.act('pause'));
+      for (const n of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(n, (e) => { if (!/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.id !== 'code') e.preventDefault(); });
+      document.addEventListener('touchmove', (e) => { if (live() && e.cancelable) e.preventDefault(); }, { passive: false });
+    }
+    steer(f, e) {
+      const reach = 48;
+      let x = (e.clientX - f.x0) / reach, y = (e.clientY - f.y0) / reach;
+      const len = Math.hypot(x, y);
+      /* Past the rim, the stick follows your thumb instead of running out of room. */
+      if (len > 1.35) { const k = (len - 1.35) * reach; f.x0 += (x / len) * k; f.y0 += (y / len) * k; }
+      if (len > 1) { x /= len; y /= len; }
+      const l = Math.hypot(x, y), k = l < 0.14 ? 0 : (l - 0.14) / 0.86 / l;
+      this.move.x = x * k; this.move.y = -y * k;
+      $('stick').firstElementChild.style.transform = `translate(${x * 36}px,${y * 36}px)`;
+    }
+    stick(at) {
+      const s = $('stick');
+      if (!at) { s.style.transform = ''; s.style.opacity = ''; s.firstElementChild.style.transform = ''; return; }
+      s.style.transform = '';
+      const r = s.getBoundingClientRect(), half = r.width / 2;
+      s.style.transform = `translate(${clamp(at.x, half * 0.7, innerWidth - half * 0.7) - r.left - half}px,${clamp(at.y, half, innerHeight - half * 0.7) - r.top - half}px)`;
+      s.style.opacity = 1;
+    }
+
+    /* ---------- mouse ---------- */
+    mouseDown(e) {
+      if (!this.locked) this.lock();
+      if (e.button === 0) { this.firing = true; this.app.act('trigger'); }
+      if (e.button === 2) this.app.act('scope', true);
+    }
+    mouseUp(e) { if (e.button === 0 || e.type !== 'pointerup') this.firing = false; if (e.button === 2) this.app.act('scope', false); }
+    lock() {
+      if (this.isTouch || this.locked || this.noLock) return;
+      try { const p = $('pad').requestPointerLock(); if (p && p.catch) p.catch((e) => { if (e && e.name !== 'AbortError') this.noLock = this.noLock || e.name === 'SecurityError' || e.name === 'NotSupportedError'; }); } catch (e) { this.noLock = true; }
+    }
+    unlock() { this.wantFree = true; if (document.pointerLockElement) document.exitPointerLock(); }
+    keysOn() {
+      document.addEventListener('pointerlockchange', () => {
+        const was = this.locked;
+        this.locked = Boolean(document.pointerLockElement);
+        this.edge = 0;
+        if (was && !this.locked && !this.wantFree) this.app.act('pause');
+        this.wantFree = false;
+      });
+      document.addEventListener('mousemove', (e) => {
+        if (!this.app.playing || this.isTouch || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return;
+        /* Some browsers report one wild jump when the pointer is caught. */
+        if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+        this.turnX += e.movementX; this.turnY += e.movementY;
+        /* Where the page may not catch the pointer, resting it at the side keeps turning. */
+        const k = e.clientX / innerWidth;
+        this.edge = this.locked ? 0 : k < 0.07 ? (k - 0.07) / 0.07 : k > 0.93 ? (k - 0.93) / 0.07 : 0;
+      });
+      const map = { KeyR: 'reload', Escape: 'pause', KeyP: 'pause', KeyQ: 'last' };
+      addEventListener('keydown', (e) => {
+        if (!this.app.playing) { if (e.code === 'Escape') this.app.act('back'); return; }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
+        if (e.repeat) return;
+        if (this.isTouch) this.touchy(false);
+        this.keys.add(e.code);
+        if (map[e.code]) this.app.act(map[e.code]);
+        if (/^(Digit|Numpad)[1-3]$/.test(e.code)) this.app.act('slot', +e.code.slice(-1) - 1);
+        if (e.code === 'KeyG' || e.code === 'Digit4') { if (this.app.act('kitdown') === 'hold') this.holding = true; }
+        if (e.code === 'Space') { this.firing = true; this.app.act('trigger'); }
+        this.fromKeys();
+      });
+      addEventListener('keyup', (e) => {
+        this.keys.delete(e.code);
+        if ((e.code === 'KeyG' || e.code === 'Digit4') && this.holding) { this.holding = false; if (this.app.playing) this.app.act('kit'); }
+        if (e.code === 'Space') this.firing = false;
+        this.fromKeys();
+      });
+      let wheelAt = 0;
+      addEventListener('wheel', (e) => { const now = performance.now(); if (!this.app.playing || now - wheelAt < 130 || Math.abs(e.deltaY) < 4) return; wheelAt = now; this.app.act('wheel', Math.sign(e.deltaY)); }, { passive: true });
+      addEventListener('blur', () => this.clear());
+    }
+    fromKeys() {
+      if (this.isTouch) return;
+      const k = (...c) => (c.some((q) => this.keys.has(q)) ? 1 : 0);
+      this.move.x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
+      this.move.y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
+    }
+
+    /* ---------- the phone's own movement ---------- */
+    sensorsOn() {
+      const g = this.gyro, name = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+      const read = (e) => {
+        if (e.alpha === null || e.beta === null || e.gamma === null) return;
+        const p = CS.tiltToLook(e.alpha, e.beta, e.gamma, (screen.orientation && screen.orientation.angle) || window.orientation || 0);
+        const now = performance.now();
+        if (now - g.seen > 1500) g.fresh = true;
+        g.seen = now; g.raw = p;
+      };
+      this.listen = () => { if (this.listening) return; this.listening = true; addEventListener(name, read); addEventListener('devicemotion', (e) => this.footstep(e)); };
+    }
+    get tilting() { return this.set.gyro && performance.now() - this.gyro.seen < 1500; }
+
+    /* Real steps: two beats in a walking rhythm are needed before any count, so a
+       tap on the screen or a bump never walks you into a zombie.                  */
+    footstep(e) {
+      const a = e.accelerationIncludingGravity, w = this.walk;
+      if (!a || a.x === null || !this.app.playing || !this.set.steps) return;
+      const m = Math.hypot(a.x, a.y, a.z), d = m - w.avg, now = performance.now();
+      w.avg = w.avg * 0.92 + m * 0.08;
+      if (d < 0) w.armed = true;
+      if (!w.armed || d < 1.15 || now - w.at < 290) return;
+      const gap = now - w.at;
+      w.armed = false; w.at = now;
+      w.beats = gap < 1100 ? w.beats + 1 : 0;
+      if (w.beats < 1) return;
+      const metres = d > 5 ? 1.05 : 0.62;
+      if (w.beats === 1) this.app.act('step', metres);
+      this.app.act('step', metres);
+    }
+
+    /* How far to turn this frame, in radians. */
+    turn(dt, me, fovY, real) {
+      const s = this.set, zoom = me.scoped ? me.gun.def.zoom || 1 : 1;
+      const per = this.isTouch ? ((fovY * RAD) / innerHeight) * 1.55 * s.sens : 0.0021 * s.sens;
+      const x = this.turnX * per + this.edge * 2.4 * dt, y = this.turnY * per;
+      this.turnX = this.turnY = 0;
+      const yaw0 = me.yaw, pitch0 = me.pitch, g = this.gyro;
+      me.yaw = wrap(me.yaw - x / zoom);
+      let pitch = me.pitch - y / zoom;
+      let roll = 0;
+      if (this.tilting && g.raw) {
+        if (g.fresh) { g.fresh = false; g.yaw = g.raw.yaw; g.pitch = g.raw.pitch; g.roll = g.raw.roll; }
+        const k = 1 - Math.exp(-dt * 26), dy = wrap(g.raw.yaw - g.yaw) * k, dp = (g.raw.pitch - g.pitch) * k;
+        g.yaw = wrap(g.yaw + dy); g.pitch += dp; g.roll += wrap(g.raw.roll - g.roll) * k;
+        me.yaw = wrap(me.yaw + dy);
+        pitch += dp;
+        /* Over the camera the picture has to match the room exactly. */
+        if (real) { g.off = clamp((g.off || 0) - y / zoom, -0.3, 0.3); pitch = g.pitch + g.off; roll = g.roll; }
+      }
+      me.pitch = clamp(pitch, -1.25, 1.25);
+      this.roll = roll;
+      return { x: wrap(yaw0 - me.yaw) / Math.max(dt, 1e-3), y: (pitch0 - me.pitch) / Math.max(dt, 1e-3) };
+    }
+  };
+
+  /* Where the back of the phone points, from the three angles it reports. */
+  CS.tiltToLook = function (alpha, beta, gamma, turned = 0) {
+    const a = alpha * RAD, b = beta * RAD, g = gamma * RAD, s = turned * RAD;
+    const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
+    /* The phone's own right, up and out-of-the-screen directions, as east, north, up. */
+    const X = [ca * cg - sa * sb * sg, sa * cg + ca * sb * sg, -cb * sg], Y = [-sa * cb, ca * cb, sb], Z = [ca * sg + sa * sb * cg, sa * sg - ca * sb * cg, cb * cg];
+    const look = [-Z[0], -Z[1], -Z[2]], cs = Math.cos(s), sn = Math.sin(s);
+    /* "Right" as you see it, after the picture has turned with the phone. */
+    const right = [0, 1, 2].map((i) => X[i] * cs - Y[i] * sn), up = [0, 1, 2].map((i) => X[i] * sn + Y[i] * cs);
+    return { yaw: Math.atan2(-look[0], look[1]), pitch: Math.asin(clamp(look[2], -1, 1)), roll: Math.atan2(right[2], up[2]) };
+  };
+})();

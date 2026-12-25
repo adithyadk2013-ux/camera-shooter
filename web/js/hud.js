@@ -1,0 +1,266 @@
+/* Camera Shooter - the viewfinder: everything drawn flat on top of the 3D picture. */
+(function () {
+  const CS = window.CS, { clamp, lerp, damp, wrap } = CS, $ = (id) => document.getElementById(id);
+  const TAU = Math.PI * 2, FACE = "Archivo, 'Helvetica Neue', Arial, sans-serif";
+
+  CS.Hud = class Hud {
+    constructor() {
+      this.cv = $('glass');
+      this.g = this.cv.getContext('2d');
+      this.shown = {};
+      this.reset();
+    }
+    reset() {
+      this.pops = [];
+      this.cuts = [];
+      this.hits = 0;
+      this.headHit = false;
+      this.big = null;
+      this.tips = [];
+      this.pain = 0;
+      this.gap = 10;
+      this.killed = 0;
+      this.time = 0;
+      this.text('hint', '');
+    }
+    resize(w, h) {
+      this.w = w; this.h = h;
+      this.k = Math.min(2, window.devicePixelRatio || 1);
+      this.cv.width = Math.round(w * this.k);
+      this.cv.height = Math.round(h * this.k);
+      this.u = clamp(Math.min(w, h) / 420, 0.85, 1.5);
+      /* The dark ring seen through a scope is drawn once, then reused. */
+      this.lens = null;
+    }
+
+    /* Only touch the page when a value has really changed. */
+    text(id, v) { if (this.shown[id] === v) return; this.shown[id] = v; $(id).textContent = v; }
+    flag(id, name, on) { const k = id + '.' + name; if (this.shown[k] === on) return; this.shown[k] = on; $(id).classList.toggle(name, on); }
+    bar(id, v) { v = Math.round(clamp(v, 0, 1) * 200) / 200; if (this.shown[id] === v) return; this.shown[id] = v; $(id).style.transform = `scaleX(${v})`; }
+    hide(id, on) { const k = id + '.hide'; if (this.shown[k] === on) return; this.shown[k] = on; $(id).hidden = on; }
+
+    /* ---------- moments ---------- */
+    hit(head) { this.hits = 1; this.headHit = head; }
+    kill() { this.killed = 1; }
+    pop(at, dmg, kind) {
+      /* A burst of shotgun pellets or rifle fire adds up in one number. */
+      const near = this.pops.find((p) => p.t < 0.22 && p.kind === kind && Math.hypot(p.x - at[0], p.z - at[2]) < 0.9);
+      if (near) { near.n += dmg; near.t = Math.min(near.t, 0.08); return; }
+      if (this.pops.length > 16) this.pops.shift();
+      this.pops.push({ x: at[0], y: at[1], z: at[2], n: dmg, kind, t: 0, side: Math.random() - 0.5 });
+    }
+    score(at, points, text) { this.pops.push({ x: at[0], y: at[1] + 0.35, z: at[2], text: '+' + points + (text ? ' ' + text : ''), kind: 'score', t: 0, side: 0 }); }
+    hurt(dmg, x, z) { this.pain = Math.min(1, this.pain + 0.25 + dmg / 45); this.cuts.push({ x, z, t: 0 }); if (this.cuts.length > 5) this.cuts.shift(); }
+    banner(text, sub = '', time = 2.4) { this.big = { text, sub, t: 0, time }; }
+    tip(text, time = 2.6) { this.tips = this.tips.filter((q) => q.text !== text); this.tips.push({ text, t: 0, time }); if (this.tips.length > 3) this.tips.shift(); }
+
+    /* ---------- the parts that are ordinary page elements ---------- */
+    panel(s) {
+      const { me, game } = s, gun = me.gun, low = me.hp <= 30;
+      const sec = Math.floor(game.time);
+      this.text('clock', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'));
+      this.text('hp', String(Math.ceil(me.hp)));
+      this.bar('hpbar', me.hp / me.maxHp);
+      this.flag('batt', 'weak', low);
+      this.text('wave', s.line);
+      this.text('score', me.score.toLocaleString('en'));
+      this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
+      const melee = Boolean(gun.def.reach), clip = me.magSize();
+      const key = melee ? 'blade' : gun.mag + '/' + (gun.spare === Infinity ? '∞' : gun.spare) + (me.reloading > 0 ? 'r' : '');
+      if (this.shown.ammo !== key) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity ? '∞' : gun.spare); }
+      this.flag('ammo', 'low', !melee && gun.mag <= clip * 0.25);
+      this.text('kitn', String(me.kit.count));
+      this.flag('kit', 'none', me.kit.count <= 0);
+      this.hide('scope', !gun.def.zoom);
+      if (this.shown.slot !== me.slot) { this.shown.slot = me.slot; [...$('slots').children].forEach((b, i) => b.setAttribute('aria-pressed', i === me.slot)); }
+      const boss = game.foes.find((f) => f.kind === 'boss' && !f.dead);
+      this.hide('boss', !boss);
+      if (boss) { const b = $('boss').querySelector('i'), v = Math.round((boss.hp / boss.max) * 200) / 200; if (this.shown.bossv !== v) { this.shown.bossv = v; b.style.transform = `scaleX(${v})`; $('boss').firstElementChild.textContent = CS.ENEMIES.boss.name; } }
+      this.pain = Math.max(0, this.pain - s.dt * 1.4);
+      const red = Math.round(clamp(this.pain + (low && me.alive ? 0.32 + Math.sin(this.time * 6) * 0.1 : 0) + (me.alive ? 0 : 0.7), 0, 1) * 50) / 50;
+      if (this.shown.red !== red) { this.shown.red = red; $('pain').style.opacity = red; }
+    }
+
+    write(text, x, y, size, weight = 700, color = '#fff', wide = 100, fit = false) {
+      const g = this.g;
+      const face = () => { g.font = `${weight} ${Math.round(size)}px ${FACE}`; if ('fontStretch' in g) g.fontStretch = wide > 105 ? 'expanded' : 'normal'; };
+      face();
+      if (fit) { const long = g.measureText(text).width; if (long > this.w * 0.9) { size *= (this.w * 0.9) / long; face(); } }
+      g.lineWidth = clamp(size * 0.15, 2.5, 6);
+      g.strokeStyle = 'rgba(8,11,12,.6)';
+      g.strokeText(text, x, y);
+      g.fillStyle = color;
+      g.fillText(text, x, y);
+    }
+
+    /* s: { me, game, view, dt, line, names, holding, touch } */
+    update(s) {
+      const { me, game, view, dt } = s, g = this.g, { w, h, u } = this, cx = w / 2, cy = h / 2;
+      this.time += dt;
+      this.panel(s);
+      g.setTransform(this.k, 0, 0, this.k, 0, 0);
+      g.clearRect(0, 0, w, h);
+      g.textAlign = 'center';
+      g.textBaseline = 'alphabetic';
+      g.lineJoin = 'round';
+
+      const scoped = me.scoped && view.zoom > 1.9;
+      if (scoped) this.scope(cx, cy);
+      else this.frame(w, h, u);
+
+      /* ---- bars and names over heads ---- */
+      for (const f of game.foes) {
+        const rival = f.kind === 'human', def = CS.ENEMIES[f.kind], since = view.t - (f.seenHurt === undefined ? -9 : f.seenHurt);
+        if (f.kind === 'boss' || (!rival && since > 2.6) || f.y < -0.5) continue;
+        const p = view.place(f.x, f.y + def.height * (def.scale ? 1 : 1) + 0.28, f.z);
+        if (!p) continue;
+        if (rival && !game.clear(view.eye.x, view.eye.y, view.eye.z, f.x, 1.5, f.z)) continue;
+        const d = Math.hypot(f.x - view.eye.x, f.z - view.eye.z), wide = clamp((210 * view.zoom) / d, 26, 84) * u, a = rival ? 1 : clamp((2.6 - since) * 2, 0, 1);
+        this.health(p.x, p.y, wide, f.hp / f.max, a, false);
+        if (rival) this.write(f.name || 'Rival', p.x, p.y - 8 * u, 14 * u, 700);
+      }
+      for (const q of game.players) {
+        if (q.me) continue;
+        const p = view.place(q.x, (q.alive ? 1.82 : 0.6) + 0.3, q.z);
+        if (!p) continue;
+        this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true);
+        this.write(q.alive ? q.name : q.name + ' is down', p.x, p.y - 8 * u, 14 * u, 700, q.alive ? '#fff' : '#ff9a8a');
+      }
+
+      if (me.alive) this.threats(s, cx, cy, u);
+
+      /* ---- numbers that fly off ---- */
+      this.pops = this.pops.filter((p) => (p.t += dt) < 0.85);
+      for (const p of this.pops) {
+        const at = view.place(p.x, p.y, p.z);
+        if (!at) continue;
+        const a = clamp((0.85 - p.t) * 4, 0, 1), rise = (1 - Math.exp(-p.t * 5)) * 34 * u, big = p.kind === 'head' ? 25 : p.kind === 'score' ? 16 : p.kind === 'blast' ? 23 : 19;
+        g.globalAlpha = a;
+        this.write(p.text || Math.round(p.n), at.x + p.side * 46 * u * Math.min(1, p.t * 4), at.y - rise - 10, big * u * (1 + Math.max(0, 0.09 - p.t) * 5), 800, p.kind === 'head' ? '#ffd84a' : p.kind === 'blast' ? '#ffb07a' : p.kind === 'score' ? '#d9f2dc' : '#fff');
+        g.globalAlpha = 1;
+      }
+
+      /* ---- where the pain came from ---- */
+      this.cuts = this.cuts.filter((c) => (c.t += dt) < 1.1);
+      for (const c of this.cuts) {
+        const a = -wrap(Math.atan2(-(c.x - me.x), -(c.z - me.z)) - me.yaw) - Math.PI / 2, r = 92 * u;
+        g.globalAlpha = 1 - c.t / 1.1;
+        g.strokeStyle = '#ff3b28'; g.lineWidth = 9 * u; g.lineCap = 'round';
+        g.beginPath(); g.arc(cx, cy, r, a - 0.32, a + 0.32); g.stroke();
+        g.globalAlpha = 1; g.lineCap = 'butt';
+      }
+
+      if (me.alive && !scoped) this.reticle(s, cx, cy, u);
+      if (this.hits > 0) {
+        const r = (8 + (1 - this.hits) * 5) * u, l = 7 * u;
+        g.strokeStyle = this.headHit ? '#ffd84a' : '#fff'; g.lineWidth = 2.6; g.globalAlpha = this.hits;
+        g.beginPath();
+        for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { g.moveTo(cx + a * r, cy + b * r); g.lineTo(cx + a * (r + l), cy + b * (r + l)); }
+        g.stroke(); g.globalAlpha = 1;
+        this.hits = Math.max(0, this.hits - dt * 5.5);
+      }
+
+      this.words(dt, cx, h, u);
+    }
+
+    health(x, y, wide, v, a, friend) {
+      const g = this.g, h = 5;
+      g.globalAlpha = a;
+      g.fillStyle = 'rgba(8,11,12,.6)';
+      g.fillRect(x - wide / 2 - 1.5, y - 1.5, wide + 3, h + 3);
+      g.fillStyle = friend ? '#7fe08f' : v > 0.35 ? '#fff' : '#ff5a44';
+      g.fillRect(x - wide / 2, y, wide * clamp(v, 0, 1), h);
+      g.globalAlpha = 1;
+    }
+
+    /* Four corner brackets, like a camcorder. */
+    frame(w, h, u) {
+      const g = this.g, m = Math.max(12, Math.min(w, h) * 0.03), l = 26 * u;
+      const st = this.safe || (this.safe = getComputedStyle(document.documentElement)), px = (n) => parseFloat(st.getPropertyValue(n)) || 0;
+      const L = Math.max(m, px('--sl')), R = w - Math.max(m, px('--sr')), T = m, B = h - m;
+      g.strokeStyle = 'rgba(255,255,255,.72)'; g.lineWidth = 2;
+      g.beginPath();
+      for (const [x, y, a, b] of [[L, T, 1, 1], [R, T, -1, 1], [L, B, 1, -1], [R, B, -1, -1]]) { g.moveTo(x + a * l, y); g.lineTo(x, y); g.lineTo(x, y + b * l); }
+      g.stroke();
+    }
+
+    /* The focus square. It opens up as your aim gets worse and closes on a target. */
+    reticle(s, cx, cy, u) {
+      const { me, dt } = s, g = this.g, gun = me.gun.def;
+      const wide = (gun.spread || 0.012) + me.bloom + Math.hypot(me.vx, me.vz) * 0.0018, px = this.h / ((s.view.camera.fov * Math.PI) / 180);
+      this.gap = damp(this.gap, clamp(wide * px * 1.5, 9, 78) + (s.locked ? -2 : 0), 18, dt);
+      const r = this.gap, l = 7 * u;
+      g.lineWidth = 2;
+      for (const [w, c] of [[4.2, 'rgba(8,11,12,.42)'], [2, s.locked ? '#ff4a35' : '#fff']]) {
+        g.lineWidth = w; g.strokeStyle = c;
+        g.beginPath();
+        if (gun.reach) { g.arc(cx, cy, 13 * u, -2.5, -0.64); } else for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(cx + a * r, cy + b * (r - l)); g.lineTo(cx + a * r, cy + b * r); g.lineTo(cx + a * (r - l), cy + b * r); }
+        g.stroke();
+      }
+      g.fillStyle = s.locked ? '#ff4a35' : '#fff';
+      g.beginPath(); g.arc(cx, cy, 1.9, 0, TAU); g.fill();
+      if (me.reloading > 0 && me.reloadFor) { g.strokeStyle = 'rgba(8,11,12,.45)'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r + 13 * u, 0, TAU); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 13 * u, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reloading / me.reloadFor)); g.stroke(); }
+    }
+
+    /* Arrows for enemies you cannot see. The ones about to hit you are red. */
+    threats(s, cx, cy, u) {
+      const { me, game, view } = s, g = this.g, half = Math.atan(Math.tan((view.camera.fov * Math.PI) / 360) * view.camera.aspect);
+      const list = [];
+      for (const f of game.foes) {
+        if (f.dead || f.y < -1) continue;
+        const dx = f.x - me.x, dz = f.z - me.z, off = wrap(Math.atan2(-dx, -dz) - me.yaw);
+        if (Math.abs(off) < half * 0.96) continue;
+        list.push({ off, d: Math.hypot(dx, dz), hot: f.state === 'attack' || f.state === 'charge' || f.state === 'throw' });
+      }
+      list.sort((a, b) => a.d - b.d);
+      const rx = Math.min(this.w * 0.36, 330 * u), ry = Math.min(this.h * 0.36, 190 * u);
+      for (const t of list.slice(0, 5)) {
+        const a = -t.off, x = cx + Math.sin(a) * rx, y = cy - Math.cos(a) * ry, size = (t.d < 5 ? 13 : 10) * u;
+        g.save();
+        g.translate(x, y); g.rotate(Math.atan2(Math.sin(a) * rx, Math.cos(a) * ry));
+        g.globalAlpha = clamp(1.3 - t.d / 20, 0.3, 1);
+        g.beginPath(); g.moveTo(0, -size); g.lineTo(size * 0.9, size * 0.55); g.lineTo(0, size * 0.1); g.lineTo(-size * 0.9, size * 0.55); g.closePath();
+        g.lineWidth = 3; g.strokeStyle = 'rgba(8,11,12,.55)'; g.stroke();
+        g.fillStyle = t.hot || t.d < 3 ? '#ff3b28' : '#fff'; g.fill();
+        g.restore();
+      }
+    }
+
+    scope(cx, cy) {
+      const g = this.g, { w, h } = this, r = Math.min(w, h) * 0.44;
+      if (!this.lens) {
+        const c = (this.lens = document.createElement('canvas'));
+        c.width = w; c.height = h;
+        const q = c.getContext('2d');
+        q.fillStyle = '#07090a'; q.beginPath(); q.rect(0, 0, w, h); q.arc(cx, cy, r, 0, TAU, true); q.fill('evenodd');
+        const s = q.createRadialGradient(cx, cy, r * 0.72, cx, cy, r);
+        s.addColorStop(0, 'rgba(7,9,10,0)'); s.addColorStop(0.75, 'rgba(7,9,10,.35)'); s.addColorStop(1, 'rgba(7,9,10,1)');
+        q.fillStyle = s; q.beginPath(); q.arc(cx, cy, r + 1, 0, TAU); q.fill();
+        q.strokeStyle = 'rgba(8,10,11,.95)';
+        q.lineWidth = 1.4; q.beginPath(); q.moveTo(cx - r, cy); q.lineTo(cx + r, cy); q.moveTo(cx, cy - r); q.lineTo(cx, cy + r); q.stroke();
+        q.lineWidth = 6; q.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1]]) { q.moveTo(cx + a * r, cy + b * r); q.lineTo(cx + a * r * 0.52, cy + b * r * 0.52); } q.stroke();
+        q.lineWidth = 1.6; q.beginPath(); for (let i = 1; i < 5; i++) { const d = i * r * 0.1; q.moveTo(cx - 5, cy + d); q.lineTo(cx + 5, cy + d); q.moveTo(cx + d, cy - 5); q.lineTo(cx + d, cy + 5); q.moveTo(cx - d, cy - 5); q.lineTo(cx - d, cy + 5); } q.stroke();
+      }
+      g.drawImage(this.lens, 0, 0, w, h);
+      g.fillStyle = '#ff3b28'; g.beginPath(); g.arc(cx, cy, 2.4, 0, TAU); g.fill();
+    }
+
+    words(dt, cx, h, u) {
+      const g = this.g, b = this.big;
+      if (b) {
+        b.t += dt;
+        const a = Math.min(clamp(b.t * 6, 0, 1), clamp((b.time - b.t) * 3, 0, 1)), z = 1 + Math.max(0, 0.16 - b.t) * 1.6;
+        g.globalAlpha = a;
+        this.write(b.text, cx, h * 0.29, clamp(this.w * 0.09, 40, 82) * z, 840, '#fff', 118, true);
+        if (b.sub) this.write(b.sub, cx, h * 0.29 + 30 * u, 18 * u, 650, '#fff', 100, true);
+        g.globalAlpha = 1;
+        if (b.t > b.time) this.big = null;
+      }
+      let y = h * (b ? 0.44 : 0.3);
+      this.tips = this.tips.filter((t) => (t.t += dt) < t.time);
+      for (const t of this.tips) { g.globalAlpha = Math.min(clamp(t.t * 7, 0, 1), clamp((t.time - t.t) * 3, 0, 1)); this.write(t.text, cx, y, 20 * u, 750, '#fff', 100, true); y += 27 * u; }
+      g.globalAlpha = 1;
+    }
+  };
+  CS.Hud.lerp = lerp;
+})();

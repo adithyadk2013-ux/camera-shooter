@@ -1,0 +1,186 @@
+package app.camerashooter;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+/** A full-screen window around the game. The game's own files are inside the app, in assets/www. */
+public class MainActivity extends Activity {
+    static final int ASK_CAMERA = 1;
+    WebView web;
+    /** The game is waiting for the camera while Android asks the player. */
+    PermissionRequest waiting;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams p = getWindow().getAttributes();
+            p.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(p);
+        }
+        open();
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void open() {
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.fog));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setHapticFeedbackEnabled(false);
+        web.setOnLongClickListener(v -> true);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setTextZoom(100);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.addJavascriptInterface(new Bridge(this), "CSAndroid");
+        web.setWebViewClient(new Pages());
+        web.setWebChromeClient(new Asks());
+        setContentView(web);
+        web.loadUrl(Files.HOME);
+    }
+
+
+    /** Hands the game its files, and sends every other link to the right app. */
+    class Pages extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            return Files.answer(getAssets(), request.getUrl());
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            Uri to = request.getUrl();
+            if (Files.ours(to)) return false;
+            if (request.isForMainFrame() && "https".equals(to.getScheme())) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, to).addCategory(Intent.CATEGORY_BROWSABLE));
+                } catch (ActivityNotFoundException e) {
+                    new Bridge(MainActivity.this).toast("No app can open this link");
+                }
+            }
+            return true;
+        }
+
+        /** Android closed the page to save memory: start it again instead of crashing. */
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            waiting = null;
+            view.destroy();
+            if (!isFinishing()) open();
+            return true;
+        }
+    }
+
+    /** Only the camera, and only for the game's own page. */
+    class Asks extends WebChromeClient {
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            boolean camera = false;
+            for (String r : request.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) camera = true;
+            if (!camera || !Files.ours(request.getOrigin())) {
+                request.deny();
+            } else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                allow(request);
+            } else {
+                if (waiting != null) waiting.deny();
+                waiting = request;
+                requestPermissions(new String[] {Manifest.permission.CAMERA}, ASK_CAMERA);
+            }
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(PermissionRequest request) {
+            if (request == waiting) waiting = null;
+        }
+    }
+
+    static void allow(PermissionRequest request) {
+        request.grant(new String[] {PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code != ASK_CAMERA || waiting == null) return;
+        PermissionRequest request = waiting;
+        waiting = null;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) allow(request);
+        else request.deny();
+    }
+
+    /** Back pauses the game or closes a screen. On the first screen it leaves the app. */
+    @Override
+    @SuppressWarnings("deprecation")
+    @SuppressLint("GestureBackNavigation")
+    public void onBackPressed() {
+        web.evaluateJavascript("Boolean(window.onAndroidBack && window.onAndroidBack())", handled -> {
+            if (!"true".equals(handled)) moveTaskToBack(true);
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        web.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) fill();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void fill() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c == null) return;
+            c.hide(WindowInsets.Type.systemBars());
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
+}

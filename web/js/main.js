@@ -1,0 +1,525 @@
+/* Camera Shooter - ties everything together and keeps the clock. */
+(function () {
+  const CS = window.CS, T = window.THREE, { clamp } = CS, $ = (id) => document.getElementById(id), store = CS.store, device = CS.device;
+  const EVENTS = { rest: 3 };
+
+  class App {
+    constructor() {
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, steps: true, buzz: true, lefty: false, quality: 'auto', level: 1, world: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 } };
+      const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
+      /* Anything odd in what was saved falls back to a sensible choice. */
+      set.loadout = Object.fromEntries(CS.SLOTS.map((s) => [s.id, s.picks.includes((set.loadout || {})[s.id]) ? set.loadout[s.id] : s.picks[0]]));
+      set.level = CS.LEVELS[set.level] ? set.level : 1;
+      set.look = CS.JACKETS[set.look] ? set.look : 0;
+      set.best = { ...base.best, ...set.best }; set.total = { ...base.total, ...set.total };
+      const got = store.json('ach', []);
+      this.got = Array.isArray(got) ? got : [];
+      this.sound = new CS.Sound();
+      this.sound.volume = set.sound;
+      this.hud = new CS.Hud();
+      this.input = new CS.Input(this, set);
+      this.net = new CS.Net(this);
+      this.menu = new CS.Menu(this);
+      this.overlay = 'home';
+      this.idle = true;
+      this.scale = 1;
+      this.slow = { n: 0, ms: 0, bad: 0 };
+      this.last = 0;
+      this.dress();
+    }
+    save() { store.set('cs2', JSON.stringify(this.set)); }
+    get name() { return CS.cleanName($('name').value); }
+    get playing() { return !this.idle && !this.overlay; }
+    get solo() { return !this.net.mode; }
+    dress() {
+      document.body.classList.toggle('lefty', this.set.lefty);
+      if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look]); }
+      this.net.last = '';
+    }
+
+    /* ================= getting ready ================= */
+
+    async boot() {
+      const step = async (k, text) => { $('load').querySelector('i').style.transform = `scaleX(${k})`; if (text) $('loadnote').textContent = text; await new Promise((r) => { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); }); };
+      await step(0.1);
+      let renderer;
+      try { renderer = CS.makeRenderer($('gl')); } catch (e) { $('loadnote').textContent = 'This browser cannot draw 3D (WebGL is off). Try Chrome, Edge, Firefox or Safari.'; return; }
+      this.renderer = renderer;
+      renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.pause(); this.dead = true; this.menu.toast('The picture was lost. Reloading.'); setTimeout(() => location.reload(), 1600); });
+      const chip = (() => { try { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch (e) { return ''; } })();
+      const mem = navigator.deviceMemory || 8, cores = navigator.hardwareConcurrency || 8;
+      this.guess = /swiftshader|llvmpipe|software|basic render/i.test(chip) || mem <= 2 ? 'low' : device.touch && (mem <= 4 || cores <= 6 || /mali-[gt][0-7]\d?\b|adreno.*[3-5]\d\d/i.test(chip)) ? 'medium' : 'high';
+      await step(0.2, 'Laying out the weapons');
+      this.pics = CS.takePictures(renderer);
+      await step(0.4, 'Raising the fog');
+      await this.build('arena');
+      await step(0.85, 'Waking something up');
+      this.view.warm();
+      this.menu.show('home');
+      this.slots();
+      addEventListener('resize', () => this.fit());
+      addEventListener('orientationchange', () => setTimeout(() => this.fit(), 250));
+      document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(); this.sound.rest(); } else if (this.sound.ac) this.sound.wake(); });
+      this.fit();
+      this.idleGame();
+      this.last = performance.now();
+      const loop = (now) => { requestAnimationFrame(loop); if (!this.dead) this.frame(now); };
+      requestAnimationFrame(loop);
+      await step(1);
+      document.body.classList.remove('loading');
+      this.doors();
+    }
+
+    /* Connections and install buttons turn up later, when they are ready. */
+    async doors() {
+      device.peek().then(() => { if (this.menu.at === 'home') this.menu.home(); this.sensorNote(); });
+      try { if (sessionStorage.getItem('cs2back')) { sessionStorage.removeItem('cs2back'); this.menu.toast('Allowed. Press Play to start.'); } } catch (e) { /* only a nicety */ }
+      try {
+        const link = device.kind === 'claude' ? await CS.claudeLink() : await CS.firebaseLink();
+        if (link) {
+          this.net.use(link);
+          link.onstate = (s) => { if (s === 'lost') { this.menu.roomNote('This room closed. Make a new one.'); this.closeRoom(); } if (s === 'break' && this.net.mode) this.hud.tip('Connection lost, trying again'); };
+          const code = CS.readCode(location.hash.slice(1));
+          if (link.codes && code) { this.menu.open('friends'); this.openRoom(code); }
+          if (link.codes) addEventListener('hashchange', () => { const c = CS.readCode(location.hash.slice(1)); if (c && c !== link.code && this.idle) { this.menu.open('friends'); this.openRoom(c); } });
+        }
+      } catch (e) { console.warn('Friends are unavailable:', e); }
+      const b = $('install');
+      if (device.kind === 'claude') {
+        const d = await device.use('desktop');
+        try { if (d && d.install && (await d.install.state()) === 'available') { b.hidden = false; b.onclick = () => d.install.request(); } } catch (e) { /* not in this window */ }
+      } else if (device.kind === 'web') {
+        const alone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+        addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); b.hidden = false; b.onclick = async () => { b.hidden = true; e.prompt(); }; });
+        if (!alone && /iphone|ipad/i.test(navigator.userAgent)) { b.hidden = false; b.onclick = () => this.menu.toast('In Safari, tap Share, then Add to Home Screen.'); }
+        if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+    }
+    sensorNote() { $('sensornote').textContent = device.kind === 'claude' && !device.can('motion') ? "Claude's phone app does not let pages use the camera or motion. Open this page in your phone's browser for those." : ''; }
+
+    async build(kind) {
+      const level = this.set.quality === 'auto' ? this.guess : this.set.quality;
+      if (this.view) this.view.dispose();
+      this.scale = 1;
+      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look] });
+      this.view.video = $('cam');
+      this.level = level;
+      this.fit();
+    }
+    async requality() { await this.build(this.view.kind); this.view.warm(); this.idleGame(); }
+
+    fit() {
+      const w = innerWidth, h = innerHeight;
+      if (!this.view || !w || !h) return;
+      const q = CS.QUALITY[this.level];
+      this.view.resize(w, h, Math.min(devicePixelRatio || 1, q.ratio) * this.scale);
+      this.hud.resize(w, h);
+      this.dirty = true;
+    }
+
+    slots() {
+      const box = $('slots');
+      box.textContent = '';
+      for (let i = 0; i < 3; i++) { const b = document.createElement('button'), img = document.createElement('img'), k = document.createElement('kbd'); k.textContent = i + 1; img.alt = ''; b.append(img, k); b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.act('slot', i); }); box.append(b); }
+      $('kit').querySelector('b').id = 'kitn';
+    }
+
+    /* ================= the scene behind the menu ================= */
+
+    idleGame() {
+      if (!this.idle) return;
+      const g = (this.demo = new CS.Game({ world: this.view.kind, seed: 7 }));
+      g.clock = 1e9;
+      this.view.restart(g);
+      this.view.world.setMood('day', true);
+      if (this.view.kind !== 'arena') return;
+      const walk = [['zombie', 1.5, -9.5, 1.9, 0.4, 0.42, 3], ['zombie', 4.2, -12.5, 3.6, -1.6, 0.36, 12], ['brute', 3.4, -15.2, 4.2, -5.5, 0.3, 4], ['zombie', -1, -13, 0.6, -3, 0.38, 21], ['drone', 6, -9, 3, -3, 0.5, 5]];
+      this.walkers = walk.map(([kind, x0, z0, x1, z1, v, look], i) => { const f = g.spawn(kind, { x: x0, z: z0 }, { remote: true, quiet: true, look }); f.state = 'move'; f.t = 9; return { f, x0, z0, x1, z1, v, k: 0.32 + i * 0.13 }; });
+    }
+    idleStep(dt) {
+      const v = this.view, t = (this.idleT = (this.idleT || 0) + dt), tall = innerHeight > innerWidth;
+      for (const w of this.walkers || []) {
+        const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0);
+        w.k += (w.v * dt) / len;
+        if (w.k > 1 && w.f.kind !== 'drone') w.k = 1;
+        const k = w.f.kind === 'drone' ? 0.5 + Math.sin(t * 0.3) * 0.5 : w.k;
+        w.f.tx = w.x0 + (w.x1 - w.x0) * k; w.f.tz = w.z0 + (w.z1 - w.z0) * k;
+        w.f.tyaw = Math.atan2((tall ? 0 : -0.4) - w.f.x, 6.4 - w.f.z);
+        if (w.f.x === w.x0 && w.f.z === w.z0) { w.f.x = w.f.tx; w.f.z = w.f.tz; }
+      }
+      this.demo.step(dt);
+      v.eye.set(tall ? 1.2 : 0.1, 1.32, 5.4);
+      v.camera.position.copy(v.eye);
+      v.camera.rotation.set(tall ? -0.25 : 0.03 + Math.sin(t * 0.23) * 0.008, (tall ? -0.05 : 0.02) + Math.sin(t * 0.17) * 0.02, Math.sin(t * 0.2) * 0.004);
+      v.sound.ear = { x: v.eye.x, z: v.eye.z, yaw: 0 };
+      v.update(dt, null, {});
+      v.render(false);
+    }
+
+    /* ================= starting ================= */
+
+    /* Straight from a tap: this is the only moment phones let us ask for things. */
+    async ready(camera) {
+      this.sound.wake();
+      const motion = device.touch && (this.set.gyro || this.set.steps) && device.can('motion');
+      device.fill();
+      const got = await device.allow(camera, motion);
+      if (got.motion || (device.kind !== 'claude' && motion)) this.input.listen();
+      return got;
+    }
+    async askMotion() { if (!device.can('motion')) { this.menu.toast("Motion is not available here. Try your phone's browser."); return; } const got = await device.allow(false, true); if (got.motion) this.input.listen(); }
+
+    async play() {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const camera = this.set.world === 'camera', got = await this.ready(camera);
+        await this.start({ mode: 'survival', world: camera && got.camera ? 'camera' : 'arena', wanted: camera });
+      } finally { this.busy = false; }
+    }
+    /* A duel with whoever has that name, or with a bot that borrows it. */
+    async callOut(text) {
+      const want = String(text || '').trim().toLowerCase(), p = want && [...this.net.people.values()].find((q) => q.name.toLowerCase() === want);
+      if (p) { this.net.challenge(p.id); this.menu.duelNote(`Challenge sent to ${p.name}. Waiting for an answer.`); this.ready(false); return; }
+      if (this.busy) return;
+      this.busy = true;
+      try { await this.ready(false); await this.start({ mode: 'duel', world: 'arena', bot: CS.cleanName(text, 'Rook') }); } finally { this.busy = false; }
+    }
+    async duel({ rival, gid, side }) { this.menu.asked(null); await this.ready(false); await this.start({ mode: 'duel', world: 'arena', net: 'duel', rival, gid, side }); }
+    async together() {
+      if (this.busy) return;
+      this.busy = true;
+      try { const wait = this.ready(false); const o = this.net.together(); await wait; await this.start({ mode: 'survival', world: 'arena', net: 'coop', gid: o.gid, guest: o.guest, level: o.guest ? o.level : this.set.level }); } finally { this.busy = false; }
+    }
+    async openRoom(code) {
+      const link = this.net.link;
+      if (!link || !link.codes) return;
+      this.menu.roomNote('Connecting');
+      try { await link.open(code); this.menu.roomNote(''); if (device.kind === 'web') try { history.replaceState(null, '', '#' + code); } catch (e) { /* the code is on screen anyway */ } } catch (e) { console.warn(e); this.menu.roomNote('Could not connect. Check your internet and try again.'); }
+      this.net.use(link);
+    }
+    async closeRoom() { const link = this.net.link; if (!link || !link.codes) return; await link.close(); if (device.kind === 'web') try { history.replaceState(null, '', location.pathname); } catch (e) { /* harmless */ } this.net.use(link); }
+
+    async start(opt) {
+      this.net.leave();
+      this.opt = opt;
+      const kind = opt.world, video = $('cam');
+      let real = false;
+      if (kind === 'camera') { real = await device.openCamera(video); if (!real) opt.world = 'arena'; }
+      if (opt.wanted && !real) this.menu.toast(device.kind === 'claude' ? "The camera is not available here, so you're in the wasteland. Try your phone's browser." : "No camera, so you're in the wasteland.");
+      if (!real) device.closeCamera(video);
+      document.body.classList.toggle('real', real);
+      if (this.view.kind !== opt.world) { await this.build(opt.world); this.view.warm(); }
+
+      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level });
+      const load = { ...this.set.loadout };
+      if (opt.mode === 'duel') load.utility = 'grenade';
+      const me = new CS.Player(game, load, this.net.myId || 'me', this.name);
+      if (opt.net === 'coop') { const n = this.net.people.size; me.x += opt.guest ? 1.4 + (n % 3) : 0; }
+      if (opt.mode === 'duel') { const far = opt.side ? -1 : 1; me.x = far * 1.6; me.z = far > 0 ? 7.6 : -9.2; me.yaw = far > 0 ? 0 : Math.PI; me.kit.count = 2; }
+      game.slide(me, 0.36);
+      game.players.push(me);
+      this.game = game; this.me = me;
+      this.idle = false;
+      this.demo = this.walkers = null;
+      this.ended = null;
+      this.heads = 0;
+      this.offer = null;
+      this.input.clear();
+      this.input.gyro.fresh = true; this.input.gyro.off = 0;
+      this.hud.reset();
+      this.view.restart(game);
+      this.view.world.setMood(CS.moodFor(1), true);
+      this.view.lift = this.view.veer = this.view.tiltV = this.view.fall = 0;
+      this.view.zoom = 1;
+      game.on((type, d) => { if (this.game === game && this['on_' + type]) this['on_' + type](d); });
+      if (opt.net) this.net.enter(game, opt);
+      if (opt.bot) game.spawn('human', { x: -1.2, z: -9.4 }, { name: opt.bot, look: (this.set.look + 3) % 8 });
+      if (opt.mode === 'duel') this.hud.banner(opt.bot || (this.net.people.get(opt.rival) || {}).name || 'Duel', 'Get ready', 2.6);
+      /* What is in your hands, on the buttons. */
+      [...$('slots').children].forEach((b, i) => { b.querySelector('img').src = this.pics[me.guns[i].id]; b.setAttribute('aria-label', me.guns[i].def.name); });
+      $('kit').querySelector('img').src = this.pics[me.kit.id];
+      this.hud.shown = {};
+      this.hints();
+      this.uncover();
+      this.set.total.games++;
+      this.save();
+      device.awake(true);
+      if (device.kind === 'web' && !(history.state && history.state.play)) try { history.pushState({ play: 1 }, ''); } catch (e) { /* the back button just leaves */ }
+    }
+    hints() {
+      if (this.set.total.games > 3) return;
+      const t = this.input.isTouch;
+      $('hint').textContent = t ? `Left thumb walks. Slide the ${this.input.tilting ? 'screen or tilt your phone' : 'screen'} to look. Hold the red button to fire.` : 'WASD to walk, mouse to look, click to fire, R to reload, G for your utility.';
+      clearTimeout(this.hintT);
+      this.hintT = setTimeout(() => { $('hint').textContent = ''; }, 9000);
+    }
+
+    /* ================= screens over the game ================= */
+
+    uncover() {
+      this.overlay = null;
+      document.body.classList.remove('in-menu');
+      document.body.classList.add('playing');
+      $('hud').hidden = false;
+      this.input.clear();
+      if (!this.input.isTouch) this.input.lock();
+    }
+    cover(id) {
+      this.overlay = id;
+      document.body.classList.remove('playing');
+      this.input.clear();
+      this.input.unlock();
+      this.menu.trail = [];
+    }
+    pause() {
+      if (!this.playing || this.ended) return;
+      this.cover('pause');
+      $('pausenote').textContent = this.net.mode ? 'Your friends are still playing. You can be hurt while this is open.' : '';
+      $('restart').hidden = Boolean(this.net.mode);
+      this.menu.show('pause');
+    }
+    resume() { if (this.idle) return; this.sound.wake(); if (this.offer) { this.cover('perks'); this.offerAgain(); return; } this.uncover(); device.awake(true); if (device.touch) device.fill(); }
+    async again() {
+      if (this.busy) return;
+      const o = this.opt;
+      if (o.net === 'coop') { this.net.leave(); this.together(); return; }
+      if (o.net === 'duel') { const p = this.net.people.get(o.rival); if (!p) { this.menu.toast('They have left.'); return; } this.net.leave(); this.net.challenge(p.id); $('overline').textContent = `Rematch sent to ${p.name}. Waiting for an answer.`; return; }
+      this.busy = true;
+      try { this.sound.wake(); await this.start({ ...o, world: o.wanted && this.view.kind === 'camera' ? 'camera' : o.world }); } finally { this.busy = false; }
+    }
+    async exit() {
+      this.net.leave();
+      this.idle = true;
+      this.game = this.me = null;
+      this.ended = null;
+      this.cover('home');
+      document.body.classList.add('in-menu');
+      document.body.classList.remove('real');
+      $('hud').hidden = true;
+      $('pain').style.opacity = 0;
+      device.closeCamera($('cam'));
+      device.awake(false);
+      this.menu.show('home');
+      if (this.view.kind !== 'arena') { await this.build('arena'); this.view.warm(); }
+      this.idleGame();
+      this.dress();
+    }
+    /* The Back button on Android. Returns true if there was something to close. */
+    goBack() {
+      if (this.playing) { this.pause(); return true; }
+      if (this.menu.at === 'pause') { this.resume(); return true; }
+      if (this.menu.at === 'perks') return true;
+      if (this.menu.at === 'over') { this.exit(); return true; }
+      if (this.menu.at !== 'home') { this.menu.back(); return true; }
+      return false;
+    }
+
+    /* ================= buttons and keys ================= */
+
+    ray(x, y) {
+      const me = this.me, v = this.view, o = [me.x, me.eye, me.z];
+      let yaw = me.yaw + (me.veer || 0), pitch = me.pitch + (me.lift || 0);
+      if (x !== undefined) { const p = new T.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(v.camera).sub(v.camera.position).normalize(); return { o, d: [p.x, p.y, p.z] }; }
+      const c = Math.cos(pitch);
+      return { o, d: [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c] };
+    }
+    get slack() { return this.input.isTouch ? 1 : 0.35; }
+
+    act(name, data) {
+      const me = this.me;
+      if (name === 'back') { this.goBack(); return ''; }
+      if (!this.playing || !me) return '';
+      switch (name) {
+        case 'trigger': me.fire(this.ray(), this.slack); break;
+        case 'tap': me.fire(this.ray(data.x, data.y), this.slack); break;
+        case 'pause': this.pause(); break;
+        case 'reload': me.reload(); break;
+        case 'slot': me.equip(data); break;
+        case 'last': me.equip(me.last === undefined ? 1 : me.last); break;
+        case 'wheel': me.equip((me.slot + data + 3) % 3); break;
+        case 'scope': if (me.gun.def.zoom) { const on = data === undefined ? !me.scoped : data; me.aim(on); } break;
+        case 'step': if (me.alive) { me.stride(data); this.sound.play(me.steps % 2 ? 'step1' : 'step2', { vol: 0.3 }); } break;
+        case 'kitdown': if (me.kit.id === 'grenade' && me.kit.count > 0 && me.alive) return 'hold'; me.useKit(this.ray()); break;
+        case 'kit': me.useKit(this.ray()); break;
+        default:
+      }
+      return '';
+    }
+
+    /* ================= what happens in the game ================= */
+
+    award(name) {
+      if (this.got.includes(name)) return;
+      this.got.push(name);
+      store.set('ach', JSON.stringify(this.got));
+      this.hud.tip('Award: ' + name, 3.6);
+      this.sound.play('award', { vol: 0.8 });
+    }
+    buzz(ms) { if (this.set.buzz && this.input.isTouch) device.buzz(ms); }
+
+    on_wave({ wave, boss }) {
+      if (this.offer) this.takePerk(this.offer[Math.floor(Math.random() * this.offer.length)].id);
+      this.hud.banner('Wave ' + wave, boss ? 'The Scrap Titan is coming. Hit the glowing core.' : wave === 1 ? 'Here they come' : '');
+      this.sound.play('wave', { vol: 0.9 });
+      if (this.view.kind === 'arena') this.view.world.setMood(CS.moodFor(wave));
+      this.me.waveHurt = 0;
+      if (wave >= 5) this.award('Survivor');
+    }
+    on_cleared({ wave }) {
+      const me = this.me, clean = me.alive && me.waveHurt === 0;
+      me.resupply(wave);
+      if (clean) { me.score += 250; this.hud.tip('Not a scratch: +250'); }
+      this.hud.banner('Clear', '', 1.5);
+      this.sound.play('clear', { vol: 0.8 });
+      const pool = CS.PERKS.filter((p) => me.perks.filter((q) => q === p.id).length < (p.id === 'reload' || p.id === 'speed' ? 3 : 5)), list = [];
+      while (list.length < 3 && pool.length) list.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      /* Very long runs can own every upgrade there is. */
+      if (!list.length) return;
+      this.offer = list;
+      if (this.solo) this.game.hold = true;
+      const game = this.game;
+      setTimeout(() => { if (this.game === game && this.offer === list && this.playing) { this.cover('perks'); this.offerAgain(); } }, 1300);
+    }
+    offerAgain() { this.menu.perks(this.offer, (id) => { this.takePerk(id); if (this.solo) this.game.clock = Math.min(this.game.clock, EVENTS.rest); if (this.overlay === 'perks') this.uncover(); }); }
+    takePerk(id) {
+      this.offer = null;
+      if (this.game) this.game.hold = false;
+      this.me.addPerk(id);
+      const p = CS.PERKS.find((q) => q.id === id);
+      this.hud.tip(p.name + ': ' + p.text, 3);
+      this.sound.play('take', { vol: 0.8 });
+      if (this.overlay === 'perks') this.uncover();
+    }
+    on_go() { this.hud.banner('Fight', '', 1.3); this.sound.play('wave', { vol: 0.8, rate: 1.3 }); }
+    on_kill({ foe, info }) {
+      const me = this.me;
+      if (foe.kind === 'human') { this.set.total.duels++; this.finish({ won: true, name: foe.name }); return; }
+      if (info.by !== me.id) return;
+      const head = info.part === 'head' || info.part === 'eye', points = me.credit(foe, info);
+      this.sound.play('dead', { vol: 0.6 });
+      this.hud.score(info.at || [foe.x, foe.y + 1, foe.z], points, head ? 'headshot' : '');
+      this.award('First Blood');
+      this.set.total.kills++;
+      if (me.heads >= 10) this.award('Headhunter');
+      if (me.kills >= 50) this.award('Slayer');
+      if (me.streak % 10 === 0 || me.streak === 5) this.hud.tip(me.streak + ' kill streak');
+      if (foe.kind === 'boss') this.hud.tip('Scrap Titan down', 3.5);
+    }
+    on_multikill({ kills }) { this.hud.tip(kills + ' in one blast'); }
+    on_ouch({ dmg }) { this.buzz(clamp(dmg * 4, 20, 140)); if (this.overlay === 'perks' && this.net.mode) this.menu.toast('You are being hit'); }
+    on_down() { this.buzz([90, 50, 160]); if (this.game.players.some((p) => !p.me && p.alive)) this.hud.banner('Down', 'You are back when the wave is cleared', 4); }
+    on_shot({ weapon, by }) { if (by === this.me.id) this.buzz(weapon === 'rifle' ? 12 : weapon === 'pistol' ? 18 : 32); }
+    on_empty() { this.hud.tip('Out of ammo'); }
+    on_nokit() { this.hud.tip(this.me.kit.id === 'grenade' ? 'No grenades left' : 'No medkits left'); }
+    on_full() { this.hud.tip('Health is already full'); }
+    on_heal() { this.hud.tip('+' + this.me.kit.def.heal + ' health'); }
+    on_take({ drop, mine }) { if (mine) { this.hud.tip(drop.type === 'health' ? '+30 health' : drop.type === 'ammo' ? 'Ammo' : this.me.kit.id === 'grenade' ? '+1 grenade' : '+1 medkit'); this.buzz(15); } }
+    on_host() { this.hud.tip('The host left. The game goes on.', 3); }
+    on_over() { this.finish({ won: false }); }
+    joined(name) { this.hud.tip(name + ' joined', 3); this.award('Squad Up'); }
+    left(name) { this.hud.tip(name + ' left', 3); }
+
+    finish(r) {
+      if (this.ended || !this.game) return;
+      this.ended = r;
+      const { game, me, set } = this, duel = this.opt.mode === 'duel', rival = r.name || this.opt.bot || (this.net.foe && this.net.foe.name) || 'Your rival';
+      if (duel) game.phase = 'over';
+      if (duel && this.net.mode) this.award('Squad Up');
+      const best = !duel && (game.wave > set.best.wave || (game.wave === set.best.wave && me.score > set.best.score));
+      if (!duel) set.best = { wave: Math.max(set.best.wave, game.wave), score: Math.max(set.best.score, me.score) };
+      this.save();
+      this.offer = null;
+      if (r.won) this.sound.play('award', { vol: 1 });
+      const aim = me.shots ? Math.round((me.hits / me.shots) * 100) + '%' : '0%';
+      const show = () => {
+        if (this.game !== game) return;
+        this.cover('over');
+        if (duel) this.menu.result({ head: r.won ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : r.won ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : `${rival} got you.`, facts: [['Shots', me.shots], ['Aim', aim]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
+        else this.menu.result({ head: best && game.wave > 1 ? 'New best run' : `Wave ${game.wave || 1} got you`, line: best && game.wave > 1 ? `You reached wave ${game.wave}.` : `Your best is wave ${set.best.wave}, ${set.best.score.toLocaleString('en')} points.`, facts: [['Score', me.score], ['Kills', me.kills], ['Headshots', me.heads], ['Aim', aim]], canShare: true });
+      };
+      this.lastRun = { wave: game.wave || 1, score: me.score };
+      setTimeout(show, r.won ? 1700 : 2100);
+    }
+    brag() { const r = this.lastRun || this.set.best; return `I reached wave ${r.wave} with ${r.score.toLocaleString('en')} points in Camera Shooter.`; }
+    link(invite) {
+      const own = /^https?:$/.test(location.protocol) && device.kind === 'web' ? location.origin + location.pathname.replace(/index\.html$/, '') : '';
+      const site = CS.CONFIG.site || own, code = this.net.link && this.net.link.code;
+      return site && site + (invite && code ? '#' + code : '');
+    }
+    /* The app opens on its own, not from a link, so the code is written out as well. */
+    invite() {
+      const code = this.net.link && this.net.link.code, link = this.link(true);
+      return 'Play Camera Shooter with me.' + (code ? ' Room code: ' + code : '') + (link ? ' ' + link : '');
+    }
+
+    /* ================= every frame ================= */
+
+    frame(now) {
+      const raw = (now - this.last) / 1000;
+      this.last = now;
+      let dt = clamp(raw, 0, 0.1);
+      this.pace(raw);
+      this.net.update(dt);
+      if (this.idle) { this.idleStep(dt); return; }
+      const { game, me, view, input } = this, still = this.overlay && !this.net.mode && this.overlay !== 'over';
+      if (still) { if (!this.dirty && this.overlay !== 'perks') return; dt = 0; this.dirty = false; }
+      let turn = { x: 0, y: 0 };
+      if (dt) {
+        if (this.playing && me.alive) {
+          /* On touch, turning eases off a little while you are on a target. */
+          if (input.isTouch && this.locked) { input.turnX *= 0.68; input.turnY *= 0.68; }
+          turn = input.turn(dt, me, view.camera.fov, view.world.real);
+          if (input.firing && !me.queued) me.fire(this.ray(), this.slack);
+        } else input.turnX = input.turnY = 0;
+        const cuts = Math.max(1, Math.ceil(dt / 0.034)), stop = { x: 0, y: 0 };
+        for (let i = 0; i < cuts && this.game === game; i++) { me.step(dt / cuts, this.playing ? input.move : stop); game.step(dt / cuts); }
+        if (this.game !== game) return;
+      }
+      const ray = this.ray();
+      if (this.playing && me.alive && (this.lookN = (this.lookN || 0) + 1) % 3 === 0) { const h = game.trace(ray.o, ray.d, { slack: (me.gun.def.assist || 0.02) * this.slack, range: me.gun.def.reach || 60 }); this.locked = h.hits.length > 0; }
+      view.update(dt, me, { ray, holding: input.holding, turnX: turn.x, turnY: turn.y, roll: view.world.real && input.tilting ? input.roll : 0 });
+      if (view.world.real) this.lookRound(dt);
+      view.render(me.alive);
+      if (this.overlay === 'perks') { $('perkclock').textContent = this.net.mode ? `Next wave in ${Math.max(0, Math.ceil(game.clock))}` : ''; if (still) return; }
+      const line = this.opt.mode === 'duel' ? (game.phase === 'rest' ? 'Starts in ' + Math.ceil(game.clock) : 'Duel') : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
+      this.hud.update({ me, game, view, dt, line, locked: this.locked });
+    }
+
+    /* Match the light in your room, twice a second. */
+    lookRound(dt) {
+      if ((this.lookIn = (this.lookIn || 0) - dt) > 0) return;
+      this.lookIn = 0.5;
+      const v = $('cam');
+      if (!v.videoWidth) return;
+      try {
+        const c = this.tiny || (this.tiny = Object.assign(document.createElement('canvas'), { width: 8, height: 8 })), g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(v, 0, 0, 8, 8);
+        const d = g.getImageData(0, 0, 8, 8).data, s = [0, 0, 0];
+        for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) s[k] += d[i + k];
+        this.view.world.setRoom(s[0] / 16320, s[1] / 16320, s[2] / 16320);
+      } catch (e) { /* keep the last light */ }
+      if (v.videoWidth !== this.vw) { this.vw = v.videoWidth; this.fit(); }
+    }
+
+    /* Slower phones get a slightly softer picture rather than a stutter. */
+    pace(raw) {
+      if (this.set.quality !== 'auto' || document.hidden || raw > 0.5) return;
+      const s = this.slow;
+      s.n++; s.ms += raw * 1000;
+      if (s.ms < 1600) return;
+      const each = s.ms / s.n;
+      s.n = s.ms = 0;
+      s.bad = each > 23 ? s.bad + 1 : 0;
+      if (s.bad < 2) return;
+      s.bad = 0;
+      if (this.scale > 0.62) { this.scale = Math.max(0.6, this.scale - 0.15); this.fit(); } else if (this.level !== 'low') { this.level = this.level === 'high' ? 'medium' : 'low'; this.view.world.trim(this.level); this.scale = 0.85; this.fit(); }
+    }
+  }
+
+  CS.App = App;
+  const app = (CS.app = new App());
+  window.onAndroidBack = () => app.goBack();
+  addEventListener('popstate', () => { if (app.playing) { app.pause(); try { history.pushState({ play: 1 }, ''); } catch (e) { /* fine */ } } });
+  app.boot().catch((e) => { console.error(e); $('loadnote').textContent = 'Something went wrong while loading. Please reload the page.'; });
+})();

@@ -1,0 +1,197 @@
+/* Camera Shooter - every sound, made from scratch when it is first needed.
+   Nothing is downloaded: each one is a short recipe of noise and tones.      */
+(function () {
+  const CS = window.CS, { clamp } = CS, TAU = Math.PI * 2;
+
+  /* A tiny studio: fills an array with sound. t is seconds, d the whole length. */
+  function bake(rate, len, fn) {
+    const n = Math.floor(rate * len), out = new Float32Array(n);
+    fn(out, n, rate);
+    let top = 0;
+    for (let i = 0; i < n; i++) top = Math.max(top, Math.abs(out[i]));
+    const k = top > 0 ? 0.95 / top : 1, tail = Math.min(n, Math.floor(rate * 0.012));
+    for (let i = 0; i < n; i++) out[i] *= k * (i > n - tail ? (n - i) / tail : 1);
+    return out;
+  }
+  const hiss = () => Math.random() * 2 - 1;
+  /* Adds filtered noise. cut can move from a to b. */
+  function wind(out, rate, { from = 0, len, a, b = a, vol = 1, shape = 8, low = 0, rise = 0 }) {
+    let y = 0, y2 = 0, h = 0;
+    const s = Math.floor(from * rate), n = Math.min(out.length - s, Math.floor(len * rate));
+    for (let i = 0; i < n; i++) {
+      const t = i / rate, k = 1 - Math.exp((-TAU * (a + (b - a) * (t / len))) / rate);
+      y += (hiss() - y) * k; y2 += (y - y2) * k;
+      h += (y2 - h) * (low ? 1 - Math.exp((-TAU * low) / rate) : 0);
+      out[s + i] += (y2 - h) * vol * Math.exp(-t * shape) * (rise ? Math.min(1, t / rise) : 1);
+    }
+  }
+  function tone(out, rate, { from = 0, len, a, b = a, vol = 1, shape = 8, kind = 'sine', bend = 10, wob = 0, wobAt = 0 }) {
+    let p = 0;
+    const s = Math.floor(from * rate), n = Math.min(out.length - s, Math.floor(len * rate));
+    for (let i = 0; i < n; i++) {
+      const t = i / rate, f = b + (a - b) * Math.exp(-t * bend) + (wob ? Math.sin(t * TAU * wobAt) * wob : 0);
+      p += f / rate;
+      const w = kind === 'sine' ? Math.sin(p * TAU) : kind === 'saw' ? (p % 1) * 2 - 1 : Math.sign(Math.sin(p * TAU)) * 0.7;
+      out[s + i] += w * vol * Math.exp(-t * shape) * Math.min(1, i / 40);
+    }
+  }
+  const crush = (out, k) => { for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * k); };
+  const click = (out, rate, from, f, vol) => { tone(out, rate, { from, len: 0.03, a: f, shape: 160, vol, kind: 'square' }); wind(out, rate, { from, len: 0.03, a: 6000, low: 1500, shape: 170, vol: vol * 1.6 }); };
+
+  /* A throat: a buzzing tone pushed through moving mouth shapes. */
+  function voice(out, rate, { base, end, len, open = [600, 1000], shut = [300, 700], growl = 0.4, air = 0.3, rough = 28 }) {
+    const f = [0, 1].map(() => ({ a: 0, b: 0 }));
+    let p = 0;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / rate, u = t / len, env = Math.min(1, u * 7) * Math.pow(Math.max(0, 1 - u), 0.7), pitch = base + (end - base) * u + Math.sin(t * 5.3) * base * 0.05;
+      p += (pitch * (1 + hiss() * 0.02)) / rate;
+      const buzz = ((p % 1) * 2 - 1) * (1 - growl + growl * Math.sin(t * TAU * rough)) + hiss() * air, mouth = Math.sin(Math.min(1, u * 1.3) * Math.PI);
+      let y = 0;
+      for (let k = 0; k < 2; k++) {
+        const c = shut[k] + (open[k] - shut[k]) * mouth, w = (TAU * c) / rate, r = 1 - (Math.PI * (110 + k * 60)) / rate, q = f[k];
+        const v = buzz * (1 - r) + 2 * r * Math.cos(w) * q.a - r * r * q.b;
+        q.b = q.a; q.a = v; y += v * (k ? 0.7 : 1);
+      }
+      out[i] += y * env;
+    }
+  }
+
+  const RECIPE = {
+    rifle: [0.34, (o, n, r) => { wind(o, r, { len: 0.3, a: 5200, b: 900, shape: 24, vol: 1.6 }); wind(o, r, { len: 0.02, a: 11000, low: 2500, shape: 200, vol: 2 }); tone(o, r, { len: 0.2, a: 210, b: 62, bend: 32, shape: 19, vol: 1.1 }); crush(o, 2.6); }],
+    shotgun: [0.75, (o, n, r) => { wind(o, r, { len: 0.7, a: 3600, b: 260, shape: 9, vol: 2 }); wind(o, r, { len: 0.03, a: 12000, low: 2000, shape: 130, vol: 2 }); tone(o, r, { len: 0.45, a: 150, b: 38, bend: 20, shape: 9, vol: 1.5 }); crush(o, 3); }],
+    sniper: [1.2, (o, n, r) => { wind(o, r, { len: 1.1, a: 5200, b: 220, shape: 6.5, vol: 1.7 }); wind(o, r, { len: 0.03, a: 14000, low: 3000, shape: 120, vol: 3 }); tone(o, r, { len: 0.5, a: 190, b: 34, bend: 18, shape: 8, vol: 1.4 }); wind(o, r, { from: 0.13, len: 0.9, a: 1300, b: 300, shape: 5, vol: 0.6 }); crush(o, 2.8); }],
+    pistol: [0.3, (o, n, r) => { wind(o, r, { len: 0.26, a: 6200, b: 1100, shape: 27, vol: 1.4 }); wind(o, r, { len: 0.02, a: 12000, low: 3000, shape: 220, vol: 2 }); tone(o, r, { len: 0.16, a: 330, b: 90, bend: 40, shape: 24, vol: 0.9 }); crush(o, 2.4); }],
+    revolver: [0.6, (o, n, r) => { wind(o, r, { len: 0.55, a: 4600, b: 420, shape: 12, vol: 1.7 }); wind(o, r, { len: 0.03, a: 12000, low: 2500, shape: 150, vol: 2.4 }); tone(o, r, { len: 0.32, a: 240, b: 48, bend: 26, shape: 12, vol: 1.3 }); crush(o, 2.8); }],
+    swish: [0.26, (o, n, r) => { let y = 0, h = 0; for (let i = 0; i < n; i++) { const u = i / n, c = 700 + Math.sin(u * Math.PI) * 4200, k = 1 - Math.exp((-TAU * c) / r); y += (hiss() - y) * k; h += (y - h) * 0.09; o[i] = (y - h) * Math.pow(Math.sin(u * Math.PI), 1.8); } }],
+    slice: [0.22, (o, n, r) => { wind(o, r, { len: 0.2, a: 3000, b: 500, shape: 22, vol: 1.2 }); tone(o, r, { len: 0.12, a: 190, b: 70, shape: 26, vol: 0.8 }); tone(o, r, { len: 0.2, a: 3100, b: 2700, shape: 20, vol: 0.22 }); }],
+    thud: [0.2, (o, n, r) => { wind(o, r, { len: 0.16, a: 900, b: 250, shape: 26, vol: 1.6 }); tone(o, r, { len: 0.16, a: 170, b: 60, shape: 24, vol: 1 }); }],
+    ping: [0.4, (o, n, r) => { for (const [f, v] of [[2310, 0.6], [3470, 0.4], [5190, 0.25]]) tone(o, r, { len: 0.38, a: f, shape: 14, vol: v }); wind(o, r, { len: 0.02, a: 9000, low: 2000, shape: 190, vol: 1 }); }],
+    tick: [0.05, (o, n, r) => { tone(o, r, { len: 0.045, a: 1900, b: 1300, shape: 80, vol: 1 }); }],
+    crit: [0.16, (o, n, r) => { tone(o, r, { len: 0.15, a: 2300, shape: 26, vol: 0.8 }); tone(o, r, { len: 0.15, a: 3450, shape: 30, vol: 0.5 }); }],
+    dead: [0.2, (o, n, r) => { tone(o, r, { len: 0.08, a: 620, b: 440, shape: 28, vol: 0.9 }); tone(o, r, { from: 0.055, len: 0.14, a: 930, shape: 24, vol: 0.9 }); }],
+    boom: [2.1, (o, n, r) => { wind(o, r, { len: 2, a: 1700, b: 90, shape: 3.2, vol: 2.2 }); wind(o, r, { len: 0.06, a: 9000, shape: 60, vol: 2 }); tone(o, r, { len: 1.1, a: 105, b: 26, bend: 8, shape: 3.6, vol: 1.8 }); for (let i = 0; i < 9; i++) wind(o, r, { from: 0.25 + Math.random() * 1.1, len: 0.06, a: 2600, low: 500, shape: 60, vol: 0.28 }); crush(o, 2.4); }],
+    slam: [0.7, (o, n, r) => { wind(o, r, { len: 0.6, a: 700, b: 110, shape: 8, vol: 2 }); tone(o, r, { len: 0.6, a: 88, b: 30, bend: 9, shape: 6, vol: 1.6 }); crush(o, 2); }],
+    clang: [0.5, (o, n, r) => { for (const [f, v] of [[410, 0.8], [763, 0.6], [1187, 0.5], [1933, 0.3]]) tone(o, r, { len: 0.48, a: f, shape: 9, vol: v }); wind(o, r, { len: 0.03, a: 5000, shape: 120, vol: 1 }); }],
+    zap: [0.45, (o, n, r) => { tone(o, r, { len: 0.4, a: 1500, b: 210, bend: 9, shape: 8, vol: 0.7, kind: 'saw' }); tone(o, r, { len: 0.4, a: 760, b: 130, bend: 9, shape: 8, vol: 0.5, kind: 'square' }); }],
+    charge: [0.75, (o, n, r) => { let p = 0; for (let i = 0; i < n; i++) { const u = i / n; p += (300 + u * u * 1500) / r; o[i] = (Math.sin(p * TAU) + 0.4 * ((p * 2) % 1)) * u * u * (0.7 + 0.3 * Math.sin(u * 190)); } }],
+    fizz: [0.4, (o, n, r) => { wind(o, r, { len: 0.38, a: 7000, b: 1500, low: 900, shape: 11, vol: 1.2 }); tone(o, r, { len: 0.2, a: 500, b: 130, shape: 16, vol: 0.5 }); }],
+    moan1: [1.5, (o, n, r) => voice(o, r, { base: 88, end: 66, len: 1.45, open: [620, 1050], shut: [310, 700] })],
+    moan2: [1.25, (o, n, r) => voice(o, r, { base: 104, end: 78, len: 1.2, open: [500, 860], shut: [280, 620], rough: 21 })],
+    moan3: [1.8, (o, n, r) => voice(o, r, { base: 74, end: 92, len: 1.75, open: [700, 1180], shut: [340, 780], air: 0.5 })],
+    snarl: [0.6, (o, n, r) => { voice(o, r, { base: 150, end: 96, len: 0.58, open: [820, 1500], shut: [420, 900], growl: 0.75, air: 0.8, rough: 46 }); crush(o, 2); }],
+    shriek: [0.75, (o, n, r) => { voice(o, r, { base: 430, end: 250, len: 0.72, open: [1100, 2300], shut: [700, 1500], growl: 0.5, air: 0.7, rough: 62 }); crush(o, 2); }],
+    grunt: [0.7, (o, n, r) => { voice(o, r, { base: 62, end: 46, len: 0.68, open: [460, 760], shut: [230, 480], growl: 0.8, air: 0.4, rough: 24 }); crush(o, 2.4); }],
+    roar: [1.8, (o, n, r) => { voice(o, r, { base: 78, end: 44, len: 1.75, open: [620, 1200], shut: [260, 520], growl: 0.85, air: 0.9, rough: 31 }); tone(o, r, { len: 1.6, a: 70, b: 34, shape: 1.6, vol: 0.3 }); crush(o, 3); }],
+    crumble: [0.6, (o, n, r) => { wind(o, r, { len: 0.55, a: 1500, b: 260, shape: 6, vol: 1, rise: 0.05 }); for (let i = 0; i < 7; i++) wind(o, r, { from: Math.random() * 0.4, len: 0.04, a: 2200, low: 300, shape: 90, vol: 0.7 }); }],
+    crash: [0.6, (o, n, r) => { for (let i = 0; i < 6; i++) { const f = 500 + Math.random() * 2600; tone(o, r, { from: Math.random() * 0.16, len: 0.3, a: f, shape: 15, vol: 0.35 }); } wind(o, r, { len: 0.4, a: 5000, b: 700, shape: 12, vol: 1.2 }); }],
+    out: [0.13, (o, n, r) => { click(o, r, 0, 900, 0.7); wind(o, r, { from: 0.02, len: 0.1, a: 3000, low: 600, shape: 40, vol: 0.5 }); }],
+    in: [0.14, (o, n, r) => { wind(o, r, { len: 0.05, a: 2600, low: 500, shape: 50, vol: 0.5 }); click(o, r, 0.05, 620, 1); tone(o, r, { from: 0.05, len: 0.07, a: 240, b: 130, shape: 40, vol: 0.8 }); }],
+    rack: [0.24, (o, n, r) => { click(o, r, 0, 1100, 0.8); wind(o, r, { from: 0.01, len: 0.09, a: 3400, low: 700, shape: 24, vol: 0.5 }); click(o, r, 0.12, 760, 1.1); }],
+    empty: [0.06, (o, n, r) => click(o, r, 0, 1500, 1)],
+    step1: [0.16, (o, n, r) => { wind(o, r, { len: 0.12, a: 700, b: 260, shape: 34, vol: 1.4 }); wind(o, r, { from: 0.02, len: 0.1, a: 4200, low: 1300, shape: 38, vol: 0.35 }); }],
+    step2: [0.16, (o, n, r) => { wind(o, r, { len: 0.12, a: 560, b: 220, shape: 32, vol: 1.4 }); wind(o, r, { from: 0.03, len: 0.1, a: 3600, low: 1100, shape: 34, vol: 0.4 }); }],
+    splash: [0.24, (o, n, r) => { wind(o, r, { len: 0.22, a: 2600, b: 900, low: 300, shape: 16, vol: 1, rise: 0.01 }); tone(o, r, { from: 0.03, len: 0.1, a: 380, b: 700, bend: 14, shape: 30, vol: 0.3 }); }],
+    take: [0.3, (o, n, r) => { tone(o, r, { len: 0.1, a: 520, shape: 20, vol: 0.6 }); tone(o, r, { from: 0.07, len: 0.2, a: 780, shape: 14, vol: 0.7 }); }],
+    heal: [0.6, (o, n, r) => { [392, 523, 659].forEach((f, i) => tone(o, r, { from: i * 0.09, len: 0.4, a: f, shape: 8, vol: 0.5 })); wind(o, r, { len: 0.2, a: 6000, low: 2500, shape: 16, vol: 0.3 }); }],
+    ouch: [0.3, (o, n, r) => { tone(o, r, { len: 0.26, a: 180, b: 58, shape: 13, vol: 1.2 }); wind(o, r, { len: 0.2, a: 800, shape: 18, vol: 1.2 }); crush(o, 1.8); }],
+    beat: [0.42, (o, n, r) => { tone(o, r, { len: 0.16, a: 74, b: 44, shape: 19, vol: 1.2 }); tone(o, r, { from: 0.18, len: 0.18, a: 62, b: 38, shape: 18, vol: 0.9 }); }],
+    wave: [2.4, (o, n, r) => { for (const [f, v] of [[55, 1], [82.4, 0.55], [110.6, 0.35]]) tone(o, r, { len: 2.3, a: f, shape: 1.5, vol: v, kind: 'saw' }); let y = 0; for (let i = 0; i < n; i++) { y += (o[i] - y) * (0.012 + 0.05 * Math.exp((-i / r) * 3)); o[i] = y; } }],
+    clear: [1.5, (o, n, r) => { [196, 246.9, 293.7].forEach((f, i) => { tone(o, r, { from: i * 0.1, len: 1.3, a: f, shape: 2.6, vol: 0.4 }); tone(o, r, { from: i * 0.1, len: 1.3, a: f * 2.003, shape: 4, vol: 0.14 }); }); }],
+    over: [2.4, (o, n, r) => { [146.8, 138.6, 110].forEach((f, i) => tone(o, r, { from: i * 0.36, len: 1.6, a: f, shape: 2, vol: 0.5, kind: 'saw' })); let y = 0; for (let i = 0; i < n; i++) { y += (o[i] - y) * 0.05; o[i] = y; } }],
+    award: [0.9, (o, n, r) => { [523, 659, 784, 1046].forEach((f, i) => tone(o, r, { from: i * 0.075, len: 0.6, a: f, shape: 6, vol: 0.4 })); }],
+    tap: [0.05, (o, n, r) => { tone(o, r, { len: 0.045, a: 720, b: 480, shape: 80, vol: 1 }); }],
+    thunder: [4.2, (o, n, r) => { wind(o, r, { len: 0.25, a: 3800, b: 700, shape: 12, vol: 0.6 }); wind(o, r, { len: 4.1, a: 420, b: 60, shape: 0.9, vol: 2.4, rise: 0.12 }); wind(o, r, { from: 0.7, len: 3, a: 300, b: 70, shape: 1.4, vol: 2, rise: 0.3 }); }],
+  };
+
+  CS.Sound = class Sound {
+    constructor() {
+      this.on = true;
+      this.volume = 0.8;
+      this.bank = {};
+      this.last = {};
+    }
+    /* Must first be called from a tap or key press: phones insist. */
+    wake() {
+      if (!this.ac) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        try { this.ac = new AC({ latencyHint: 'interactive' }); } catch (e) { return; }
+        const ac = this.ac;
+        this.master = ac.createGain();
+        this.limit = ac.createDynamicsCompressor();
+        this.limit.threshold.value = -14; this.limit.ratio.value = 7; this.limit.attack.value = 0.002; this.limit.release.value = 0.14;
+        this.master.connect(this.limit).connect(ac.destination);
+        /* Open-air echo. */
+        this.echo = ac.createConvolver();
+        const len = Math.floor(ac.sampleRate * 1.5), b = ac.createBuffer(2, len, ac.sampleRate);
+        for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0; for (let i = 0; i < len; i++) { const t = i / ac.sampleRate; y += (hiss() - y) * (0.08 + 0.5 * Math.exp(-t * 6)); d[i] = y * Math.exp(-t * 4.6) * (t < 0.03 ? t / 0.03 : 1); } }
+        this.echo.buffer = b;
+        this.wetness = ac.createGain();
+        this.wetness.gain.value = 0.5;
+        this.echo.connect(this.wetness).connect(this.master);
+        this.apply();
+        this.beds();
+        for (const id of ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'tick', 'crit', 'dead', 'thud', 'moan1', 'moan2', 'boom', 'step1', 'step2', 'in', 'out', 'rack']) setTimeout(() => this.buffer(id), 30 + Math.random() * 900);
+      }
+      if (this.ac.state !== 'running') this.ac.resume().catch(() => {});
+    }
+    rest() { if (this.ac && this.ac.state === 'running') this.ac.suspend().catch(() => {}); }
+    apply() { if (this.master) this.master.gain.setTargetAtTime(this.on ? this.volume : 0, this.ac.currentTime, 0.03); }
+
+    buffer(id) {
+      if (this.bank[id]) return this.bank[id];
+      const [len, fn] = RECIPE[id], rate = this.ac.sampleRate, data = bake(rate, len, fn), b = this.ac.createBuffer(1, data.length, rate);
+      b.copyToChannel(data, 0);
+      return (this.bank[id] = b);
+    }
+
+    /* o: vol, rate, vary, x/z (where it happens), far (how far it carries), echo */
+    play(id, o = {}) {
+      const ac = this.ac;
+      if (!ac || !this.on || ac.state !== 'running') return;
+      const now = ac.currentTime, gap = o.gap === undefined ? 0.03 : o.gap;
+      if (now - (this.last[id] || -9) < gap) return;
+      let vol = (o.vol === undefined ? 1 : o.vol) * 0.5, pan = 0, dull = 0;
+      if (o.x !== undefined && this.ear) {
+        const dx = o.x - this.ear.x, dz = o.z - this.ear.z, d = Math.hypot(dx, dz), far = o.far || 26;
+        vol *= Math.pow(clamp(1 - d / far, 0, 1), 1.6) / (1 + d * 0.045);
+        if (vol < 0.004) return;
+        const c = Math.cos(this.ear.yaw), s = Math.sin(this.ear.yaw);
+        pan = clamp(((dx * c - dz * s) / Math.max(d, 1)) * 0.85, -0.85, 0.85);
+        dull = d / far;
+      }
+      this.last[id] = now;
+      const src = ac.createBufferSource(), g = ac.createGain();
+      src.buffer = this.buffer(id);
+      src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() - 0.5) * (o.vary === undefined ? 0.1 : o.vary));
+      g.gain.value = vol;
+      let out = src;
+      if (dull > 0.12) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900 + 15000 * Math.pow(1 - dull, 3); out.connect(f); out = f; }
+      out.connect(g);
+      if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.master); if (o.echo) p.connect(this.echo); } else { g.connect(this.master); if (o.echo) g.connect(this.echo); }
+      src.start();
+    }
+
+    /* Sounds that never stop: wind, rain and a low uneasy hum. */
+    beds() {
+      const ac = this.ac, make = (len, fn) => {
+        const n = Math.floor(ac.sampleRate * len), b = ac.createBuffer(2, n, ac.sampleRate);
+        for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); fn(d, n, ac.sampleRate, c); const fade = Math.floor(n * 0.12); for (let i = 0; i < fade; i++) { const k = i / fade; d[i] = d[i] * k + d[n - fade + i] * (1 - k); } }
+        const s = ac.createBufferSource(), g = ac.createGain();
+        s.buffer = b; s.loop = true; s.loopEnd = len * 0.88; g.gain.value = 0;
+        s.connect(g).connect(this.master); s.start();
+        return g;
+      };
+      this.windBed = make(9, (d, n, r, c) => { let y = 0, z = 0; for (let i = 0; i < n; i++) { const t = i / r, k = 0.006 + 0.02 * Math.pow(0.5 + 0.5 * Math.sin(t * 0.7 + c + Math.sin(t * 0.31) * 2), 2); y += (hiss() - y) * k * 3; z += (y - z) * k; d[i] = z * 5.5; } });
+      this.rainBed = make(4, (d, n, r) => { let y = 0, h = 0; for (let i = 0; i < n; i++) { y += (hiss() - y) * 0.42; h += (y - h) * 0.07; d[i] = (y - h) * 0.32 * (0.85 + Math.random() * 0.3) + (Math.random() < 0.0009 ? hiss() * 0.7 : 0); } });
+      this.humBed = make(11, (d, n, r, c) => { let y = 0; for (let i = 0; i < n; i++) { const t = i / r; y += (((t * 41.2) % 1) + ((t * 43.65 + c * 0.3) % 1) + ((t * 61.8) % 1) * 0.6 - 1.3 - y) * 0.008; d[i] = y * 0.7 * (0.8 + 0.2 * Math.sin(t * 0.9)); } });
+    }
+    mood({ wind = 0, rain = 0, fear = 0 }) {
+      if (!this.windBed) return;
+      const t = this.ac.currentTime;
+      this.windBed.gain.setTargetAtTime(wind * 0.5, t, 0.8);
+      this.rainBed.gain.setTargetAtTime(rain * 0.3, t, 0.8);
+      this.humBed.gain.setTargetAtTime(fear * 0.32, t, 1.2);
+    }
+  };
+})();

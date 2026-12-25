@@ -1,0 +1,1154 @@
+/* Camera Shooter - the rules of the game.
+   No drawing, no sound and no page in here: this file only decides what happens,
+   so it can be tested on its own (see test/rules.test.js).
+
+   Directions: x is right, y is up, -z is "ahead" when your yaw is 0.
+   Turning left makes yaw grow, the same way the 3D engine counts it.            */
+(function (root) {
+  const CS = root.CS;
+  const { clamp, damp, wrap } = CS;
+  const FAR = Infinity;
+  const GRAVITY = 12;
+
+  /* ================= rays against simple shapes ================= */
+
+  function hitBall(o, d, cx, cy, cz, r) {
+    const x = o[0] - cx, y = o[1] - cy, z = o[2] - cz;
+    const b = x * d[0] + y * d[1] + z * d[2];
+    const h = b * b - (x * x + y * y + z * z - r * r);
+    if (h < 0) return FAR;
+    const t = -b - Math.sqrt(h);
+    return t >= 0 ? t : FAR;
+  }
+
+  function hitRod(o, d, a, b, r) {
+    const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2];
+    const len = bx * bx + by * by + bz * bz;
+    if (len < 1e-8) return hitBall(o, d, a[0], a[1], a[2], r);
+    const ox = o[0] - a[0], oy = o[1] - a[1], oz = o[2] - a[2];
+    const bd = bx * d[0] + by * d[1] + bz * d[2];
+    const bo = bx * ox + by * oy + bz * oz;
+    const od = ox * d[0] + oy * d[1] + oz * d[2];
+    const oo = ox * ox + oy * oy + oz * oz;
+    const A = len - bd * bd;
+    if (A > 1e-7) {
+      const B = len * od - bo * bd, C = len * oo - bo * bo - r * r * len, h = B * B - A * C;
+      if (h < 0) return FAR;
+      const t = (-B - Math.sqrt(h)) / A, along = bo + t * bd;
+      if (along > 0 && along < len) return t >= 0 ? t : FAR;
+    }
+    return Math.min(hitBall(o, d, a[0], a[1], a[2], r), hitBall(o, d, b[0], b[1], b[2], r));
+  }
+
+  /* The side of the shape that was hit is left in `side`. */
+  const side = [0, 1, 0];
+  function hitBox(o, d, s) {
+    let near = -FAR, far = FAR, axis = 0, sign = 1;
+    /* Boxes may be turned, so look at the ray from the box's point of view. */
+    const px = o[0] - s.x, pz = o[2] - s.z;
+    const p = [px * s.c - pz * s.s, o[1], px * s.s + pz * s.c], v = [d[0] * s.c - d[2] * s.s, d[1], d[0] * s.s + d[2] * s.c];
+    const lo = [-s.hw, s.y0, -s.hd], hi = [s.hw, s.y1, s.hd];
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(v[i]) < 1e-9) {
+        if (p[i] < lo[i] || p[i] > hi[i]) return FAR;
+        continue;
+      }
+      let a = (lo[i] - p[i]) / v[i], b = (hi[i] - p[i]) / v[i], dir = -1;
+      if (a > b) { const t = a; a = b; b = t; dir = 1; }
+      if (a > near) { near = a; axis = i; sign = dir; }
+      if (b < far) far = b;
+      if (near > far) return FAR;
+    }
+    if (near < 0) return FAR;
+    side[0] = axis === 0 ? sign * s.c : axis === 2 ? sign * s.s : 0;
+    side[1] = axis === 1 ? sign : 0;
+    side[2] = axis === 0 ? -sign * s.s : axis === 2 ? sign * s.c : 0;
+    return near;
+  }
+
+  function hitDrum(o, d, s) {
+    let best = FAR;
+    const x = o[0] - s.x, z = o[2] - s.z, a = d[0] * d[0] + d[2] * d[2];
+    if (a > 1e-9) {
+      const b = x * d[0] + z * d[2], h = b * b - a * (x * x + z * z - s.round * s.round);
+      if (h >= 0) {
+        const t = (-b - Math.sqrt(h)) / a, y = o[1] + d[1] * t;
+        if (t >= 0 && y >= s.y0 && y <= s.y1) {
+          best = t;
+          side[0] = (x + d[0] * t) / s.round; side[1] = 0; side[2] = (z + d[2] * t) / s.round;
+        }
+      }
+    }
+    if (d[1] < -1e-6) {
+      const t = (s.y1 - o[1]) / d[1], px = x + d[0] * t, pz = z + d[2] * t;
+      if (t >= 0 && t < best && px * px + pz * pz <= s.round * s.round) { best = t; side[0] = 0; side[1] = 1; side[2] = 0; }
+    }
+    return best;
+  }
+  const hitSolid = (o, d, s) => (s.round ? hitDrum(o, d, s) : hitBox(o, d, s));
+
+  /* Is this spot on the floor within `pad` of the shape? */
+  function covers(s, x, z, pad) {
+    const dx = x - s.x, dz = z - s.z;
+    if (s.round) return dx * dx + dz * dz < (s.round + pad) * (s.round + pad);
+    return Math.abs(dx * s.c - dz * s.s) < s.hw + pad && Math.abs(dx * s.s + dz * s.c) < s.hd + pad;
+  }
+
+  /* ================= finding a way around cover =================
+     The floor is split into half-metre squares. Once in a while each player
+     floods the grid with "how far is it to me", and enemies walk downhill.      */
+  class Grid {
+    constructor(half, solids) {
+      this.cell = 0.5;
+      this.half = half;
+      this.n = Math.ceil((half * 2) / this.cell);
+      this.shut = new Uint8Array(this.n * this.n);
+      this.buckets = Array.from({ length: 16 }, () => []);
+      this.rebuild(solids);
+    }
+    rebuild(solids, room = 0.42) {
+      this.shut.fill(0);
+      for (const s of solids) {
+        if (s.gone || s.y0 > 1.2) continue;
+        const r = Math.hypot(s.hw, s.hd) + room, a = this.at(s.x - r), b = this.at(s.x + r), c = this.at(s.z - r), d = this.at(s.z + r);
+        for (let j = Math.max(0, c); j <= Math.min(this.n - 1, d); j++)
+          for (let i = Math.max(0, a); i <= Math.min(this.n - 1, b); i++) if (covers(s, this.mid(i), this.mid(j), room)) this.shut[j * this.n + i] = 1;
+      }
+    }
+    at(v) { return Math.floor((v + this.half) / this.cell); }
+    mid(i) { return (i + 0.5) * this.cell - this.half; }
+    inside(i, j) { return i >= 0 && j >= 0 && i < this.n && j < this.n; }
+    open(x, z) {
+      const i = this.at(x), j = this.at(z);
+      return this.inside(i, j) && !this.shut[j * this.n + i];
+    }
+    nearestOpen(x, z) {
+      const i0 = this.at(x), j0 = this.at(z);
+      for (let r = 0; r < 6; r++)
+        for (let j = j0 - r; j <= j0 + r; j++)
+          for (let i = i0 - r; i <= i0 + r; i++)
+            if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) === r && this.inside(i, j) && !this.shut[j * this.n + i]) return j * this.n + i;
+      return -1;
+    }
+    flood(x, z, dist) {
+      const { n, shut, buckets } = this;
+      dist.fill(65535);
+      const start = this.nearestOpen(x, z);
+      if (start < 0) return dist;
+      dist[start] = 0;
+      buckets[0].push(start);
+      for (let cost = 0, left = 1; left > 0; cost++) {
+        const now = buckets[cost & 15];
+        while (now.length) {
+          const c = now.pop();
+          left--;
+          if (dist[c] !== cost) continue;
+          const i = c % n, j = (c - i) / n;
+          for (let q = -1; q <= 1; q++)
+            for (let p = -1; p <= 1; p++) {
+              if ((!p && !q) || !this.inside(i + p, j + q)) continue;
+              const k = c + p + q * n;
+              if (shut[k] || (p && q && (shut[c + p] || shut[c + q * n]))) continue;
+              const next = cost + (p && q ? 14 : 10);
+              if (next < dist[k]) { dist[k] = next; buckets[next & 15].push(k); left++; }
+            }
+        }
+      }
+      return dist;
+    }
+    /* Can something this wide walk straight from A to B? */
+    straight(ax, az, bx, bz, slack = 0) {
+      const len = Math.hypot(bx - ax, bz - az), steps = Math.ceil(Math.max(0, len - slack) / 0.22);
+      for (let s = 1; s <= steps; s++) {
+        const t = (s * 0.22) / (len || 1);
+        if (t > 1) break;
+        if (!this.open(ax + (bx - ax) * t, az + (bz - az) * t)) return false;
+      }
+      return true;
+    }
+    /* Which way is downhill from here? Looks a few squares ahead for smooth paths. */
+    downhill(x, z, dist, out) {
+      const n = this.n;
+      let c = this.nearestOpen(x, z);
+      if (c < 0 || dist[c] === 65535) return false;
+      let gx = this.mid(c % n), gz = this.mid(Math.floor(c / n));
+      for (let hop = 0; hop < 7; hop++) {
+        const i = c % n, j = Math.floor(c / n);
+        let best = c, low = dist[c];
+        for (let q = -1; q <= 1; q++)
+          for (let p = -1; p <= 1; p++) {
+            if (!this.inside(i + p, j + q)) continue;
+            const k = c + p + q * n;
+            if (dist[k] >= low || (p && q && (this.shut[c + p] || this.shut[c + q * n]))) continue;
+            low = dist[k];
+            best = k;
+          }
+        if (best === c) break;
+        const nx = this.mid(best % n), nz = this.mid(Math.floor(best / n));
+        if (hop && !this.straight(x, z, nx, nz)) break;
+        c = best; gx = nx; gz = nz;
+      }
+      const len = Math.hypot(gx - x, gz - z);
+      if (len < 0.02) return false;
+      out.x = (gx - x) / len;
+      out.z = (gz - z) / len;
+      return true;
+    }
+  }
+
+  /* ================= the game itself ================= */
+
+  /* Who turns up in a wave. Every fifth wave brings the Titan. */
+  CS.waveList = function (wave, players, level, rand) {
+    const boss = wave % 5 === 0;
+    let total = Math.round((4 + wave * 1.7) * (1 + 0.55 * (players - 1)) * CS.LEVELS[level].count);
+    if (boss) total = Math.round(total * 0.6);
+    total = clamp(total, 3, 60);
+    const weights = [
+      ['zombie', 1],
+      ['drone', wave < 2 ? 0 : Math.min(0.55, 0.22 + wave * 0.03)],
+      ['runner', wave < 3 ? 0 : Math.min(0.7, 0.14 + wave * 0.05)],
+      ['brute', wave < 3 ? 0 : Math.min(0.4, 0.05 + wave * 0.025)],
+    ];
+    const sum = weights.reduce((s, w) => s + w[1], 0), list = [];
+    for (let i = 0; i < total; i++) {
+      let pick = rand() * sum, kind = 'zombie';
+      for (const [k, w] of weights) { if ((pick -= w) <= 0) { kind = k; break; } }
+      list.push(kind);
+    }
+    /* A fixed taste of each new enemy, so no wave is all luck. */
+    if (wave === 1) list[list.length - 1] = 'drone';
+    if (wave === 3) { list[1] = 'brute'; list[2] = 'runner'; }
+    if (boss) list.splice(2, 0, 'boss');
+    return list;
+  };
+
+  CS.Game = class Game {
+    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1 } = {}) {
+      const map = CS.MAPS[world];
+      this.world = world;
+      this.mode = mode;
+      this.level = level;
+      this.half = map.half;
+      this.start = map.start;
+      this.rand = CS.random(seed);
+      this.time = 0;
+      this.wave = 0;
+      this.phase = 'rest';
+      this.clock = 3;
+      this.hold = false;
+      this.host = true;
+      this.players = [];
+      this.foes = [];
+      this.bolts = [];
+      this.nades = [];
+      this.drops = [];
+      this.queue = [];
+      this.spawnIn = 0;
+      this.spawned = 0;
+      this.nextId = 1;
+      this.floodIn = 0;
+      this.left = 0;
+      this.props = map.props;
+      this.solids = CS.makeSolids(map.props);
+      this.grid = new Grid(Math.max(map.half, 16) + 1, this.solids);
+      this.hears = [];
+      this.way = { x: 0, z: 0 };
+    }
+
+    on(fn) { this.hears.push(fn); return this; }
+    emit(type, data = {}) { for (const fn of this.hears) fn(type, data); }
+    get me() { return this.players.find((p) => p.me); }
+    get survivors() { return this.players.filter((p) => p.alive); }
+
+    /* ---------- looking and shooting ---------- */
+
+    rayWorld(o, d, range) {
+      let t = range, solid = null, n = null;
+      if (d[1] < -1e-6) {
+        const g = -o[1] / d[1];
+        if (g < t) { t = g; n = [0, 1, 0]; }
+      }
+      for (const s of this.solids) {
+        if (s.gone) continue;
+        const h = hitSolid(o, d, s);
+        if (h < t) { t = h; solid = s; n = side.slice(); }
+      }
+      return n ? { t, solid, n } : null;
+    }
+
+    clear(ax, ay, az, bx, by, bz) {
+      const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz);
+      if (len < 1e-6) return true;
+      const o = [ax, ay, az], d = [dx / len, dy / len, dz / len];
+      for (const s of this.solids) if (!s.gone && hitSolid(o, d, s) < len - 0.02) return false;
+      return true;
+    }
+
+    /* The body parts of an enemy, placed in the world. */
+    zones(f) {
+      const def = CS.ENEMIES[f.kind], k = def.scale || 1, c = Math.cos(f.yaw) * k, s = Math.sin(f.yaw) * k;
+      return def.zones.map((z) => ({
+        part: z.part, mul: z.mul, r: z.r * k,
+        a: [f.x + z.a[0] * c + z.a[2] * s, f.y + z.a[1] * k, f.z - z.a[0] * s + z.a[2] * c],
+        b: [f.x + z.b[0] * c + z.b[2] * s, f.y + z.b[1] * k, f.z - z.b[0] * s + z.b[2] * c],
+      }));
+    }
+
+    hitFoe(f, o, d, range) {
+      let best = null;
+      for (const z of this.zones(f)) {
+        const t = hitRod(o, d, z.a, z.b, z.r);
+        if (t < range && (!best || t < best.t)) best = { t, foe: f, part: z.part, mul: z.mul };
+      }
+      return best;
+    }
+
+    /* A near miss still counts as a plain body hit, but only if that part of the
+       enemy can really be seen from here. It never counts as a headshot.        */
+    nearMiss(o, d, range, slack, wall) {
+      let best = null;
+      for (const f of this.foes) {
+        if (f.dead) continue;
+        for (const z of this.zones(f))
+          for (let i = 0; i <= 2; i++) {
+            const k = i / 2, p = [0, 1, 2].map((a) => z.a[a] + (z.b[a] - z.a[a]) * k);
+            const v = [p[0] - o[0], p[1] - o[1], p[2] - o[2]], t = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+            if (t < 0.3 || t > range) continue;
+            const off = Math.hypot(v[0] - d[0] * t, v[1] - d[1] * t, v[2] - d[2] * t);
+            const behind = wall && wall.solid && wall.t < t - z.r, angle = Math.atan2(behind ? off : Math.max(0, off - z.r), t);
+            if (angle < slack && (!best || angle < best.angle) && p[1] > 0.05 && this.clear(o[0], o[1], o[2], p[0], p[1], p[2])) best = { angle, t, foe: f, part: 'body', mul: Math.min(1, z.mul), at: p };
+          }
+      }
+      return best;
+    }
+
+    /* Everything along one bullet's path, nearest first. */
+    trace(o, d, { range = 90, slack = 0, pierce = 1 } = {}) {
+      const wall = this.rayWorld(o, d, range), limit = wall ? wall.t : range, hits = [];
+      for (const f of this.foes) {
+        if (f.dead) continue;
+        const h = this.hitFoe(f, o, d, limit);
+        if (h) hits.push(h);
+      }
+      hits.sort((a, b) => a.t - b.t);
+      if (!hits.length && slack) {
+        const near = this.nearMiss(o, d, range, slack, wall);
+        if (near) hits.push(near);
+      }
+      hits.length = Math.min(hits.length, pierce);
+      for (const h of hits) h.at = h.at || [o[0] + d[0] * h.t, o[1] + d[1] * h.t, o[2] + d[2] * h.t];
+      let drop = null;
+      for (const p of this.drops) {
+        const t = hitBall(o, d, p.x, 0.45, p.z, 0.42);
+        if (t < limit && !hits.some((h) => h.t < t)) drop = p;
+      }
+      return { hits, drop, wall: hits.length >= pierce && hits.length ? null : wall, end: [o[0] + d[0] * limit, o[1] + d[1] * limit, o[2] + d[2] * limit] };
+    }
+
+    /* ---------- moving without walking through things ---------- */
+
+    slide(p, r, high = 0) {
+      for (const s of this.solids) {
+        if (s.gone || s.y0 > 1.4 || high > s.y1 + 0.15) continue;
+        const wx = p.x - s.x, wz = p.z - s.z;
+        if (s.round) {
+          const d = Math.hypot(wx, wz), room = s.round + r;
+          if (d < room) { p.x = s.x + ((d ? wx / d : 1) * room); p.z = s.z + ((d ? wz / d : 0) * room); }
+          continue;
+        }
+        let lx = wx * s.c - wz * s.s, lz = wx * s.s + wz * s.c;
+        const cx = clamp(lx, -s.hw, s.hw), cz = clamp(lz, -s.hd, s.hd), dx = lx - cx, dz = lz - cz, d2 = dx * dx + dz * dz;
+        if (d2 >= r * r) continue;
+        if (d2 > 1e-9) {
+          const d = Math.sqrt(d2);
+          lx = cx + (dx / d) * r;
+          lz = cz + (dz / d) * r;
+        } else if (s.hw - Math.abs(lx) < s.hd - Math.abs(lz)) lx = (lx < 0 ? -1 : 1) * (s.hw + r); /* The middle is inside: leave by the nearest side. */
+        else lz = (lz < 0 ? -1 : 1) * (s.hd + r);
+        p.x = s.x + lx * s.c + lz * s.s;
+        p.z = s.z - lx * s.s + lz * s.c;
+      }
+      if (this.half) {
+        p.x = clamp(p.x, -this.half + r, this.half - r);
+        p.z = clamp(p.z, -this.half + r, this.half - r);
+      }
+    }
+
+    /* ---------- waves ---------- */
+
+    startWave() {
+      this.wave++;
+      this.phase = 'fight';
+      this.hold = false;
+      this.queue = CS.waveList(this.wave, this.players.length || 1, this.level, this.rand);
+      this.spawnIn = 0;
+      this.spawned = 0;
+      this.left = this.queue.length;
+      this.emit('wave', { wave: this.wave, boss: this.queue.includes('boss') });
+    }
+
+    endWave() {
+      this.phase = 'rest';
+      this.clock = 12;
+      this.restoreBarrels();
+      this.emit('cleared', { wave: this.wave });
+    }
+
+    stepPhase(dt) {
+      if (this.phase === 'over') return;
+      if (this.players.length && !this.players.some((p) => p.alive)) {
+        this.phase = 'over';
+        this.emit('over', {});
+        return;
+      }
+      if (this.mode !== 'survival') {
+        if (this.phase === 'rest' && (this.clock -= dt) <= 0) { this.phase = 'fight'; this.emit('go', {}); }
+        return;
+      }
+      if (this.phase === 'rest') {
+        if (!this.hold || this.clock > 1) this.clock -= dt;
+        if (this.host && this.clock <= 0) this.startWave();
+        return;
+      }
+      if (!this.host) return;
+      const alive = this.foes.filter((f) => !f.dead).length;
+      this.left = alive + this.queue.length;
+      this.spawnIn -= dt;
+      if (this.queue.length && this.spawnIn <= 0 && alive < Math.min(24, 9 + this.wave + 4 * this.players.length)) {
+        this.spawn(this.queue.shift());
+        this.spawned++;
+        this.spawnIn = this.spawned < 3 ? 0.35 : Math.max(0.5, 1.9 - this.wave * 0.09);
+      }
+      if (!this.queue.length && !alive) this.endWave();
+    }
+
+    /* Early waves come from in front of you. Later ones come from all around. */
+    spawnSpot(kind) {
+      const near = this.survivors, p = near[Math.floor(this.rand() * near.length)] || { x: 0, z: 0, yaw: 0 };
+      const wide = Math.min(Math.PI, 0.75 + this.wave * 0.22), def = CS.ENEMIES[kind];
+      for (let go = 0; go < 40; go++) {
+        const open = go > 20 ? Math.PI : wide, a = p.yaw + (this.rand() * 2 - 1) * open, far = (this.half ? 10 : 7.5) + this.rand() * 5;
+        const x = p.x - Math.sin(a) * far, z = p.z - Math.cos(a) * far;
+        if (this.half && (Math.abs(x) > this.half - 1.2 || Math.abs(z) > this.half - 1.2)) continue;
+        if (near.some((q) => Math.hypot(q.x - x, q.z - z) < 7)) continue;
+        if (!def.flies && this.grid.inside(this.grid.at(x), this.grid.at(z)) && !this.grid.open(x, z)) continue;
+        return { x, z };
+      }
+      const a = this.rand() * Math.PI * 2, spot = { x: p.x + Math.sin(a) * 8, z: p.z + Math.cos(a) * 8 };
+      this.slide(spot, def.size);
+      return spot;
+    }
+
+    spawn(kind, spot = this.spawnSpot(kind), extra = {}) {
+      const def = CS.ENEMIES[kind], tough = kind === 'boss' ? 1 + (this.wave / 5 - 1) * 0.45 + 0.6 * (this.players.length - 1) : 1 + Math.max(0, this.wave - 4) * 0.045;
+      const p = this.survivors[0] || { x: 0, z: 0 };
+      const f = {
+        id: this.nextId++, kind, x: spot.x, z: spot.z, y: 0, vx: 0, vz: 0,
+        yaw: Math.atan2(p.x - spot.x, p.z - spot.z), hp: Math.round(def.hp * tough), max: Math.round(def.hp * tough),
+        state: 'rise', t: 0, n: 0, pace: 0, next: def.flies ? 0.8 + this.rand() * 1.4 : 3.5, flash: 0, dead: false,
+        gait: 0.88 + this.rand() * 0.26, look: Math.floor(this.rand() * 1000), turn: this.rand() < 0.5 ? -1 : 1, angle: this.rand() * 6.28, ...extra,
+      };
+      this.setHeight(f);
+      this.foes.push(f);
+      this.emit('spawn', { foe: f });
+      return f;
+    }
+
+    /* Zombies climb out of the ground, heavies drop from the sky, drones fly in. */
+    setHeight(f) {
+      const def = CS.ENEMIES[f.kind], k = f.state === 'rise' ? clamp(f.t / def.rise, 0, 1) : 1;
+      if (def.flies) f.y = (f.fly || def.flies) + (1 - k) * (1 - k) * 7 + Math.sin(this.time * 2.1 + f.look) * 0.12;
+      else if (f.kind === 'human') f.y = 0;
+      else if (f.kind === 'brute' || f.kind === 'boss') f.y = 14 * Math.max(0, 1 - (k / 0.62) * (k / 0.62));
+      else f.y = -def.height * (1 - k) * (1 - k * 0.4);
+    }
+
+    /* ---------- one tick ---------- */
+
+    step(dt) {
+      this.time += dt;
+      this.stepPhase(dt);
+      if ((this.floodIn -= dt) <= 0) {
+        this.floodIn = 0.25;
+        for (const p of this.players) p.flow = this.grid.flood(p.x, p.z, p.flow || new Uint16Array(this.grid.n * this.grid.n));
+      }
+      for (const f of this.foes) if (!f.dead) this.stepFoe(f, dt);
+      this.spread();
+      this.stepBolts(dt);
+      this.stepNades(dt);
+      this.stepDrops(dt);
+      for (const s of this.solids) if (s.lit && !s.gone && (s.lit.t -= dt) <= 0) this.burst(s, s.lit.credit);
+      if (this.foes.some((f) => f.dead)) this.foes = this.foes.filter((f) => !f.dead);
+    }
+
+    setState(f, state) {
+      f.state = state;
+      f.t = 0;
+      f.done = false;
+      if (state === 'attack' || state === 'charge' || state === 'throw') this.emit('windup', { foe: f });
+      if (state === 'roar') this.emit('roar', { foe: f });
+    }
+
+    stepFoe(f, dt) {
+      const def = CS.ENEMIES[f.kind], ox = f.x, oz = f.z;
+      f.flash = Math.max(0, f.flash - dt);
+      f.t += dt;
+      if (f.state === 'rise') {
+        if ((f.kind === 'brute' || f.kind === 'boss') && !f.done && f.t >= def.rise * 0.62) { f.done = true; this.emit('land', { foe: f }); }
+        if (f.t >= def.rise) this.setState(f, 'move');
+      } else if (this.host && !f.remote) this.think(f, def, dt);
+      else this.follow(f, dt);
+      this.setHeight(f);
+      /* The blow lands partway through the swing, and only if you are still there. */
+      if (f.state === 'attack' && !f.done && f.t >= def.windup) { f.done = true; this.strike(f, def); }
+      const went = Math.hypot(f.x - ox, f.z - oz);
+      f.speed = damp(f.speed || 0, went / Math.max(dt, 1e-4), 12, dt);
+      f.pace += went;
+    }
+
+    follow(f, dt) {
+      if (f.tx === undefined) return;
+      f.x = damp(f.x, f.tx, 9, dt);
+      f.z = damp(f.z, f.tz, 9, dt);
+      f.yaw += wrap(f.tyaw - f.yaw) * (1 - Math.exp(-10 * dt));
+      if (f.tfly !== undefined) f.fly = damp(f.fly || f.tfly, f.tfly, 5, dt);
+    }
+
+    target(f) {
+      let best = null, low = FAR;
+      for (const p of this.players) {
+        if (!p.alive) continue;
+        let d = Math.hypot(p.x - f.x, p.z - f.z);
+        if (p.id === f.goal) d *= 0.8;
+        if (d < low) { low = d; best = p; }
+      }
+      f.goal = best && best.id;
+      return best;
+    }
+
+    face(f, want, rate, dt) {
+      const off = wrap(want - f.yaw), most = rate * dt;
+      f.yaw = wrap(f.yaw + clamp(off, -most, most));
+    }
+
+    think(f, def, dt) {
+      if (f.kind === 'human') return this.thinkBot(f, def, dt);
+      if (f.state === 'stun') { if (f.t >= 0.5) this.setState(f, 'move'); return; }
+      const p = this.target(f);
+      if (!p) return;
+      const dx = p.x - f.x, dz = p.z - f.z, dist = Math.hypot(dx, dz) || 0.001, aim = Math.atan2(dx, dz);
+      const speed = def.speed * f.gait * (1 + Math.min(this.wave, 20) * 0.025) * CS.LEVELS[this.level].speed;
+      if (def.flies) return this.thinkDrone(f, def, p, dx, dz, dist, aim, speed, dt);
+      if (f.state === 'attack') {
+        if (f.t < def.windup * 0.6) this.face(f, aim, 3, dt);
+        if (f.t >= def.swing) this.setState(f, 'move');
+        return;
+      }
+      if (f.state === 'throw') {
+        this.face(f, aim, 2, dt);
+        if (!f.done && f.t >= 0.95) { f.done = true; this.lob(f, p, dist); }
+        if (f.t >= 1.7) this.setState(f, 'move');
+        return;
+      }
+      if (f.state === 'roar') {
+        if (!f.done && f.t >= 0.8) { f.done = true; for (let i = 0; i < 2 + Math.min(3, Math.floor(this.wave / 5)); i++) this.queue.unshift('runner'); this.spawnIn = 0; }
+        if (f.t >= 1.6) this.setState(f, 'move');
+        return;
+      }
+      const close = def.slam ? def.slam * 0.72 : def.reach;
+      if (dist <= close && this.clear(f.x, 1, f.z, p.x, 1, p.z)) { f.n = (f.n + 1) % 100; this.setState(f, 'attack'); return; }
+      if (f.kind === 'boss' && (f.next -= dt) <= 0) {
+        f.next = 6 + this.rand() * 3;
+        f.n = (f.n + 1) % 100;
+        if (f.n % 3 === 0) { this.setState(f, 'roar'); return; }
+        if (dist > 5) { this.setState(f, 'throw'); return; }
+      }
+      /* Walk straight at you if the way is open, otherwise around the cover. */
+      const way = this.way;
+      if (!this.grid.straight(f.x, f.z, p.x, p.z, 0.7) && p.flow && this.grid.downhill(f.x, f.z, p.flow, way)) { /* way is set */ } else { way.x = dx / dist; way.z = dz / dist; }
+      let sway = 0;
+      if (f.kind === 'runner' && dist > 3) sway = Math.sin(this.time * 3 + f.look) * 0.55;
+      if (f.kind === 'zombie') sway = Math.sin(this.time * 1.1 + f.look) * 0.18;
+      const wx = way.x + way.z * sway, wz = way.z - way.x * sway, wl = Math.hypot(wx, wz) || 1;
+      f.vx = damp(f.vx, (wx / wl) * speed, 5, dt);
+      f.vz = damp(f.vz, (wz / wl) * speed, 5, dt);
+      f.x += f.vx * dt;
+      f.z += f.vz * dt;
+      this.slide(f, def.size * 0.95);
+      this.face(f, Math.atan2(f.vx, f.vz), def.slam ? 2.2 : 5, dt);
+    }
+
+    /* Drones circle just out of reach, light up, then fire a slow bolt you can dodge. */
+    thinkDrone(f, def, p, dx, dz, dist, aim, speed, dt) {
+      this.face(f, aim, 5, dt);
+      f.angle += f.turn * dt * 0.35;
+      const gx = p.x + Math.sin(f.angle) * def.range, gz = p.z + Math.cos(f.angle) * def.range;
+      const hx = gx - f.x, hz = gz - f.z, hl = Math.hypot(hx, hz) || 1, push = f.state === 'charge' ? 0.15 : Math.min(1, hl);
+      f.vx = damp(f.vx, (hx / hl) * speed * push, 2.5, dt);
+      f.vz = damp(f.vz, (hz / hl) * speed * push, 2.5, dt);
+      f.x += f.vx * dt;
+      f.z += f.vz * dt;
+      if (this.half) { f.x = clamp(f.x, -this.half, this.half); f.z = clamp(f.z, -this.half, this.half); }
+      /* Climb over anything tall instead of flying through it. */
+      let floor = 0;
+      for (const s of this.solids) if (!s.gone && covers(s, f.x, f.z, 0.9)) floor = Math.max(floor, s.y1);
+      f.fly = damp(f.fly || def.flies, Math.max(def.flies, floor + 0.8), 3, dt);
+      if (f.state === 'charge') {
+        if (f.t >= def.charge) {
+          const from = [f.x + Math.sin(f.yaw) * 0.3, f.y - 0.05, f.z + Math.cos(f.yaw) * 0.3], to = [p.x, 1.2, p.z];
+          const v = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(...v) || 1, fast = Math.min(13, 8 + this.wave * 0.25);
+          this.addBolt({ id: this.nextId++, kind: 'plasma', x: from[0], y: from[1], z: from[2], vx: (v[0] / len) * fast, vy: (v[1] / len) * fast, vz: (v[2] / len) * fast, dmg: def.dmg }, true);
+          f.next = def.pause * (0.8 + this.rand() * 0.6);
+          this.setState(f, 'move');
+        }
+        return;
+      }
+      f.next -= dt;
+      if (f.next <= 0 && dist < 14 && this.clear(f.x, f.y, f.z, p.x, 1.2, p.z)) { f.n = (f.n + 1) % 100; this.setState(f, 'charge'); }
+    }
+
+    lob(f, p, dist) {
+      const T = clamp(dist / 9, 0.7, 1.5), y = 3.4;
+      this.addBolt({ id: this.nextId++, kind: 'rock', x: f.x, y, z: f.z, vx: (p.x - f.x) / T, vy: (0.3 - y + 0.5 * GRAVITY * T * T) / T, vz: (p.z - f.z) / T, dmg: 30 }, true);
+    }
+
+    /* ---------- a computer opponent for duels ---------- */
+    thinkBot(f, def, dt) {
+      const p = this.target(f), skill = CS.LEVELS[this.level].bot;
+      if (!p || this.phase !== 'fight') return;
+      const b = f.bot || (f.bot = { goal: 0, gx: f.x, gz: f.z, see: 0, burst: 0, shot: 0, mag: 24, aimx: p.x, aimz: p.z, heal: 1 });
+      const dx = p.x - f.x, dz = p.z - f.z, dist = Math.hypot(dx, dz) || 0.001;
+      const sees = this.clear(f.x, 1.45, f.z, p.x, 1.35, p.z);
+      /* It aims at where you were a moment ago, so moving sideways really helps. */
+      const lag = 2.2 + skill * 2;
+      b.aimx = damp(b.aimx, p.x, lag, dt);
+      b.aimz = damp(b.aimz, p.z, lag, dt);
+      this.face(f, Math.atan2(b.aimx - f.x, b.aimz - f.z), 6, dt);
+      b.goal -= dt;
+      const hiding = b.mag <= 0 || (f.hp < 40 && b.heal);
+      if (b.goal <= 0 || Math.hypot(b.gx - f.x, b.gz - f.z) < 0.4) {
+        b.goal = 0.9 + this.rand() * 1.4;
+        let best = null, score = -FAR;
+        for (let i = 0; i < 14; i++) {
+          const a = this.rand() * 6.28, r = 2 + this.rand() * 4.5, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r;
+          if (!this.grid.open(x, z) || !this.grid.straight(f.x, f.z, x, z)) continue;
+          const away = Math.hypot(p.x - x, p.z - z), open = this.clear(x, 1.45, z, p.x, 1.35, p.z);
+          const s = -Math.abs(away - 8.5) * 0.35 + (open === !hiding ? 3 : 0) + this.rand() * 1.5;
+          if (s > score) { score = s; best = { x, z }; }
+        }
+        if (best) { b.gx = best.x; b.gz = best.z; }
+      }
+      const gx = b.gx - f.x, gz = b.gz - f.z, gl = Math.hypot(gx, gz), speed = gl > 0.3 ? def.speed * (0.8 + skill * 0.2) : 0;
+      f.vx = damp(f.vx, gl ? (gx / gl) * speed : 0, 6, dt);
+      f.vz = damp(f.vz, gl ? (gz / gl) * speed : 0, 6, dt);
+      f.x += f.vx * dt;
+      f.z += f.vz * dt;
+      this.slide(f, def.size);
+      if (b.mag <= 0) { b.wait = (b.wait || 0) + dt; if (b.wait > 2.1) { b.mag = 24; b.wait = 0; } return; }
+      if (hiding && !sees && b.heal) { b.rest = (b.rest || 0) + dt; if (b.rest > 1.6) { b.heal = 0; f.hp = Math.min(f.max, f.hp + 30); this.emit('botheal', { foe: f }); } }
+      if (!sees) { b.see = 0; return; }
+      b.see += dt;
+      b.shot -= dt;
+      if (b.see < 0.85 / (0.5 + skill * 0.7) || b.shot > 0) return;
+      b.mag--;
+      b.burst = b.burst > 0 ? b.burst - 1 : 2 + Math.floor(this.rand() * 3);
+      b.shot = b.burst > 0 ? 0.15 : 0.75 / (0.6 + skill * 0.5);
+      const wide = 0.055 / (0.55 + skill * 0.55), from = [f.x + Math.sin(f.yaw) * 0.5, 1.42, f.z + Math.cos(f.yaw) * 0.5];
+      const rough = () => (this.rand() + this.rand() + this.rand() - 1.5) * wide * 1.6;
+      const v = [b.aimx - from[0], 1.25 - from[1], b.aimz - from[2]], len = Math.hypot(...v) || 1;
+      const d = [v[0] / len + rough(), v[1] / len + rough() * 0.7, v[2] / len + rough()], dl = Math.hypot(...d);
+      for (let i = 0; i < 3; i++) d[i] /= dl;
+      const wall = this.rayWorld(from, d, 60), t = hitRod(from, d, [p.x, 0.2, p.z], [p.x, 1.6, p.z], 0.3), hit = t < (wall ? wall.t : 60);
+      const far = hit ? t : wall ? wall.t : 60;
+      this.emit('foeshot', { foe: f, from, to: [from[0] + d[0] * far, from[1] + d[1] * far, from[2] + d[2] * far], hit });
+      if (hit && p.me) p.hurt(def.dmg, f.x, f.z);
+    }
+
+    /* Keep a crowd from melting into one spot. */
+    spread() {
+      if (!this.host) return;
+      const list = this.foes;
+      for (let i = 0; i < list.length; i++)
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j];
+          if (a.dead || b.dead || a.kind === 'human' || Boolean(CS.ENEMIES[a.kind].flies) !== Boolean(CS.ENEMIES[b.kind].flies)) continue;
+          const want = (CS.ENEMIES[a.kind].size + CS.ENEMIES[b.kind].size) * 1.05, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+          if (d >= want) continue;
+          const push = (want - d) * 0.3, ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0, wa = CS.ENEMIES[b.kind].size / (CS.ENEMIES[a.kind].size + CS.ENEMIES[b.kind].size);
+          a.x -= ux * push * wa; a.z -= uz * push * wa;
+          b.x += ux * push * (1 - wa); b.z += uz * push * (1 - wa);
+        }
+    }
+
+    /* Every phone checks blows against its own player only, so being hit always
+       matches what that player saw.                                              */
+    strike(f, def) {
+      const p = this.me, reach = def.slam || def.reach + 0.35;
+      this.emit('strike', { foe: f, slam: def.slam || 0 });
+      if (!p || !p.alive) return;
+      const dist = Math.hypot(p.x - f.x, p.z - f.z);
+      if (dist > reach || !this.clear(f.x, 1, f.z, p.x, 1, p.z)) return;
+      p.hurt(def.dmg * (def.slam ? 1 - 0.55 * (dist / reach) : 1), f.x, f.z);
+    }
+
+    /* ---------- things in flight ---------- */
+
+    addBolt(b, fresh) {
+      b.life = 4;
+      this.bolts.push(b);
+      this.emit('bolt', { bolt: b, fresh });
+    }
+
+    stepBolts(dt) {
+      const me = this.me;
+      for (const b of this.bolts) {
+        const o = [b.x, b.y, b.z];
+        if (b.kind === 'rock') b.vy -= GRAVITY * dt;
+        const v = [b.vx * dt, b.vy * dt, b.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len];
+        const wall = this.rayWorld(o, d, len), end = wall ? wall.t : len;
+        b.x += d[0] * end; b.y += d[1] * end; b.z += d[2] * end;
+        b.life -= dt;
+        if (b.kind === 'plasma' && me && me.alive && hitRod(o, d, [me.x, 0.3, me.z], [me.x, 1.55, me.z], 0.42) <= end) {
+          b.life = -1;
+          me.hurt(b.dmg, b.x - b.vx, b.z - b.vz);
+        }
+        if (wall) {
+          b.life = -1;
+          if (b.kind === 'rock' && me && me.alive) {
+            const dist = Math.hypot(me.x - b.x, me.z - b.z);
+            if (dist < 2.7) me.hurt(b.dmg * (1 - dist / 4), b.x, b.z);
+          }
+        }
+        if (b.life <= 0) this.emit('boltend', { bolt: b, n: wall && wall.n });
+      }
+      this.bolts = this.bolts.filter((b) => b.life > 0);
+    }
+
+    /* Works out the throw that lands a grenade on a chosen spot. */
+    addNade(o, to, opt) {
+      const far = Math.hypot(to[0] - o[0], to[2] - o[2]), T = clamp(far / 10, 0.42, 1.05);
+      const n = { x: o[0], y: o[1], z: o[2], vx: (to[0] - o[0]) / T, vy: ((to[1] || 0.1) - o[1] + 0.5 * GRAVITY * T * T) / T, vz: (to[2] - o[2]) / T, fuse: T + 0.22, spin: 0, ...opt };
+      this.nades.push(n);
+      return n;
+    }
+
+    stepNades(dt) {
+      for (const n of this.nades) {
+        n.vy -= GRAVITY * dt;
+        const v = [n.vx * dt, n.vy * dt, n.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len];
+        const wall = this.rayWorld([n.x, n.y, n.z], d, len + 0.08);
+        if (wall) {
+          const go = Math.max(0, wall.t - 0.08), k = n.vx * wall.n[0] + n.vy * wall.n[1] + n.vz * wall.n[2];
+          n.x += d[0] * go; n.y += d[1] * go; n.z += d[2] * go;
+          n.vx = (n.vx - 2 * k * wall.n[0]) * 0.36; n.vy = (n.vy - 2 * k * wall.n[1]) * 0.36; n.vz = (n.vz - 2 * k * wall.n[2]) * 0.36;
+          if (-k > 1.2) this.emit('bounce', { nade: n });
+        } else { n.x += v[0]; n.y += v[1]; n.z += v[2]; }
+        n.spin += dt * 9;
+        n.fuse -= dt;
+        if (n.fuse <= 0) this.blast(n.x, Math.max(0.15, n.y), n.z, n.radius, n.dmg, n.mine ? { by: n.by, weapon: 'grenade' } : null);
+      }
+      this.nades = this.nades.filter((n) => n.fuse > 0);
+    }
+
+    /* `credit` is empty when somebody else's phone is counting this one. */
+    blast(x, y, z, radius, dmg, credit) {
+      this.emit('blast', { x, y, z, radius });
+      if (!credit) return;
+      let kills = 0;
+      for (const f of this.foes.slice()) {
+        if (f.dead) continue;
+        const def = CS.ENEMIES[f.kind], mid = f.y + def.height * 0.5, d = Math.max(0, Math.hypot(f.x - x, mid - y, f.z - z) - def.size);
+        if (d > radius) continue;
+        const cover = this.clear(x, y + 0.2, z, f.x, mid, f.z) ? 1 : 0.35;
+        const len = Math.hypot(f.x - x, f.z - z) || 1;
+        if (this.hurtFoe(f, dmg * (1 - (0.75 * d) / radius) * cover, { part: 'blast', at: [f.x, mid, f.z], dir: [(f.x - x) / len, 0.6, (f.z - z) / len], ...credit })) kills++;
+      }
+      if (kills >= 3) this.emit('multikill', { kills });
+      for (const s of this.solids) if (s.blast && !s.gone && Math.hypot(s.x - x, s.z - z) < radius) s.lit = s.lit || { t: 0.12 + Math.hypot(s.x - x, s.z - z) * 0.05, credit };
+    }
+
+    /* ---------- red barrels ---------- */
+
+    hurtBarrel(s, dmg, credit) {
+      if (s.gone) return;
+      s.hp -= dmg;
+      if (s.hp <= 0) this.burst(s, credit);
+      else this.emit('clang', { solid: s });
+    }
+    burst(s, credit) {
+      if (s.gone) return;
+      s.gone = true;
+      s.lit = null;
+      this.grid.rebuild(this.solids);
+      this.emit('barrel', { solid: s, mine: Boolean(credit) });
+      this.blast(s.x, 0.5, s.z, 4, 150, credit && { ...credit, weapon: 'barrel' });
+      const p = this.me, d = p ? Math.hypot(p.x - s.x, p.z - s.z) : 99;
+      if (d < 3.6 && p.alive) p.hurt(26 * (1 - d / 4.6), s.x, s.z);
+    }
+    restoreBarrels() {
+      let any = false;
+      for (const s of this.solids) if (s.blast && s.gone) { s.gone = false; s.hp = s.full; any = true; this.emit('restock', { solid: s }); }
+      if (any) this.grid.rebuild(this.solids);
+    }
+
+    /* ---------- hurting and killing ---------- */
+
+    /* Returns true if this was the final blow. */
+    hurtFoe(f, dmg, info = {}) {
+      if (f.dead) return false;
+      dmg = Math.max(1, Math.round(dmg));
+      const def = CS.ENEMIES[f.kind];
+      f.flash = 0.1;
+      this.emit('hurt', { foe: f, dmg, info });
+      if (!this.host || f.remote) this.emit('claim', { foe: f, dmg, info });
+      if (f.remote) return false;
+      f.hp -= dmg;
+      if (f.hp <= 0) { this.kill(f, info); return true; }
+      f.pain = (f.pain || 0) + dmg;
+      if (this.host && f.pain >= def.stun && f.state !== 'rise' && f.state !== 'stun' && !def.flies && f.kind !== 'human') { f.pain = 0; this.setState(f, 'stun'); }
+      return false;
+    }
+
+    kill(f, info = {}) {
+      if (f.dead) return;
+      f.dead = true;
+      f.hp = 0;
+      this.emit('kill', { foe: f, info });
+      if (this.host && this.mode === 'survival') this.maybeDrop(f);
+    }
+
+    /* ---------- pick-ups ---------- */
+
+    maybeDrop(f) {
+      const sure = f.kind === 'boss' ? 3 : f.kind === 'brute' ? 1 : 0;
+      this.dry = (this.dry || 0) + 1;
+      const lucky = this.rand() < 0.14 + this.dry * 0.02;
+      for (let i = 0; i < (sure || (lucky ? 1 : 0)); i++) {
+        this.dry = 0;
+        const roll = this.rand(), type = roll < 0.42 ? 'health' : roll < 0.82 ? 'ammo' : 'utility';
+        const spot = { x: f.x + (i ? (this.rand() - 0.5) * 2 : 0), z: f.z + (i ? (this.rand() - 0.5) * 2 : 0) };
+        this.slide(spot, 0.4);
+        this.addDrop({ id: this.nextId++, type, x: spot.x, z: spot.z });
+      }
+    }
+    addDrop(d) {
+      d.life = 25;
+      this.drops.push(d);
+      this.emit('drop', { drop: d });
+    }
+    stepDrops(dt) {
+      const p = this.me;
+      for (const d of this.drops) {
+        d.life -= dt;
+        if (p && p.alive && Math.hypot(p.x - d.x, p.z - d.z) < 1.5) this.take(d);
+        else if (d.life <= 0) this.emit('dropend', { drop: d });
+      }
+      this.drops = this.drops.filter((d) => d.life > 0);
+    }
+    take(d) {
+      if (d.life <= 0) return;
+      d.life = 0;
+      this.me.gain(d.type);
+      this.emit('take', { drop: d, mine: true });
+    }
+
+    /* This phone takes over running the enemies, for example when the host leaves. */
+    becomeHost() {
+      this.host = true;
+      for (const f of this.foes) { if (f.state !== 'rise') this.setState(f, 'move'); f.vx = f.vz = 0; f.next = f.next || 2; f.gait = f.gait || 1; }
+      if (this.mode === 'survival' && this.phase === 'fight') {
+        const missing = Math.max(0, this.left - this.foes.length);
+        this.queue = CS.waveList(this.wave, this.players.length || 1, this.level, this.rand).filter((k) => k !== 'boss').slice(0, missing);
+        while (this.queue.length < missing) this.queue.push('zombie');
+      }
+      this.nextId += 5000;
+      this.emit('host', {});
+    }
+  };
+
+  /* ================= you ================= */
+
+  CS.Player = class Player {
+    constructor(game, loadout, id = 'me', name = 'You') {
+      this.game = game;
+      this.id = id;
+      this.name = name;
+      this.me = true;
+      this.x = game.start.x;
+      this.z = game.start.z;
+      this.vx = this.vz = 0;
+      this.yaw = this.pitch = 0;
+      this.eye = 1.45;
+      this.hp = this.maxHp = 100;
+      this.alive = true;
+      this.mods = { dmg: 1, reload: 1, mag: 1, leech: 0, head: 1, blast: 1, speed: 1 };
+      this.perks = [];
+      this.guns = CS.SLOTS.slice(0, 3).map((s) => {
+        const w = CS.WEAPONS[loadout[s.id]] ? loadout[s.id] : s.picks[0], def = CS.WEAPONS[w];
+        return { id: w, def, mag: def.mag || 0, spare: def.spare || 0 };
+      });
+      const kit = loadout.utility === 'medkit' ? 'medkit' : 'grenade';
+      this.kit = { id: kit, def: CS.WEAPONS[kit], count: CS.WEAPONS[kit].count };
+      this.slot = 0;
+      this.cool = 0.3;
+      this.kitCool = 0;
+      this.reloading = 0;
+      this.bloom = 0;
+      this.scoped = false;
+      this.queued = null;
+      this.steps = 0;
+      this.owed = 0;
+      this.score = this.kills = this.heads = this.shots = this.hits = this.streak = this.combo = 0;
+      this.comboFor = 0;
+      this.waveHurt = 0;
+    }
+
+    get gun() { return this.guns[this.slot]; }
+    magSize(g = this.gun) { return Math.round((g.def.mag || 0) * this.mods.mag); }
+
+    /* ---------- moving ---------- */
+    /* ctl: { x, y } is the stick (right, ahead). */
+    step(dt, ctl) {
+      this.cool -= dt;
+      this.kitCool -= dt;
+      this.bloom = Math.max(0, this.bloom - dt * 0.09);
+      if ((this.comboFor -= dt) <= 0) this.combo = 0;
+      if (!this.alive) return;
+      const s = Math.sin(this.yaw), c = Math.cos(this.yaw), push = Math.min(1, Math.hypot(ctl.x, ctl.y)), len = Math.hypot(ctl.x, ctl.y) || 1;
+      const speed = 3.5 * this.mods.speed * push * (this.scoped ? 0.45 : 1), sx = ctl.x / len, sy = ctl.y / len;
+      this.vx = damp(this.vx, (sx * c - sy * s) * speed, 12, dt);
+      this.vz = damp(this.vz, (-sx * s - sy * c) * speed, 12, dt);
+      let mx = this.vx * dt, mz = this.vz * dt;
+      /* Real footsteps, measured by the phone, are walked off smoothly. */
+      if (this.owed > 0) {
+        const go = Math.min(this.owed, dt * 3.4);
+        this.owed -= go;
+        mx -= s * go;
+        mz -= c * go;
+      }
+      const far = Math.hypot(mx, mz), cuts = Math.max(1, Math.ceil(far / 0.2));
+      for (let i = 0; i < cuts; i++) { this.x += mx / cuts; this.z += mz / cuts; this.game.slide(this, 0.36); }
+      for (const f of this.game.foes) {
+        const e = CS.ENEMIES[f.kind], dx = this.x - f.x, dz = this.z - f.z, d = Math.hypot(dx, dz), room = e.size + 0.34;
+        if (f.dead || e.flies || d >= room || f.y > 1.5 || f.y < -0.9) continue;
+        const k = ((room - d) * Math.min(1, dt * 14)) / (d || 1);
+        this.x += (dx || 0.01) * k; this.z += dz * k;
+        this.game.slide(this, 0.36);
+      }
+      this.walked = (this.walked || 0) + far;
+      if (this.reloading > 0 && (this.reloading -= dt) <= 0) this.finishReload();
+      if (this.queued && this.cool <= 0) { const q = this.queued; this.queued = null; if (q.until > this.game.time) this.fire(q.ray, q.slack); }
+    }
+
+    stride(metres) { this.steps++; this.owed = Math.min(2.4, this.owed + metres); }
+
+    /* ---------- shooting ---------- */
+
+    /* ray: { o:[x,y,z], d:[x,y,z] }. slack scales aim help (touch 1, mouse less). */
+    fire(ray, slack = 1) {
+      const g = this.gun, def = g.def, game = this.game;
+      if (!this.alive || game.phase === 'over' || (game.mode !== 'survival' && game.phase !== 'fight')) return false;
+      if (this.cool > 0) { if (this.cool < 0.16) this.queued = { ray, slack, until: game.time + 0.2 }; return false; }
+      if (def.reach) return this.slash(ray, def);
+      if (g.mag <= 0 && this.reloading > 0) return false;
+      if (g.mag <= 0) {
+        if (!this.reload()) { game.emit('empty', {}); if (this.slot === 0) this.equip(1); }
+        this.cool = 0.2;
+        return false;
+      }
+      if (this.reloading > 0) { if (!def.shells) return false; this.reloading = 0; }
+      g.mag--;
+      this.cool = def.rate;
+      this.shots++;
+      const base = this.scoped && def.scoped !== undefined ? def.scoped : def.spread, wide = base + this.bloom + Math.min(0.02, Math.hypot(this.vx, this.vz) * 0.0018);
+      const lines = [], tally = new Map();
+      for (let i = 0; i < (def.pellets || 1); i++) {
+        const d = this.scatter(ray.d, wide), hit = game.trace(ray.o, d, { slack: def.assist * slack * (def.pellets ? 0.5 : 1), pierce: def.pierce || 1 });
+        lines.push({ end: hit.hits.length && !(def.pierce > 1) ? hit.hits[0].at : hit.end, hit: hit.hits.length > 0, wall: hit.wall });
+        for (const h of hit.hits) {
+          const t = tally.get(h.foe) || { dmg: 0, best: h };
+          const head = h.part === 'head' || h.part === 'eye';
+          let dmg = def.dmg * h.mul * (head ? this.mods.head : 1) * this.mods.dmg;
+          if (def.fall) dmg *= CS.lerp(1, def.fall[2], clamp((h.t - def.fall[0]) / (def.fall[1] - def.fall[0]), 0, 1));
+          t.dmg += dmg;
+          if (h.mul > t.best.mul) t.best = h;
+          tally.set(h.foe, t);
+        }
+        if (hit.drop) game.take(hit.drop);
+        if (hit.wall && hit.wall.solid && hit.wall.solid.blast) game.hurtBarrel(hit.wall.solid, def.dmg * 1.5, { by: this.id, weapon: g.id });
+      }
+      this.bloom = Math.min(0.04, this.bloom + def.bloom);
+      game.emit('shot', { weapon: g.id, ray, lines, by: this.id });
+      if (tally.size) this.hits++;
+      for (const [foe, t] of tally) game.hurtFoe(foe, t.dmg, { part: t.best.part, at: t.best.at, dir: ray.d, by: this.id, weapon: g.id });
+      if (g.mag <= 0) this.reload();
+      return true;
+    }
+
+    slash(ray, def) {
+      const game = this.game, flat = Math.hypot(ray.d[0], ray.d[2]) || 1, fx = ray.d[0] / flat, fz = ray.d[2] / flat;
+      this.cool = def.rate;
+      this.shots++;
+      let any = 0;
+      for (const f of game.foes.slice()) {
+        if (f.dead) continue;
+        const e = CS.ENEMIES[f.kind], dx = f.x - this.x, dz = f.z - this.z, dist = Math.hypot(dx, dz) || 0.001;
+        if (dist - e.size > def.reach || Math.abs(wrap(Math.atan2(dx, dz) - Math.atan2(fx, fz))) > def.arc + e.size / dist) continue;
+        const mid = clamp(this.eye, f.y + 0.2, f.y + e.height);
+        if (mid > 3.1 || !game.clear(this.x, 1.3, this.z, f.x, Math.max(0.6, mid - 0.3), f.z)) continue;
+        any++;
+        game.hurtFoe(f, def.dmg * this.mods.dmg, { part: 'body', at: [f.x - (dx / dist) * e.size, mid - 0.25, f.z - (dz / dist) * e.size], dir: [fx, 0.1, fz], by: this.id, weapon: this.gun.id });
+      }
+      for (const s of game.solids) if (s.blast && !s.gone && Math.hypot(s.x - this.x, s.z - this.z) < def.reach) { if (Math.abs(wrap(Math.atan2(s.x - this.x, s.z - this.z) - Math.atan2(fx, fz))) < 0.5) game.hurtBarrel(s, 12, { by: this.id, weapon: this.gun.id }); }
+      if (any) this.hits++;
+      game.emit('slash', { weapon: this.gun.id, any, by: this.id });
+      return true;
+    }
+
+    scatter(d, wide) {
+      if (!wide) return d;
+      const r = this.game.rand, a = r() * 6.283, k = Math.sqrt(r()) * wide;
+      /* Two directions square to the shot. */
+      const flat = Math.hypot(d[0], d[2]) || 1e-6, rx = d[2] / flat, rz = -d[0] / flat;
+      const ux = -d[1] * rz, uy = d[0] * rz - d[2] * rx, uz = d[1] * rx, p = Math.cos(a) * k, q = Math.sin(a) * k;
+      const v = [d[0] + rx * p - ux * q, d[1] - uy * q, d[2] + rz * p - uz * q], len = Math.hypot(...v);
+      return [v[0] / len, v[1] / len, v[2] / len];
+    }
+
+    reload() {
+      const g = this.gun;
+      if (!g.def.mag || this.reloading > 0 || g.mag >= this.magSize() || g.spare <= 0) return false;
+      this.reloadFor = this.reloading = g.def.reload * this.mods.reload + (g.def.shells ? 0.25 : 0);
+      this.scoped = false;
+      this.game.emit('reload', { weapon: g.id, time: this.reloading });
+      return true;
+    }
+    finishReload() {
+      const g = this.gun, room = this.magSize() - g.mag, n = Math.min(g.def.shells ? 1 : room, g.spare, room);
+      g.mag += n;
+      g.spare -= n;
+      this.reloading = 0;
+      this.game.emit(g.def.shells && g.mag < this.magSize() && g.spare > 0 ? 'shell' : 'loaded', { weapon: g.id });
+      if (g.def.shells && g.mag < this.magSize() && g.spare > 0) this.reloadFor = this.reloading = g.def.reload * this.mods.reload;
+    }
+
+    equip(slot) {
+      if (slot === this.slot || !this.guns[slot]) return;
+      this.last = this.slot;
+      this.slot = slot;
+      this.reloading = 0;
+      this.scoped = false;
+      this.queued = null;
+      this.cool = Math.max(this.cool, 0.28);
+      this.game.emit('equip', { weapon: this.gun.id });
+      if (this.gun.def.mag && this.gun.mag <= 0) this.reload();
+    }
+
+    aim(on) {
+      const zoom = this.gun.def.zoom;
+      this.scoped = Boolean(zoom && on && this.reloading <= 0);
+      return this.scoped;
+    }
+
+    /* ---------- grenade and medkit ---------- */
+
+    /* Where a grenade would land. It goes for the enemy nearest your crosshair,
+       then for the spot you point at, and never lands uselessly far away.        */
+    nadeSpot(ray) {
+      const game = this.game, [ox, , oz] = ray.o, flat = Math.hypot(ray.d[0], ray.d[2]) || 1, fx = ray.d[0] / flat, fz = ray.d[2] / flat;
+      let best = null, low = 0.3;
+      for (const f of game.foes) {
+        if (f.dead) continue;
+        const dx = f.x - ox, dz = f.z - oz, dist = Math.hypot(dx, dz);
+        if (dist < 1.5 || dist > 15) continue;
+        const off = Math.abs(wrap(Math.atan2(dx, dz) - Math.atan2(fx, fz)));
+        if (off < low && game.clear(ox, ray.o[1], oz, f.x, Math.max(0.8, f.y), f.z)) { low = off; best = f; }
+      }
+      if (best) return [best.x + (best.vx || 0) * 0.5, 0.1, best.z + (best.vz || 0) * 0.5];
+      const hit = game.rayWorld(ray.o, ray.d, 60);
+      let far = hit ? hit.t * flat - (hit.solid ? 0.4 : 0) : 8;
+      if (!hit && ray.d[1] > 0) far = 8 + ray.d[1] * 10;
+      far = clamp(far, 2.5, 14);
+      return [ox + fx * far, 0.1, oz + fz * far];
+    }
+
+    useKit(ray) {
+      const k = this.kit, game = this.game;
+      if (!this.alive || this.kitCool > 0 || game.phase === 'over' || (game.mode !== 'survival' && game.phase !== 'fight')) return false;
+      if (k.count <= 0) { game.emit('nokit', { id: k.id }); return false; }
+      if (k.id === 'medkit') {
+        if (this.hp >= this.maxHp) { game.emit('full', {}); return false; }
+        k.count--;
+        this.kitCool = k.def.rate;
+        this.heal(k.def.heal);
+        game.emit('heal', {});
+        return true;
+      }
+      k.count--;
+      this.kitCool = k.def.rate;
+      const s = Math.sin(this.yaw), c = Math.cos(this.yaw), from = [this.x - s * 0.4 + c * 0.25, this.eye - 0.1, this.z - c * 0.4 - s * 0.25];
+      const n = game.addNade(from, this.nadeSpot(ray), { mine: true, by: this.id, dmg: k.def.dmg * this.mods.blast, radius: k.def.radius * Math.sqrt(this.mods.blast) });
+      game.emit('throw', { nade: n, by: this.id });
+      return true;
+    }
+    addUtility(n) { this.kit.count = Math.min(this.kit.def.max + (this.mods.blast > 1 ? 2 : 0), this.kit.count + n); }
+
+    /* ---------- health ---------- */
+
+    heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
+    hurt(dmg, x, z) {
+      if (!this.alive || this.game.phase === 'over') return;
+      dmg = Math.max(1, Math.round(dmg * (this.game.mode === 'survival' ? CS.LEVELS[this.game.level].dmg : 1)));
+      this.hp = Math.max(0, this.hp - dmg);
+      this.streak = 0;
+      this.waveHurt += dmg;
+      this.game.emit('ouch', { dmg, x, z });
+      if (this.hp <= 0) { this.alive = false; this.scoped = false; this.reloading = 0; this.game.emit('down', {}); }
+    }
+    revive(share = 0.6) {
+      if (this.alive) return;
+      this.alive = true;
+      this.hp = Math.round(this.maxHp * share);
+      this.game.emit('revive', {});
+    }
+
+    /* ---------- rewards ---------- */
+
+    gain(type) {
+      if (type === 'health') this.heal(30);
+      if (type === 'utility') this.addUtility(1);
+      if (type === 'ammo') for (const g of this.guns) if (g.def.mag) g.spare = Math.min(g.spare + this.magSize(g) * 2, g.def.spare * 1.5);
+    }
+    credit(foe, info) {
+      const def = CS.ENEMIES[foe.kind], head = info.part === 'head' || info.part === 'eye';
+      this.combo = Math.min(10, this.combo + 1);
+      this.comboFor = 4;
+      this.kills++;
+      this.streak++;
+      if (head) this.heads++;
+      const points = Math.round((def.points * (head ? 1.5 : 1) * (1 + (this.combo - 1) * 0.1)) / 5) * 5;
+      this.score += points;
+      if (this.mods.leech) this.heal(this.mods.leech);
+      return points;
+    }
+    /* Between waves: a breather, some bullets and a bit of health. */
+    resupply(wave) {
+      this.revive();
+      this.heal(20);
+      this.addUtility(this.kit.id === 'grenade' ? Math.max(0, this.kit.def.count - this.kit.count) || 1 : wave % 2 ? 1 : 0);
+      for (const g of this.guns) if (g.def.mag) g.spare = Math.min(g.spare + this.magSize(g), Math.max(g.def.spare, g.spare));
+      this.score += wave * 50;
+    }
+    addPerk(id) {
+      const perk = CS.PERKS.find((p) => p.id === id);
+      if (!perk) return;
+      perk.apply(this.mods, this);
+      this.perks.push(id);
+      this.game.emit('perk', { perk });
+    }
+  };
+
+  CS.rays = { hitBall, hitRod, hitBox, hitDrum, covers };
+  CS.Grid = Grid;
+})(typeof window === 'undefined' ? globalThis : window);

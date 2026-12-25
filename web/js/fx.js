@@ -1,0 +1,391 @@
+/* Camera Shooter - everything that flashes, smokes, sparks or bounces.
+   All particles share two draws: one that glows (adds light) and one that covers. */
+(function () {
+  const CS = window.CS, T = window.THREE, { clamp } = CS, shared = CS.shared;
+  const rand = (a, b) => a + Math.random() * (b - a), any = (list) => list[Math.floor(Math.random() * list.length)];
+
+  /* One picture with eight little shapes: 4 across, 2 down. */
+  const CELL = { glow: 0, smoke: 1, flash: 2, ring: 3, blob: 4, line: 5, dot: 6, cross: 7 };
+  function atlas() {
+    const s = 128;
+    return CS.drawTexture(s * 4, s * 2, (g) => {
+      const at = (n, fn) => { g.save(); g.beginPath(); g.rect((n % 4) * s, Math.floor(n / 4) * s, s, s); g.clip(); g.translate((n % 4) * s + s / 2, Math.floor(n / 4) * s + s / 2); fn(); g.restore(); };
+      const soft = (x, y, r, stops) => { const q = g.createRadialGradient(x, y, 0, x, y, r); stops.forEach(([k, a]) => q.addColorStop(k, `rgba(255,255,255,${a})`)); g.fillStyle = q; g.fillRect(-s / 2, -s / 2, s, s); };
+      const r = CS.random(12);
+      at(0, () => soft(0, 0, 62, [[0, 1], [0.12, 0.62], [0.35, 0.2], [0.7, 0.045], [1, 0]]));
+      at(1, () => { for (let i = 0; i < 24; i++) { const a = r() * 6.28, d = r() * 30; soft(Math.sin(a) * d, Math.cos(a) * d, 12 + r() * 20, [[0, 0.2], [0.6, 0.1], [1, 0]]); } });
+      at(2, () => {
+        soft(0, 0, 40, [[0, 1], [0.3, 0.7], [1, 0]]);
+        for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28 + r() * 0.4, l = 34 + r() * 26, w = 5 + r() * 6; g.rotate(a); const q = g.createLinearGradient(0, 0, l, 0); q.addColorStop(0, 'rgba(255,255,255,0.95)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(0, -w); g.quadraticCurveTo(l * 0.5, -w * 0.5, l, 0); g.quadraticCurveTo(l * 0.5, w * 0.5, 0, w); g.fill(); g.rotate(-a); }
+      });
+      at(3, () => soft(0, 0, 62, [[0, 0], [0.68, 0], [0.86, 0.9], [0.94, 0.35], [1, 0]]));
+      at(4, () => { g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i <= 18; i++) { const a = (i / 18) * 6.283, d = 26 + (i % 18 ? r() * 18 : 9); g.lineTo(Math.sin(a) * d, Math.cos(a) * d); } g.fill(); for (let i = 0; i < 7; i++) { const a = r() * 6.28; g.beginPath(); g.arc(Math.sin(a) * 47, Math.cos(a) * 47, 2 + r() * 6, 0, 7); g.fill(); } });
+      at(5, () => { for (let y = -60; y < 60; y++) { const k = 1 - Math.abs(y) / 60; g.fillStyle = `rgba(255,255,255,${k * k})`; g.fillRect(-s / 2, y, s, 1); } });
+      at(6, () => soft(0, 0, 60, [[0, 1], [0.55, 1], [0.8, 0.6], [1, 0]]));
+      at(7, () => { g.fillStyle = '#fff'; g.fillRect(-14, -44, 28, 88); g.fillRect(-44, -14, 88, 28); });
+    }, false);
+  }
+
+  class Cloud {
+    constructor(max, tex, add, fog) {
+      this.max = max;
+      this.list = [];
+      const g = new T.InstancedBufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      const make = (name) => { const a = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(T.DynamicDrawUsage); g.setAttribute(name, a); return a; };
+      this.a = make('aPos'); this.b = make('aTint'); this.c = make('aLong');
+      g.instanceCount = 0;
+      const m = new T.ShaderMaterial({
+        transparent: true, depthWrite: false, fog: false,
+        ...(add ? { blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneFactor } : {}),
+        uniforms: { ...shared, tex: { value: tex }, fogColor: { value: fog.color }, fogDensity: { value: 0 }, uLight: { value: new T.Color(1, 1, 1) } },
+        vertexShader: `
+          attribute vec4 aPos, aTint, aLong;
+          varying vec2 vUv; varying vec4 vTint; varying vec3 vRay;
+          void main() {
+            float cell = floor(aLong.w + 0.01), spin = fract(aLong.w) * 6.2832;
+            vec4 v = viewMatrix * vec4(aPos.xyz, 1.0);
+            vRay = aPos.xyz - cameraPosition;
+            if (dot(aLong.xyz, aLong.xyz) > 1e-8) {
+              /* A streak: stretched along the way it is going. */
+              vec4 a = viewMatrix * vec4(aPos.xyz - aLong.xyz * 0.5, 1.0), b = viewMatrix * vec4(aPos.xyz + aLong.xyz * 0.5, 1.0);
+              vec3 d = b.xyz - a.xyz, side = normalize(cross(d, v.xyz) + vec3(0.0, 1e-6, 0.0));
+              v.xyz = mix(a.xyz, b.xyz, position.x + 0.5) + side * position.y * aPos.w;
+            } else {
+              float c = cos(spin), s = sin(spin);
+              v.xy += mat2(c, s, -s, c) * position.xy * aPos.w;
+            }
+            vUv = (position.xy + 0.5) * vec2(0.25, 0.5) * 0.98 + 0.0025 + vec2(mod(cell, 4.0) * 0.25, 0.5 - floor(cell / 4.0) * 0.5);
+            vTint = aTint;
+            gl_Position = projectionMatrix * v;
+          }`,
+        fragmentShader: `
+          varying vec2 vUv; varying vec4 vTint; varying vec3 vRay;
+          uniform sampler2D tex, uDetail; uniform vec3 fogColor, uLight; uniform float fogDensity, uTime;
+          ${CS.fogMath.uniforms} ${CS.fogMath.tint} ${CS.fogMath.amount}
+          void main() {
+            float a = texture2D(tex, vUv).a * vTint.a;
+            if (a < 0.003) discard;
+            float f = fogAmount(vRay, cameraPosition);
+            ${add ? 'gl_FragColor = vec4(vTint.rgb * a * (1.0 - f * 0.8), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n gl_FragColor.a = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) * 0.7;' : 'gl_FragColor = vec4(mix(vTint.rgb * uLight, fogTint(normalize(vRay)), f), a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>'}
+          }`,
+      });
+      this.mesh = new T.Mesh(g, m);
+      this.mesh.frustumCulled = false;
+      this.mesh.renderOrder = add ? 26 : 25;
+    }
+    add(p) {
+      if (this.list.length >= this.max) this.list.shift();
+      this.list.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 1, age: 0, size: 0.1, grow: 0, r: 1, g: 1, b: 1, a: 1, drag: 0, fall: 0, spin: Math.random(), turn: 0, streak: 0, cell: 0, fade: 1, ...p });
+    }
+    update(dt) {
+      let n = 0;
+      const A = this.a.array, B = this.b.array, L = this.c.array, keep = [];
+      for (const p of this.list) {
+        const once = p.life <= 0;
+        if (!once) {
+          p.age += dt;
+          if (p.age >= p.life) continue;
+          const k = Math.exp(-p.drag * dt);
+          p.vx *= k; p.vz *= k; p.vy = p.vy * k - p.fall * dt;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+          if (p.fall > 0 && p.y < 0.02 && p.vy < 0) { p.y = 0.02; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; }
+          p.size += p.grow * dt;
+          p.spin += p.turn * dt;
+          keep.push(p);
+        }
+        const t = once ? 0 : p.age / p.life, a = p.a * (p.fade === 2 ? Math.min(1, t * 7) * (1 - t) : p.fade ? Math.pow(1 - t, p.fade) : 1), i = n * 4;
+        A[i] = p.x; A[i + 1] = p.y; A[i + 2] = p.z; A[i + 3] = p.size;
+        B[i] = p.r; B[i + 1] = p.g; B[i + 2] = p.b; B[i + 3] = a;
+        if (p.lx !== undefined) { L[i] = p.lx; L[i + 1] = p.ly; L[i + 2] = p.lz; } else { L[i] = p.vx * p.streak; L[i + 1] = p.vy * p.streak; L[i + 2] = p.vz * p.streak; }
+        L[i + 3] = p.cell + (((p.spin % 1) + 1) % 1) * 0.98;
+        n++;
+      }
+      this.list = keep;
+      this.mesh.geometry.instanceCount = n;
+      for (const q of [this.a, this.b, this.c]) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = true; }
+    }
+  }
+
+  /* Little solid things that fly, bounce and lie still: shells and rubble. */
+  class Bits {
+    constructor(scene, geo, mat, max) {
+      this.mesh = new T.InstancedMesh(geo, mat, max);
+      this.mesh.frustumCulled = false;
+      this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      this.max = max;
+      this.next = 0;
+      this.list = Array.from({ length: max }, () => null);
+      this.o = new T.Object3D();
+      this.o.scale.setScalar(0);
+      this.o.updateMatrix();
+      for (let i = 0; i < max; i++) this.mesh.setMatrixAt(i, this.o.matrix);
+      scene.add(this.mesh);
+    }
+    add(p) { this.list[this.next] = { size: 1, bounce: 0.35, life: 4, rx: Math.random() * 6, ry: Math.random() * 6, rz: 0, wx: rand(-14, 14), wy: rand(-14, 14), rest: 0.01, ...p }; this.next = (this.next + 1) % this.max; }
+    update(dt) {
+      let any2 = false;
+      for (let i = 0; i < this.max; i++) {
+        const p = this.list[i];
+        if (!p) continue;
+        any2 = true;
+        p.life -= dt;
+        if (!p.still) {
+          p.vy -= 11 * dt;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+          p.rx += p.wx * dt; p.ry += p.wy * dt;
+          if (p.y < p.rest) { p.y = p.rest; if (p.onland && p.vy < -1) { p.onland(); p.onland = null; } if (Math.abs(p.vy) < 0.8) { p.still = true; p.rx = 0; } p.vy *= -p.bounce; p.vx *= 0.55; p.vz *= 0.55; p.wx *= 0.5; }
+        }
+        const o = this.o, k = p.size * clamp(p.life * 2.5, 0, 1);
+        o.position.set(p.x, p.y, p.z);
+        o.rotation.set(p.rx, p.ry, p.rz);
+        o.scale.setScalar(Math.max(k, 0));
+        o.updateMatrix();
+        this.mesh.setMatrixAt(i, o.matrix);
+        if (p.life <= 0) this.list[i] = null;
+      }
+      if (any2) this.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /* Marks left on walls and ground. The oldest one is reused. */
+  class Marks {
+    constructor(scene, tex, max) {
+      const m = CS.fogged(new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+      this.mesh = new T.InstancedMesh(new T.PlaneGeometry(1, 1), m, max);
+      this.mesh.frustumCulled = false;
+      this.mesh.renderOrder = 5;
+      this.max = max;
+      this.next = 0;
+      this.o = new T.Object3D();
+      this.zero = new T.Matrix4().makeScale(0, 0, 0);
+      for (let i = 0; i < max; i++) { this.mesh.setMatrixAt(i, this.zero); this.mesh.setColorAt(i, new T.Color(1, 1, 1)); }
+      this.up = new T.Vector3();
+      this.solid = new Array(max).fill(null);
+      scene.add(this.mesh);
+    }
+    add(x, y, z, n, size, color, solid = null) {
+      const o = this.o, i = this.next;
+      this.up.set(x + n[0], y + n[1], z + n[2]);
+      o.up.set(0, Math.abs(n[1]) > 0.9 ? 0 : 1, Math.abs(n[1]) > 0.9 ? 1 : 0);
+      o.position.set(x + n[0] * 0.006, y + n[1] * 0.006, z + n[2] * 0.006);
+      o.lookAt(this.up);
+      o.rotateZ(Math.random() * 6.28);
+      o.scale.setScalar(size);
+      o.updateMatrix();
+      this.mesh.setMatrixAt(i, o.matrix);
+      this.mesh.setColorAt(i, color);
+      this.solid[i] = solid;
+      this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;
+      this.next = (i + 1) % this.max;
+    }
+    clearOn(solid) { this.solid.forEach((s, i) => { if (s && s === solid) { this.mesh.setMatrixAt(i, this.zero); this.solid[i] = null; } }); this.mesh.instanceMatrix.needsUpdate = true; }
+  }
+
+  const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02] };
+
+  CS.Fx = class Fx {
+    constructor({ scene, world, quality }) {
+      this.scene = scene;
+      this.world = world;
+      this.many = quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
+      this.group = new T.Group();
+      scene.add(this.group);
+      const tex = (this.tex = atlas());
+      this.lit = new Cloud(420, tex, true, scene.fog);
+      this.dull = new Cloud(260, tex, false, scene.fog);
+      this.group.add(this.lit.mesh, this.dull.mesh);
+      /* These lamps always exist, so firing never makes the graphics chip stop to think. */
+      this.gunLight = new T.PointLight('#ffb765', 0, 13, 1.7);
+      this.boomLight = new T.PointLight('#ff8a3c', 0, 26, 1.5);
+      this.group.add(this.gunLight, this.boomLight);
+
+      const brass = new CS.Sculpt({ color: '#b98a3e', rough: 0.3, metal: 0.95 });
+      brass.can(0.006, 0.0055, 0.032, { seg: 7 });
+      this.stuff = CS.surface({ scale: 5 });
+      this.shells = new Bits(this.group, brass.geometry(), this.stuff, 26);
+      const rock = new CS.Sculpt({ color: '#4c443a', rough: 0.95 });
+      rock.loft([[-0.5, 0.2, 0.25], [-0.1, 0.5, 0.42], [0.25, 0.42, 0.5], [0.5, 0.16, 0.12]], { seg: 5, flat: true });
+      this.rubble = new Bits(this.group, rock.geometry(), this.stuff, 40);
+      this.rubble.mesh.castShadow = true;
+
+      const hole = CS.drawTexture(64, 64, (g) => {
+        const q = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+        q.addColorStop(0, 'rgba(8,7,6,1)'); q.addColorStop(0.22, 'rgba(12,10,8,0.95)'); q.addColorStop(0.34, 'rgba(120,112,98,0.55)'); q.addColorStop(0.6, 'rgba(60,54,46,0.24)'); q.addColorStop(1, 'rgba(40,36,30,0)');
+        g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+      });
+      const splat = CS.drawTexture(128, 128, (g) => {
+        const r = CS.random(8);
+        for (let i = 0; i < 40; i++) { const a = r() * 6.28, d = r() * r() * 52, s = 3 + (1 - d / 52) * 17 * r(), q = g.createRadialGradient(64 + Math.sin(a) * d, 64 + Math.cos(a) * d, 0, 64 + Math.sin(a) * d, 64 + Math.cos(a) * d, s); q.addColorStop(0, 'rgba(255,255,255,0.85)'); q.addColorStop(0.6, 'rgba(255,255,255,0.6)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }
+      });
+      this.holes = new Marks(this.group, hole, 60);
+      this.splats = new Marks(this.group, splat, 34);
+      this.white = new T.Color(1, 1, 1);
+      this.tone = new T.Color();
+      this.things = new Map();
+      this.models = {};
+      this.shake = 0;
+      this.time = 0;
+    }
+
+    /* ---------- one-frame dots, for glows that follow something ---------- */
+    glow(x, y, z, size, color, a = 1) { this.lit.add({ x, y, z, size, r: color[0], g: color[1], b: color[2], a, life: 0, cell: CELL.glow, spin: 0 }); }
+    dot(x, y, z, size, color, a = 1, cell = 'dot') { this.lit.add({ x, y, z, size, r: color[0], g: color[1], b: color[2], a, life: 0, cell: CELL[cell], spin: 0 }); }
+
+    spark(x, y, z, n, count, color = [3, 1.7, 0.6], speed = 5) {
+      for (let i = 0; i < count * this.many; i++) {
+        const v = rand(0.3, 1) * speed;
+        this.lit.add({ x, y, z, vx: (n[0] + rand(-0.8, 0.8)) * v, vy: (n[1] + rand(-0.3, 1)) * v, vz: (n[2] + rand(-0.8, 0.8)) * v, life: rand(0.12, 0.42), size: 0.014, r: color[0], g: color[1], b: color[2], drag: 1.5, fall: 11, streak: 0.025, cell: CELL.dot });
+      }
+    }
+    puff(x, y, z, n, count, color, size = 0.2, a = 0.4, up = 0.4) {
+      for (let i = 0; i < Math.ceil(count * this.many); i++) this.dull.add({ x, y, z, vx: n[0] * rand(0.4, 1.4) + rand(-0.4, 0.4), vy: n[1] * rand(0.4, 1.4) + rand(0, up), vz: n[2] * rand(0.4, 1.4) + rand(-0.4, 0.4), life: rand(0.5, 1.2), size: size * rand(0.6, 1.2), grow: size * 2.2, drag: 2.6, r: color[0], g: color[1], b: color[2], a, turn: rand(-0.1, 0.1), cell: CELL.smoke, fade: 1.4 });
+    }
+
+    /* ---------- shooting ---------- */
+    muzzle(x, y, z, power = 1) {
+      this.gunLight.position.set(x, y, z);
+      this.flash = Math.max(this.flash || 0, power);
+      if (Math.random() < 0.6) this.puff(x, y, z, [0, 0.4, 0], 1, [0.5, 0.5, 0.48], 0.09, 0.12, 0.5);
+    }
+    tracer(from, to, color = [2.4, 1.6, 0.75], wide = 0.016, a = 0.75) {
+      const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(...d);
+      if (len < 1) return;
+      /* A short bright dash that runs along the path. */
+      const dash = Math.min(len, 7), u = d.map((v) => v / len), go = Math.max(0.001, len - dash), life = clamp(go / 170, 0.03, 0.12);
+      this.lit.add({ x: from[0] + u[0] * dash * 0.5, y: from[1] + u[1] * dash * 0.5, z: from[2] + u[2] * dash * 0.5, vx: (u[0] * go) / life, vy: (u[1] * go) / life, vz: (u[2] * go) / life, lx: u[0] * dash, ly: u[1] * dash, lz: u[2] * dash, size: wide, life, r: color[0], g: color[1], b: color[2], a, cell: CELL.line, spin: 0, fade: 0 });
+    }
+    shell(x, y, z, right, onland) { this.shells.add({ x, y, z, vx: right[0] * rand(1.4, 2.4) + rand(-0.3, 0.3), vy: rand(1.4, 2.4), vz: right[1] * rand(1.4, 2.4) + rand(-0.3, 0.3), rz: 1.57, onland }); }
+
+    /* A bullet meets the world. */
+    impact(at, wall) {
+      const n = wall.n, s = wall.solid, k = s ? s.kind : 'ground', [x, y, z] = at;
+      if (k === 'bus' || k === 'car' || k === 'van' || k === 'barrel') { this.spark(x, y, z, n, 9, [3.4, 2, 0.8], 5.5); this.puff(x, y, z, n, 1, [0.3, 0.28, 0.25], 0.1, 0.25); this.glow(x, y, z, 0.35, [1.6, 0.9, 0.35], 0.8); }
+      else if (k === 'crate' || k === 'tree') { this.puff(x, y, z, n, 3, [0.33, 0.26, 0.18], 0.13, 0.42); this.chips(x, y, z, n, 2, 0.02); }
+      else { this.puff(x, y, z, n, 3, k === 'ground' ? [0.2, 0.18, 0.15] : [0.4, 0.38, 0.35], k === 'ground' ? 0.2 : 0.15, 0.42, k === 'ground' ? 1.6 : 0.4); this.spark(x, y, z, n, 3, [2, 1.3, 0.6], 4); }
+      if (!(this.world && this.world.real && !s)) this.holes.add(x, y, z, n, k === 'ground' ? 0.13 : 0.085, this.white, s);
+    }
+    chips(x, y, z, n, count, size) { for (let i = 0; i < count; i++) this.rubble.add({ x, y, z, vx: n[0] * rand(1, 3) + rand(-1, 1), vy: rand(1, 3.4), vz: n[2] * rand(1, 3) + rand(-1, 1), size: size * rand(0.6, 1.5), life: rand(1, 2), rest: size * 0.4 }); }
+
+    /* A bullet meets something that fights back. No blood: goo, dust or sparks. */
+    hit(foe, at, dir, heavy) {
+      const [x, y, z] = at, back = [-dir[0], 0.25, -dir[2]];
+      if (foe.kind === 'drone') { this.spark(x, y, z, back, heavy ? 16 : 9, [1.4, 2.4, 3.2], 6); this.glow(x, y, z, 0.6, [0.8, 1.6, 2.2], 0.8); return; }
+      if (foe.kind === 'human') { this.spark(x, y, z, back, 7, [2.6, 2.2, 1.4], 4); this.puff(x, y, z, back, 2, [0.42, 0.4, 0.36], 0.14, 0.35); return; }
+      const c = GOO[foe.kind];
+      this.puff(x, y, z, back, heavy ? 4 : 2, c.map((v) => v * 1.5), heavy ? 0.26 : 0.17, 0.5);
+      for (let i = 0; i < (heavy ? 9 : 5) * this.many; i++) this.dull.add({ x, y, z, vx: back[0] * rand(0.5, 2.4) + rand(-1.2, 1.2), vy: rand(0.4, 2.6), vz: back[2] * rand(0.5, 2.4) + rand(-1.2, 1.2), life: rand(0.35, 0.7), size: rand(0.025, 0.065), r: c[0], g: c[1], b: c[2], a: 0.95, fall: 9, cell: CELL.blob, fade: 0.4 });
+      if (foe.kind === 'boss') this.spark(x, y, z, back, 6, [3, 1.4, 0.4], 5);
+    }
+    splatter(foe) {
+      const c = GOO[foe.kind];
+      if (!c || (this.world && this.world.real)) return;
+      this.splats.add(foe.x, 0.004, foe.z, [0, 1, 0], foe.kind === 'boss' ? 4.4 : foe.kind === 'brute' ? 2.2 : rand(1, 1.5), this.tone.setRGB(c[0] * 0.55, c[1] * 0.55, c[2] * 0.55));
+    }
+    /* Ash and embers as a body burns away. */
+    ash(x, y, z, tall, hot) {
+      if (Math.random() < 0.75 * this.many) this.dull.add({ x: x + rand(-0.3, 0.3), y: y + rand(0, tall), z: z + rand(-0.3, 0.3), vx: rand(0.1, 0.7), vy: rand(0.2, 0.9), vz: rand(-0.1, 0.4), life: rand(0.8, 1.7), size: rand(0.06, 0.2), grow: 0.16, r: 0.09, g: 0.085, b: 0.08, a: 0.4, cell: CELL.smoke, drag: 0.6 });
+      if (Math.random() < 0.6 * this.many) this.lit.add({ x: x + rand(-0.3, 0.3), y: y + rand(0, tall), z: z + rand(-0.3, 0.3), vx: rand(0, 0.9), vy: rand(0.4, 1.5), vz: rand(-0.2, 0.5), life: rand(0.6, 1.6), size: rand(0.012, 0.028), r: 2.6 * hot, g: 0.9 * hot, b: 0.2 * hot, a: 0.9, cell: CELL.dot, drag: 0.5 });
+    }
+
+    blast(x, y, z, radius) {
+      const big = radius / 4;
+      this.boomLight.position.set(x, Math.max(y, 0.4) + 0.9, z);
+      this.boom = 1;
+      this.shakeAt(x, z, 1.25 * big);
+      this.lit.add({ x, y: y + 0.4, z, size: 2.4 * big, grow: 22 * big, life: 0.14, r: 2.6, g: 2.1, b: 1.4, a: 1, cell: CELL.flash });
+      this.lit.add({ x, y: y + 0.35, z, size: 0.6, grow: 26 * big, life: 0.3, r: 0.7, g: 0.5, b: 0.32, a: 0.6, cell: CELL.ring });
+      for (let i = 0; i < 15 * this.many; i++) { const a = rand(0, 6.28), v = rand(1, 5.5) * big; this.lit.add({ x, y: y + rand(0.1, 0.5), z, vx: Math.sin(a) * v, vy: rand(1, 6) * big, vz: Math.cos(a) * v, life: rand(0.25, 0.62), size: rand(0.5, 1.1) * big, grow: 2.6 * big, drag: 4.5, r: 2.7, g: rand(0.75, 1.2), b: 0.17, a: 0.85, turn: rand(-0.4, 0.4), cell: CELL.smoke, fade: 1.6 }); }
+      for (let i = 0; i < 20 * this.many; i++) { const a = rand(0, 6.28), v = rand(0.6, 4) * big, g = rand(0.035, 0.12); this.dull.add({ x, y: y + rand(0.1, 0.6), z, vx: Math.sin(a) * v, vy: rand(0.6, 3.6) * big, vz: Math.cos(a) * v, life: rand(1.1, 2.6), size: rand(0.5, 1) * big, grow: 1.1 * big, drag: 2.3, r: g * 1.1, g, b: g * 0.92, a: 0.62, turn: rand(-0.12, 0.12), cell: CELL.smoke, fade: 2 }); }
+      this.spark(x, y + 0.3, z, [0, 0.6, 0], 34, [3.6, 1.8, 0.5], 11 * big);
+      if (!(this.world && this.world.real)) this.splats.add(x, 0.005, z, [0, 1, 0], 3.2 * big, this.tone.setRGB(0.008, 0.007, 0.006));
+      this.chips(x, 0.2, z, [0, 1, 0], Math.round(12 * this.many), 0.09);
+    }
+    dirt(x, z, power = 1) {
+      this.puff(x, 0.1, z, [0, 0.8, 0], 5 * power, [0.17, 0.145, 0.11], 0.42 * power, 0.5, 1.2);
+      this.chips(x, 0.1, z, [0, 1, 0], Math.round(5 * power), 0.05);
+    }
+    slam(x, z, radius) {
+      for (let i = 0; i < 18 * this.many; i++) { const a = (i / 18) * 6.28 + rand(-0.2, 0.2), v = radius * 2.3; this.dull.add({ x: x + Math.sin(a) * 0.6, y: 0.15, z: z + Math.cos(a) * 0.6, vx: Math.sin(a) * v, vy: rand(0.2, 1.1), vz: Math.cos(a) * v, life: rand(0.6, 1.2), size: 0.5, grow: 1.3, drag: 3.2, r: 0.2, g: 0.175, b: 0.14, a: 0.55, cell: CELL.smoke, fade: 1.6 }); }
+      this.chips(x, 0.1, z, [0, 1, 0], Math.round(9 * this.many), 0.08);
+      this.shakeAt(x, z, radius * 0.24);
+    }
+    shakeAt(x, z, power) { const e = this.eye || { x: 0, z: 0 }; this.shake = Math.max(this.shake, clamp(power * (1 - Math.hypot(x - e.x, z - e.z) / 24), 0, 1.4)); }
+    healed(x, z) { for (let i = 0; i < 9; i++) this.lit.add({ x: x + rand(-0.5, 0.5), y: rand(0.7, 1.4), z: z + rand(-0.5, 0.5), vy: rand(0.4, 1.1), life: rand(0.5, 1), size: rand(0.05, 0.1), r: 0.35, g: 1.3, b: 0.55, a: 0.9, spin: 0, cell: CELL.cross }); }
+
+    /* ---------- things in flight and on the ground ---------- */
+    model(kind) {
+      if (this.models[kind]) return this.models[kind];
+      const k = new CS.Sculpt();
+      if (kind === 'grenade') CS.makeGrenade(k);
+      if (kind === 'rock') { k.with({ color: '#5a4e42', rough: 0.95 }, () => k.loft([[-0.42, 0.16, 0.2], [-0.2, 0.42, 0.36], [0.12, 0.46, 0.44], [0.34, 0.3, 0.32], [0.44, 0.1, 0.1]], { seg: 7, flat: true })); for (let i = 0; i < 4; i++) k.tube([[0.2, 0.1 * i - 0.1, 0.2], [0.5, 0.16 * i - 0.2, 0.5]], 0.018, { color: '#6d3a20', rough: 0.8, seg: 4 }); }
+      if (kind === 'health') { k.box(0.42, 0.28, 0.2, { color: '#b9b5a6', rough: 0.5, wear: 0.12, bevel: 0.035 }); for (const s of [1, -1]) { k.box(0.17, 0.055, 0.02, { at: [0, 0, s * 0.098], color: '#a32018', rough: 0.4, bevel: 0.004 }); k.box(0.055, 0.17, 0.02, { at: [0, 0, s * 0.098], color: '#a32018', rough: 0.4, bevel: 0.004 }); } k.tube([[-0.08, 0.13, 0], [-0.07, 0.19, 0], [0.07, 0.19, 0], [0.08, 0.13, 0]], 0.012, { color: '#2a2a28', seg: 6 }); }
+      if (kind === 'ammo') { k.box(0.38, 0.25, 0.19, { color: '#4b5236', rough: 0.55, metal: 0.4, wear: 0.4, bevel: 0.014 }); k.box(0.4, 0.05, 0.21, { at: [0, 0.13, 0], color: '#41472f', rough: 0.55, metal: 0.4, wear: 0.4, bevel: 0.012 }); for (let i = 0; i < 5; i++) { k.can(0.016, 0.016, 0.1, { at: [-0.12 + i * 0.06, 0.19, 0], color: '#b98a3e', metal: 0.95, rough: 0.3, seg: 8 }); k.loft([[0, 0.014, 0.014], [0.045, 0.003, 0.003]], { at: [-0.12 + i * 0.06, 0.24, 0], color: '#8a4a2a', metal: 0.9, rough: 0.35, seg: 8 }); } k.box(0.2, 0.06, 0.01, { at: [0, 0.01, 0.097], color: '#c7a64a', rough: 0.6, bevel: 0.002 }); }
+      if (kind === 'utility') { k.box(0.3, 0.3, 0.17, { color: '#5b5140', rough: 0.95, bevel: 0.05 }); k.box(0.32, 0.12, 0.19, { at: [0, 0.11, 0], color: '#4a4233', rough: 0.95, bevel: 0.03 }); k.box(0.05, 0.08, 0.02, { at: [0, 0.04, 0.095], color: '#9b8d62', metal: 0.8, rough: 0.4, bevel: 0.006 }); k.tube([[-0.13, 0.15, 0], [-0.1, 0.27, 0], [0.1, 0.27, 0], [0.13, 0.15, 0]], 0.016, { color: '#3a3327', seg: 6 }); }
+      return (this.models[kind] = k.geometry());
+    }
+    thing(key, kind) {
+      let m = this.things.get(key);
+      if (!m) { m = new T.Mesh(this.model(kind), this.solid || (this.solid = CS.surface({ scale: 2.4 }))); m.castShadow = true; this.group.add(m); this.things.set(key, m); }
+      m.used = this.time;
+      return m;
+    }
+    nades(list) {
+      for (const n of list) { const m = this.thing(n, 'grenade'); m.position.set(n.x, n.y, n.z); m.rotation.set(n.spin, n.spin * 0.6, 0); m.scale.setScalar(1.15); if (n.fuse < 0.35 || Math.sin(n.fuse * 30) > 0) this.glow(n.x, n.y + 0.07, n.z, 0.24, [2, 0.3, 0.1], 0.9); }
+    }
+    bolts(list, dt) {
+      for (const b of list) {
+        if (b.kind === 'rock') { const m = this.thing(b, 'rock'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 5; m.rotation.y += dt * 3; if (Math.random() < 0.5) this.puff(b.x, b.y, b.z, [0, 0, 0], 1, [0.2, 0.17, 0.14], 0.2, 0.25); continue; }
+        this.glow(b.x, b.y, b.z, 0.85, [0.25, 1.1, 1.7], 0.9);
+        this.glow(b.x, b.y, b.z, 0.26, [2, 2.6, 2.8], 1);
+        if (Math.random() < 0.8) this.lit.add({ x: b.x, y: b.y, z: b.z, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), vz: rand(-0.3, 0.3), life: 0.3, size: 0.16, r: 0.2, g: 0.9, b: 1.4, a: 0.6 });
+      }
+    }
+    drops(list) {
+      const HUE = { health: [0.25, 1, 0.4], ammo: [1.1, 0.8, 0.25], utility: [0.35, 0.7, 1.3] };
+      for (const d of list) {
+        const m = this.thing(d, d.type), low = d.life < 5 && Math.sin(d.life * 11) < -0.2, k = Math.min(1, (25 - d.life) * 4);
+        m.visible = !low;
+        m.position.set(d.x, 0.42 + Math.sin(this.time * 2.2 + d.x) * 0.05, d.z);
+        m.rotation.y = this.time * 1.1 + d.z;
+        m.scale.setScalar(k);
+        const c = HUE[d.type];
+        if (!low) { this.glow(d.x, 0.45, d.z, 1.1, c, 0.32); this.lit.add({ x: d.x, y: 1.1, z: d.z, lx: 0, ly: 2.1, lz: 0, size: 0.24, r: c[0], g: c[1], b: c[2], a: 0.13, life: 0, cell: CELL.line, spin: 0 }); }
+      }
+    }
+    /* Where a held grenade would go. */
+    arc(o, to, radius) {
+      const far = Math.hypot(to[0] - o[0], to[2] - o[2]), time = clamp(far / 10, 0.42, 1.05), vy = ((to[1] || 0.1) - o[1] + 6 * time * time) / time;
+      for (let i = 1; i < 17; i++) { const t = (((i + (this.time * 3) % 1) / 17) * time); this.dot(o[0] + ((to[0] - o[0]) / time) * t, o[1] + vy * t - 6 * t * t, o[2] + ((to[2] - o[2]) / time) * t, 0.05, [1.5, 0.75, 0.28], 0.35 + 0.5 * (i / 17)); }
+      const m = this.spot || (this.spot = this.makeSpot());
+      m.visible = true;
+      m.position.set(to[0], 0.03, to[2]);
+      m.scale.setScalar(radius * (0.97 + Math.sin(this.time * 8) * 0.03));
+    }
+    makeSpot() { const m = new T.Mesh(new T.RingGeometry(0.94, 1, 40), new T.MeshBasicMaterial({ color: '#ff9a4a', transparent: true, opacity: 0.65, depthWrite: false, fog: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 24; this.group.add(m); return m; }
+    /* Warns where a slam is about to land. */
+    warn(foe, radius, k) { for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; this.dot(foe.x + Math.sin(a) * radius * k, 0.05, foe.z + Math.cos(a) * radius * k, 0.09, [2, 0.35, 0.12], 0.5 * k); } }
+
+    /* Call last, once everything for this frame has been added. */
+    update(dt, eye) {
+      this.time += dt;
+      this.eye = eye;
+      this.shake = Math.max(0, this.shake - dt * (1.6 + this.shake * 2));
+      this.flash = Math.max(0, (this.flash || 0) - dt * 14);
+      this.boom = Math.max(0, (this.boom || 0) - dt * 3);
+      this.gunLight.intensity = this.flash * 24;
+      this.boomLight.intensity = this.boom * this.boom * 260;
+      if (this.spot) { if (!this.keepSpot) this.spot.visible = false; this.keepSpot = false; }
+      const w = this.world, light = this.dull.mesh.material.uniforms.uLight.value;
+      if (w && !w.real) { const n = w.now, k = 1 + w.shine * 5; light.setRGB((n.top.r * 1.1 + n.sun.r * n.power * 0.28) * k + this.boom * 1.2, (n.top.g * 1.1 + n.sun.g * n.power * 0.28) * k + this.boom * 0.6, (n.top.b * 1.1 + n.sun.b * n.power * 0.28) * k + this.boom * 0.25); } else light.setScalar(1.5 * (w ? w.room.light : 1));
+      for (const c of [this.lit, this.dull]) { c.mesh.material.uniforms.fogDensity.value = this.scene.fog.density; c.update(dt); }
+      this.shells.update(dt);
+      this.rubble.update(dt);
+      for (const [key, m] of this.things) if (this.time - m.used > dt * 1.5) { this.group.remove(m); this.things.delete(key); }
+    }
+    dispose() { this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); this.tex.dispose(); this.scene.remove(this.group); }
+  };
+  CS.Fx.CELL = CELL;
+  CS.Fx.any = any;
+})();
