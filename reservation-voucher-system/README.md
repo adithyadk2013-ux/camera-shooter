@@ -1,6 +1,6 @@
-# Reservations
+# Reservation Voucher System
 
-Hotel and tour bookings for a team: everyone on the list sees them, hosts and editors change them, and each booking prints as an A4 voucher.
+The offline RESERVATION page as a shared app: same form and A4 voucher, but everyone on the list sees the same bookings, and hosts and editors change them.
 
 | Role | Sees and prints | Adds and edits bookings | Deletes bookings, settings, adds editors and viewers | Appoints hosts |
 |---|---|---|---|---|
