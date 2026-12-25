@@ -1,6 +1,6 @@
 /* Camera Shooter - keeps a copy of the game on the phone, so it opens without internet.
    tools/build.js fills in the two lines below. Run it after changing any file.          */
-const VERSION = '992441acdc';
+const VERSION = '475bfdaab3';
 const FILES = ["css/style.css","fonts/archivo.woff2","icons/apple-180.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","js/config.js","js/data.js","js/device.js","js/fx.js","js/guns.js","js/hud.js","js/input.js","js/link-claude.js","js/link-firebase.js","js/main.js","js/menu.js","js/models.js","js/net.js","js/props.js","js/rules.js","js/shapes.js","js/sound.js","js/view.js","js/world.js","manifest.webmanifest","vendor/firebase.min.js","vendor/three.min.js"];
 
 const NAME = 'camera-shooter-' + VERSION;

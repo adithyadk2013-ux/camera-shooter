@@ -108,7 +108,7 @@ input[type=checkbox]:checked::after { transform: translateX(22px); }
 #people button { min-height: 40px; }
 #together { width: 100%; }
 #hascode { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-#code { flex: 1; font-size: 34px; font-weight: 780; font-stretch: 112%; letter-spacing: .06em; user-select: text; -webkit-user-select: text; }
+#code { flex: 1 0 auto; font-size: 34px; font-weight: 780; font-stretch: 112%; letter-spacing: .06em; user-select: text; -webkit-user-select: text; }
 #nocode { display: flex; flex-wrap: wrap; gap: 10px; }
 #nocode > * { flex: 1 1 200px; }
 #joinform { display: flex; gap: 6px; }
