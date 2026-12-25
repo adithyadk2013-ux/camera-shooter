@@ -9,7 +9,7 @@
   const BEAT = 1 / 12, QUIET = 4, GRACE = 5, KEEP = 2.5, GLIMPSE = 0.6;
   const num = (v, lo, hi, or = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, lo, hi) : or; };
   const int = (v, lo, hi, or = 0) => Math.round(num(v, lo, hi, or));
-  const cm = (v) => Math.round(v * 100), list = (v, most) => (Array.isArray(v) ? v.slice(0, most) : []);
+  const cm = (v) => Math.round(v * 100), placeOf = (CS.placeOf = (n) => (n === undefined ? 'arena' : typeof n === 'number' ? CS.PLACES[n] : undefined)), list = (v, most) => (Array.isArray(v) ? v.slice(0, most) : []);
 
   CS.Net = class Net {
     constructor(app) {
@@ -38,8 +38,8 @@
     /* Join the game that is on in this room, or open one. */
     together() {
       const host = this.host('coop');
-      if (host) return { gid: host.raw.g, guest: true, level: int((host.raw.w || [])[5], 0, 2, 1) };
-      return { gid: Math.random().toString(36).slice(2, 10), guest: false };
+      if (host) return { gid: host.raw.g, guest: true, level: int((host.raw.w || [])[5], 0, 2, 1), world: placeOf(host.raw.o) };
+      return { gid: Math.random().toString(36).slice(2, 10), guest: false, world: this.app.place };
     }
     enter(game, opt) {
       this.game = game;
@@ -66,18 +66,18 @@
 
     host(mode, gid) {
       let best = null;
-      for (const p of this.people.values()) if (p.raw && p.raw.s === mode && p.raw.h && (!gid || p.raw.g === gid) && this.time - p.seen < QUIET && (!best || p.raw.h > best.raw.h || (p.raw.h === best.raw.h && p.id < best.id))) best = p;
+      for (const p of this.people.values()) if (p.raw && p.raw.s === mode && p.raw.h && placeOf(p.raw.o) && (!gid || p.raw.g === gid) && this.time - p.seen < QUIET && (!best || p.raw.h > best.raw.h || (p.raw.h === best.raw.h && p.id < best.id))) best = p;
       return best;
     }
 
     /* ---------- challenges ---------- */
-    challenge(id) { this.sent = { to: id, id: Math.random().toString(36).slice(2, 10), at: this.time }; this.sentAt = -9; }
+    challenge(id, world = this.app.place) { this.sent = { to: id, id: Math.random().toString(36).slice(2, 10), at: this.time, world }; this.sentAt = -9; }
     reply(ask, yes) {
       this.done.add(ask.id);
-      this.answer = { id: ask.id, yes: yes ? 1 : 0, at: this.time };
+      this.answer = { id: ask.id, yes: yes ? 1 : 0, at: this.time, world: ask.world };
       this.asking = null;
       this.sentAt = -9;
-      if (yes) this.app.duel({ rival: ask.from, gid: ask.id, side: 1 });
+      if (yes) this.app.duel({ rival: ask.from, gid: ask.id, side: 1, world: ask.world });
     }
 
     /* ---------- what happens on this phone ---------- */
@@ -106,11 +106,16 @@
     describe() {
       const app = this.app, me = app.me, game = this.game;
       const s = { v: 2, n: app.name, k: app.set.look, j: this.born, s: this.mode || 'menu' };
-      if (this.sent) s.c = { to: this.sent.to, id: this.sent.id };
-      if (this.answer) s.a = { id: this.answer.id, yes: this.answer.yes };
+      /* Which map: `o` is its place in CS.PLACES, left out for the first one. A duel uses the map
+         the answer names, so someone whose app only knows the first map is never sent elsewhere. */
+      const o = (world) => { const n = CS.PLACES.indexOf(world); return n > 0 ? { o: n } : {}; };
+      if (this.sent) s.c = { to: this.sent.to, id: this.sent.id, ...o(this.sent.world) };
+      if (this.answer) s.a = { id: this.answer.id, yes: this.answer.yes, ...o(this.answer.world) };
       if (!this.mode && app.playing) s.s = 'solo';
       if (!this.mode || !me || !game) return s;
       s.g = this.gid;
+      /* Apps from before there were two maps do not know the word coop2, so they keep out. */
+      if (this.mode === 'coop' && game.world !== 'arena') { s.s = 'coop2'; Object.assign(s, o(game.world)); }
       s.p = [cm(me.x), cm(me.z), Math.round(me.yaw * 1000), Math.round(me.pitch * 1000), Math.ceil(me.hp), me.maxHp, me.alive ? 1 : 0, CS.WEAPON_IDS.indexOf(me.gun.id), me.score];
       this.out = this.out.filter((e) => this.time - e.t < e.life);
       if (this.out.length) s.e = this.out.map((e) => e.d);
@@ -160,7 +165,7 @@
         here.add(q.id);
         let p = this.people.get(q.id);
         if (!p) { const past = this.past.get(q.id); p = { id: q.id, seen: this.time, seq: past && past.j === q.state.j ? past.seq : 0, since: this.time }; this.people.set(q.id, p); changed = true; }
-        const s = q.state;
+        const s = q.state.s === 'coop2' ? { ...q.state, s: 'coop' } : q.state;
         if (p.raw && s.i === p.raw.i && s.j === p.raw.j) continue;
         if (p.raw && p.raw.j !== s.j) p.seq = 0;
         const was = p.raw ? p.raw.s + p.name + ((p.raw.w || [])[0] || 0) : '';
@@ -184,8 +189,8 @@
     hear(p, s) {
       /* Challenges and answers. */
       const c = s.c;
-      if (c && c.to === this.myId && typeof c.id === 'string' && c.id.length < 20 && !this.done.has(c.id)) { if ((!this.mode || this.app.ended) && (!this.asking || this.asking.id !== c.id)) { this.asking = { from: p.id, id: c.id, name: p.name }; this.app.menu.asked(this.asking); } } else if (this.asking && this.asking.from === p.id && (!c || c.id !== this.asking.id)) { this.asking = null; this.app.menu.asked(null); }
-      if (this.sent && s.a && s.a.id === this.sent.id) { const id = this.sent.id; this.sent = null; if (s.a.yes) this.app.duel({ rival: p.id, gid: id, side: 0 }); else this.app.menu.duelNote(p.name + ' said not now.'); }
+      if (c && c.to === this.myId && typeof c.id === 'string' && c.id.length < 20 && !this.done.has(c.id)) { if ((!this.mode || this.app.ended) && (!this.asking || this.asking.id !== c.id)) { this.asking = { from: p.id, id: c.id, name: p.name, world: placeOf(c.o) || 'arena' }; this.app.menu.asked(this.asking); } } else if (this.asking && this.asking.from === p.id && (!c || c.id !== this.asking.id)) { this.asking = null; this.app.menu.asked(null); }
+      if (this.sent && s.a && s.a.id === this.sent.id) { const id = this.sent.id; this.sent = null; if (s.a.yes) this.app.duel({ rival: p.id, gid: id, side: 0, world: placeOf(s.a.o) || 'arena' }); else this.app.menu.duelNote(p.name + ' said not now.'); }
 
       if (!this.mode || s.g !== this.gid || s.s !== this.mode || (this.mode === 'duel' && p.id !== this.rival)) { if (p.inGame) this.gone(p); return; }
       const v = list(s.p, 9), half = this.game.half || 60;

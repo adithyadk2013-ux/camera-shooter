@@ -180,15 +180,18 @@
       this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;
       this.next = (i + 1) % this.max;
     }
+    wipe() { for (let i = 0; i < this.max; i++) this.mesh.setMatrixAt(i, this.zero); this.solid.fill(null); this.mesh.instanceMatrix.needsUpdate = true; }
     clearOn(solid) { this.solid.forEach((s, i) => { if (s && s === solid) { this.mesh.setMatrixAt(i, this.zero); this.solid[i] = null; } }); this.mesh.instanceMatrix.needsUpdate = true; }
   }
 
+  const METAL = new Set(['bus', 'car', 'van', 'barrel', 'wagon', 'container', 'lamp']);
   const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02] };
 
   CS.Fx = class Fx {
     constructor({ scene, world, quality }) {
       this.scene = scene;
       this.world = world;
+      this.soil = (world && world.soil) || [0.18, 0.155, 0.12];
       this.many = quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
       this.group = new T.Group();
       scene.add(this.group);
@@ -260,10 +263,10 @@
 
     /* A bullet meets the world. */
     impact(at, wall) {
-      const n = wall.n, s = wall.solid, k = s ? s.kind : 'ground', [x, y, z] = at;
-      if (k === 'bus' || k === 'car' || k === 'van' || k === 'barrel') { this.spark(x, y, z, n, 9, [3.4, 2, 0.8], 5.5); this.puff(x, y, z, n, 1, [0.3, 0.28, 0.25], 0.1, 0.25); this.glow(x, y, z, 0.35, [1.6, 0.9, 0.35], 0.8); }
-      else if (k === 'crate' || k === 'tree') { this.puff(x, y, z, n, 3, [0.33, 0.26, 0.18], 0.13, 0.42); this.chips(x, y, z, n, 2, 0.02); }
-      else { this.puff(x, y, z, n, 3, k === 'ground' ? [0.2, 0.18, 0.15] : [0.4, 0.38, 0.35], k === 'ground' ? 0.2 : 0.15, 0.42, k === 'ground' ? 1.6 : 0.4); this.spark(x, y, z, n, 3, [2, 1.3, 0.6], 4); }
+      const n = wall.n, s = wall.solid, k = s ? s.kind : 'ground', soft = k === 'ground' || k === 'snowbank', [x, y, z] = at;
+      if (METAL.has(k)) { this.spark(x, y, z, n, 9, [3.4, 2, 0.8], 5.5); this.puff(x, y, z, n, 1, [0.3, 0.28, 0.25], 0.1, 0.25); this.glow(x, y, z, 0.35, [1.6, 0.9, 0.35], 0.8); }
+      else if (k === 'crate' || k === 'tree' || k === 'logs' || k === 'pine') { this.puff(x, y, z, n, 3, [0.33, 0.26, 0.18], 0.13, 0.42); this.chips(x, y, z, n, 2, 0.02); }
+      else { this.puff(x, y, z, n, 3, soft ? this.soil : [0.4, 0.38, 0.35], soft ? 0.2 : 0.15, 0.42, soft ? 1.6 : 0.4); if (k !== 'snowbank') this.spark(x, y, z, n, 3, [2, 1.3, 0.6], 4); }
       if (!(this.world && this.world.real && !s)) this.holes.add(x, y, z, n, k === 'ground' ? 0.13 : 0.085, this.white, s);
     }
     chips(x, y, z, n, count, size) { for (let i = 0; i < count; i++) this.rubble.add({ x, y, z, vx: n[0] * rand(1, 3) + rand(-1, 1), vy: rand(1, 3.4), vz: n[2] * rand(1, 3) + rand(-1, 1), size: size * rand(0.6, 1.5), life: rand(1, 2), rest: size * 0.4 }); }
@@ -303,11 +306,11 @@
       this.chips(x, 0.2, z, [0, 1, 0], Math.round(12 * this.many), 0.09);
     }
     dirt(x, z, power = 1) {
-      this.puff(x, 0.1, z, [0, 0.8, 0], 5 * power, [0.17, 0.145, 0.11], 0.42 * power, 0.5, 1.2);
+      this.puff(x, 0.1, z, [0, 0.8, 0], 5 * power, this.soil, 0.42 * power, 0.5, 1.2);
       this.chips(x, 0.1, z, [0, 1, 0], Math.round(5 * power), 0.05);
     }
     slam(x, z, radius) {
-      for (let i = 0; i < 18 * this.many; i++) { const a = (i / 18) * 6.28 + rand(-0.2, 0.2), v = radius * 2.3; this.dull.add({ x: x + Math.sin(a) * 0.6, y: 0.15, z: z + Math.cos(a) * 0.6, vx: Math.sin(a) * v, vy: rand(0.2, 1.1), vz: Math.cos(a) * v, life: rand(0.6, 1.2), size: 0.5, grow: 1.3, drag: 3.2, r: 0.2, g: 0.175, b: 0.14, a: 0.55, cell: CELL.smoke, fade: 1.6 }); }
+      for (let i = 0; i < 18 * this.many; i++) { const a = (i / 18) * 6.28 + rand(-0.2, 0.2), v = radius * 2.3; this.dull.add({ x: x + Math.sin(a) * 0.6, y: 0.15, z: z + Math.cos(a) * 0.6, vx: Math.sin(a) * v, vy: rand(0.2, 1.1), vz: Math.cos(a) * v, life: rand(0.6, 1.2), size: 0.5, grow: 1.3, drag: 3.2, r: this.soil[0] * 1.1, g: this.soil[1] * 1.1, b: this.soil[2] * 1.1, a: 0.55, cell: CELL.smoke, fade: 1.6 }); }
       this.chips(x, 0.1, z, [0, 1, 0], Math.round(9 * this.many), 0.08);
       this.shakeAt(x, z, radius * 0.24);
     }

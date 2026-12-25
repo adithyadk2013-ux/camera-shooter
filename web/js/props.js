@@ -1,10 +1,10 @@
-/* Camera Shooter - the things standing around in the wasteland.
+/* Camera Shooter - the things standing around in each place.
    Each one is built to fill the boxes in data.js, so cover looks exactly as big as it is. */
 (function () {
   const CS = window.CS;
   const WOOD = ['#7a664b', '#6d5a42', '#857153', '#5f5140', '#79694f'];
   const RUST = '#6d3a20', RUBBER = { color: '#151515', rough: 0.92, metal: 0, wear: 0 }, GLASS = { color: '#0d1214', rough: 0.1, metal: 0.25, wear: 0 }, STEEL = { color: '#5d6163', rough: 0.5, metal: 0.85, wear: 0.65 };
-  const PAINT = { rust: '#7d3a24', blue: '#3e5f76', green: '#56683f', white: '#a9aca2', cream: '#b59a55' };
+  const PAINT = { rust: '#7d3a24', blue: '#3e5f76', green: '#56683f', white: '#a9aca2', cream: '#b59a55', orange: '#a3571f', grey: '#5f686d' };
 
   function wheel(k, x, y, z, r, w, flat = 0) {
     k.place({ at: [x, y - flat * 0.5, z], rot: [0, 0, Math.PI / 2], scale: [1 - flat, 1, 1] }, () => {
@@ -161,6 +161,98 @@
       k.can(0.025, 0.025, 0.02, { at: [-0.16, 0.925, -0.05], seg: 8, ...STEEL });
     },
 
+    /* A goods wagon: planked sides, a sliding door, and wheels you can see between. */
+    wagon(k, o, r) {
+      const paint = PAINT[o.color] || PAINT.rust, dark = { color: '#1d1e1e', rough: 0.75, metal: 0.5, wear: 0.55 };
+      k.block(2.5, 2.3, 9.2, { at: [0, 2.35, 0], color: '#1c1613', rough: 1 });
+      k.box(2.62, 0.28, 9.36, { at: [0, 1.1, 0], bevel: 0.03, ...dark });
+      for (const s of [1, -1]) {
+        for (let i = 0; i < 24; i++) if (Math.abs(i - 11.5) > 2.6) k.box(0.05, 2.18, 0.372, { at: [s * 1.29, 2.32, -4.39 + i * 0.382], bevel: 0.012, color: paint, dim: 0.72 + r() * 0.5, rough: 0.85, wear: 0.42 });
+        k.box(0.08, 2.12, 2.1, { at: [s * 1.3, 2.3, 0.1], bevel: 0.02, color: paint, dim: 0.86, rough: 0.7, metal: 0.3, wear: 0.62 });
+        for (const y of [1.6, 2.3, 3.0]) k.box(0.03, 0.09, 2.02, { at: [s * 1.335, y, 0.1], bevel: 0.008, ...dark });
+        for (const y of [1.26, 3.4]) k.box(0.06, 0.07, 4.9, { at: [s * 1.33, y, 1.2], bevel: 0.01, ...STEEL });
+        k.box(0.04, 0.34, 0.05, { at: [s * 1.345, 2.2, -0.82], bevel: 0.01, ...STEEL });
+        for (const z of [-4.58, 4.58, -2.4, 2.4]) k.box(0.09, 2.36, 0.09, { at: [s * 1.3, 2.34, z], bevel: 0.015, ...dark });
+        for (let i = 0; i < 6; i++) k.box(0.03, 0.03, 0.34, { at: [s * 1.345, 1.42 + i * 0.34, 4.1], bevel: 0.006, ...STEEL });
+        /* Painted number, mostly worn away. */
+        k.box(0.012, 0.34, 1.15, { at: [s * 1.322, 2.75, -3.3], bevel: 0.002, color: '#a9a899', rough: 0.9, wear: 0.75 });
+        for (const e of [1, -1]) { k.can(0.19, 0.19, 0.06, { at: [s * 0.86, 1.1, e * 4.67], rot: [Math.PI / 2, 0, 0], seg: 14, ...dark }); k.box(2.56 / 2 - 0.02, 2.16, 0.05, { at: [s * 0.64, 2.32, e * 4.6], bevel: 0.012, color: paint, dim: 0.8, rough: 0.85, wear: 0.5 }); }
+      }
+      k.loft([[-4.7, 1.26, 0.1], [-4.62, 1.34, 0.19], [4.62, 1.34, 0.19], [4.7, 1.26, 0.1]], { at: [0, 3.47, 0], rot: [Math.PI / 2, 0, 0], seg: 18, square: 2.8, color: '#4a4f50', rough: 0.6, metal: 0.5, wear: 0.5 });
+      for (let i = 0; i < 9; i++) k.box(2.3, 0.03, 0.06, { at: [0, 3.65, -4 + i], bevel: 0.01, ...dark });
+      for (const zz of [-3.1, 3.1]) {
+        k.block(1.5, 0.36, 0.8, { at: [0, 0.76, zz], ...dark });
+        for (const q of [-0.68, 0.68]) {
+          k.can(0.075, 0.075, 1.9, { at: [0, 0.46, zz + q], rot: [0, 0, Math.PI / 2], seg: 8, ...dark });
+          for (const s of [1, -1]) { k.can(0.45, 0.45, 0.09, { at: [s * 0.74, 0.46, zz + q], rot: [0, 0, Math.PI / 2], seg: 18, color: '#4b3a30', rough: 0.6, metal: 0.7, wear: 0.6 }); k.can(0.3, 0.3, 0.11, { at: [s * 0.74, 0.46, zz + q], rot: [0, 0, Math.PI / 2], seg: 14, ...dark }); k.box(0.16, 0.24, 0.24, { at: [s * 0.95, 0.48, zz + q], bevel: 0.03, ...dark }); }
+        }
+        for (const s of [1, -1]) { k.box(0.1, 0.2, 2.2, { at: [s * 0.95, 0.7, zz], bevel: 0.02, ...dark }); for (let i = 0; i < 3; i++) k.can(0.09, 0.09, 0.26, { at: [s * 0.95, 0.45, zz - 0.16 + i * 0.16], seg: 8, ...STEEL }); }
+      }
+    },
+
+    container(k, o) {
+      const skin = { color: PAINT[o.color] || PAINT.blue, rough: 0.5, metal: 0.4, wear: 0.62 }, dark = { ...skin, dim: 0.62 };
+      k.block(2.3, 2.44, 5.92, { at: [0, 1.3, 0], ...dark });
+      for (const s of [1, -1]) {
+        for (let i = 0; i < 21; i++) k.box(0.055, 2.28, 0.15, { at: [s * 1.165, 1.3, -2.7 + i * 0.27], bevel: 0.022, ...skin });
+        for (const y of [0.075, 2.515]) k.box(0.13, 0.15, 6.06, { at: [s * 1.155, y, 0], bevel: 0.015, ...skin });
+        for (const z of [1, -1]) k.box(0.17, 2.59, 0.17, { at: [s * 1.135, 1.295, z * 2.945], bevel: 0.015, ...skin });
+        k.box(1.06, 2.26, 0.05, { at: [s * 0.545, 1.3, 2.965], bevel: 0.015, ...skin });
+        for (const x of [0.22, 0.8]) { k.can(0.022, 0.022, 2.34, { at: [s * x, 1.3, 3.0], seg: 6, ...STEEL }); k.box(0.2, 0.05, 0.03, { at: [s * x - s * 0.08, 1.05, 3.01], bevel: 0.006, ...STEEL }); }
+        k.box(0.012, 0.42, 1.7, { at: [s * 1.196, 1.95, 1.3], bevel: 0.002, color: '#c5c4b6', rough: 0.8, wear: 0.7 });
+      }
+      for (const y of [0.075, 2.515]) for (const z of [1, -1]) k.box(2.3, 0.15, 0.13, { at: [0, y, z * 2.965], bevel: 0.015, ...skin });
+      for (let i = 0; i < 8; i++) k.box(0.15, 2.28, 0.055, { at: [-0.95 + i * 0.27, 1.3, -2.985], bevel: 0.022, ...skin });
+      for (let i = 0; i < 10; i++) k.box(2.2, 0.04, 0.2, { at: [0, 2.555, -2.6 + i * 0.58], bevel: 0.012, ...skin });
+    },
+
+    logs(k, o, r) {
+      const BARK = ['#4a3a2c', '#54412f', '#3f3228'];
+      [[-0.56, 0.27], [0, 0.27], [0.56, 0.27], [-0.28, 0.755], [0.28, 0.755], [0, 1.24]].forEach(([x, y], i) => {
+        const a = 0.27 + r() * 0.015, len = 3.4 - r() * 0.22, bark = BARK[i % 3];
+        k.loft([[-len / 2, a * 0.95, a * 0.95], [-len / 2 + 0.04, a, a], [0, a * 1.02, a], [len / 2 - 0.04, a * 0.98, a], [len / 2, a * 0.93, a * 0.93]], { at: [x, y, (r() - 0.5) * 0.12], rot: [Math.PI / 2, r() * 6, 0], seg: 12, crisp: true, rough: 0.98, paint: (px, py, pz) => (Math.abs(py) > len / 2 - 0.02 ? { color: Math.hypot(px, pz) < a * 0.5 ? '#a98556' : '#8d6c44', rough: 0.9 } : { color: bark }) });
+      });
+      for (const s of [1, -1]) for (const z of [-1.1, 1.1]) k.can(0.035, 0.035, 0.75, { at: [s * 0.82, 0.36, z], rot: [0, 0, s * 0.06], seg: 6, color: '#2c2a27', rough: 0.7, metal: 0.6, wear: 0.5 });
+    },
+
+    /* Snow pushed aside by a plough. */
+    snowbank(k, o, r) {
+      const seg = 20, rings = [[-0.05, 0.74, 1.74], [0.18, 0.68, 1.68], [0.4, 0.58, 1.55], [0.6, 0.44, 1.36], [0.76, 0.27, 1.12], [0.86, 0.08, 0.8]], bump = Array.from({ length: seg }, () => 0.9 + r() * 0.22), p = [], t = [];
+      rings.forEach(([y, a, b], j) => { for (let i = 0; i < seg; i++) { const w = (i / seg) * 6.283, q = 1 + (bump[i] - 1) * (1 - j * 0.12); p.push(Math.sin(w) * a * q, y + Math.sin(w * 3 + j) * 0.02, Math.cos(w) * b * q); } });
+      for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < seg; i++) { const a = j * seg + i, b = j * seg + ((i + 1) % seg); t.push(a, b, b + seg, a, b + seg, a + seg); }
+      const top = p.length / 3;
+      p.push(0, 0.88, 0);
+      for (let i = 0; i < seg; i++) t.push(top, (rings.length - 1) * seg + i, (rings.length - 1) * seg + ((i + 1) % seg));
+      k.raw(p, null, t, { color: '#c3cedb', rough: 0.95 });
+      for (let i = 0; i < 7; i++) k.block(0.1 + r() * 0.14, 0.09, 0.1 + r() * 0.12, { at: [(r() < 0.5 ? 1 : -1) * (0.75 + r() * 0.4), 0.03, (r() - 0.5) * 3.2], rot: [r(), r() * 6, r()], color: '#aebccb', rough: 0.9 });
+    },
+
+    /* A station lamp. The light it throws is drawn by the ground and the glow in world.js. */
+    lamp(k) {
+      const iron = { color: '#22302d', rough: 0.5, metal: 0.6, wear: 0.4 };
+      k.can(0.15, 0.11, 0.3, { at: [0, 0.15, 0], seg: 10, ...iron });
+      k.can(0.085, 0.055, 3.45, { at: [0, 1.95, 0], seg: 10, ...iron });
+      k.can(0.095, 0.095, 0.06, { at: [0, 1.1, 0], seg: 10, ...iron });
+      k.tube([[0, 3.55, 0], [0, 3.86, -0.1], [0, 3.95, -0.4], [0, 3.84, -0.72], [0, 3.7, -0.8]], 0.032, { seg: 6, ...iron });
+      k.loft([[3.38, 0.27, 0.27], [3.46, 0.25, 0.25], [3.6, 0.11, 0.11], [3.72, 0.06, 0.06]], { at: [0, 0, -0.8], seg: 14, ...iron });
+      k.ball([0.12, 0.13, 0.12], { at: [0, 3.36, -0.8], seg: 10, rows: 6, color: '#ffc478', rough: 0.4, glow: 2.4 });
+    },
+
+    /* A fir with drooping branches. Near ones start above your head, so cover stays honest. */
+    pine(k, o, r) {
+      const far = o.far, rows = far ? 5 : 9, seg = far ? 7 : 13, base = far ? 0.7 : 2, tall = far ? 6.4 : 7.2, wide = far ? 1.9 : 1.75;
+      k.can(0.2, 0.05, tall - 0.4, { at: [0, tall / 2 - 0.3, 0], seg: far ? 5 : 8, color: '#352b23', rough: 1 });
+      for (let j = 0; j < rows; j++) {
+        const f = j / rows, y = base + (tall - base) * f, R = wide * Math.pow(1 - f, 0.82) + 0.14, h = ((tall - base) / rows) * 1.75, p = [0, y + h * 0.62, 0], t = [], turn = r() * 6;
+        for (let i = 0; i < seg * 2; i++) { const a = turn + (i / (seg * 2)) * 6.283, q = i % 2 ? 0.62 : 0.9 + r() * 0.24; p.push(Math.sin(a) * R * q * 0.5, y + h * 0.22, Math.cos(a) * R * q * 0.5, Math.sin(a) * R * q, y - h * (i % 2 ? 0.02 : 0.2 + r() * 0.12), Math.cos(a) * R * q); }
+        for (let i = 0; i < seg * 2; i++) { const a = 1 + i * 2, b = 1 + ((i + 1) % (seg * 2)) * 2; t.push(0, a, b, a, a + 1, b + 1, a, b + 1, b); }
+        k.flat(p, t, { color: ['#22382b', '#1d3126', '#2a4132'][j % 3], rough: 0.95, dim: 0.8 + r() * 0.4 });
+        const under = [];
+        for (let i = 0; i < t.length; i += 3) under.push(t[i], t[i + 2], t[i + 1]);
+        k.flat(p, under, { at: [0, -0.015, 0], color: '#101a14', rough: 1 });
+      }
+    },
+
     /* A dead tree. `far` trees get by with fewer sides. */
     tree(k, o, r) {
       const seg = o.far ? 4 : 7, bark = { color: o.far ? '#2b2722' : '#4a4138', rough: 0.98, seg };
@@ -225,6 +317,76 @@
       k.block(0.5, tall * 0.5, 7, { at: [-wide / 2, tall * 0.25, -3.5], ...c, dim: 0.7 });
       k.block(0.5, tall * 0.36, 7, { at: [wide / 2, tall * 0.18, -3.5], ...c, dim: 0.7 });
     });
+  };
+
+  /* The old station: brick, a snowy roof, a clock that stopped, and a few lights still on. */
+  CS.addStation = function (k, x, z, turn) {
+    const brick = { color: '#6b4335', rough: 0.95 }, stone = { color: '#857f72', rough: 0.95 }, wood = { color: '#2f4640', rough: 0.7, wear: 0.35 }, slate = { color: '#2a2e33', rough: 0.9 };
+    k.place({ at: [x, 0, z], rot: [0, turn, 0] }, () => {
+      k.block(15, 4.3, 6, { at: [0, 2.15, -3], ...brick });
+      k.block(15.3, 0.6, 6.3, { at: [0, 0.3, -3], ...stone });
+      k.block(15.4, 0.26, 6.4, { at: [0, 4.4, -3], ...stone });
+      k.slab([[-3.9, 0], [3.9, 0], [0, 2.9]], 16, { at: [0, 4.5, -3], rot: [0, Math.PI / 2, 0], bevel: 0.05, ...slate });
+      for (const s of [1, -1]) { k.block(0.9, 2.4, 0.9, { at: [s * 5.6, 7, -3.4], ...brick }); k.block(1.1, 0.2, 1.1, { at: [s * 5.6, 8.2, -3.4], ...stone }); }
+      /* The middle, with the clock. */
+      k.block(3.8, 6.5, 0.8, { at: [0, 3.25, 0.1], ...brick });
+      k.slab([[-2.25, 0], [2.25, 0], [0, 1.7]], 1.3, { at: [0, 6.5, 0], bevel: 0.05, ...slate });
+      k.can(0.92, 0.92, 0.12, { at: [0, 5.5, 0.5], rot: [Math.PI / 2, 0, 0], seg: 28, ...stone });
+      k.can(0.78, 0.78, 0.1, { at: [0, 5.5, 0.55], rot: [Math.PI / 2, 0, 0], seg: 28, color: '#f1e4c2', rough: 0.6, glow: 0.7 });
+      for (const [a, l] of [[0.5, 0.42], [2.62, 0.6]]) k.box(0.07, l, 0.03, { at: [Math.sin(a) * l * 0.5, 5.5 + Math.cos(a) * l * 0.5, 0.63], rot: [0, 0, -a], bevel: 0.005, color: '#141414', rough: 0.6 });
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; k.box(0.04, 0.12, 0.02, { at: [Math.sin(a) * 0.66, 5.5 + Math.cos(a) * 0.66, 0.61], rot: [0, 0, -a], bevel: 0.004, color: '#141414' }); }
+      k.block(1.7, 2.7, 0.12, { at: [0, 1.6, 0.5], ...wood });
+      /* Windows: some still lit, one boarded up. */
+      [-6.3, -4.6, -2.9, 2.9, 4.6, 6.3].forEach((wx, i) => {
+        k.block(1.26, 2.1, 0.14, { at: [wx, 2.35, 0.02], ...stone });
+        k.block(1.02, 1.84, 0.16, { at: [wx, 2.35, 0.04], ...(i === 1 || i === 3 || i === 4 ? { color: '#ffae55', rough: 0.5, glow: 1.3 } : GLASS) });
+        k.block(0.06, 1.84, 0.2, { at: [wx, 2.35, 0.04], ...wood });
+        for (const y of [1.95, 2.75]) k.block(1.02, 0.05, 0.2, { at: [wx, y, 0.04], ...wood });
+        if (i === 0) for (let b = 0; b < 4; b++) k.block(1.4, 0.24, 0.05, { at: [wx, 1.6 + b * 0.48, 0.18], rot: [0, 0, (b % 2 ? 1 : -1) * 0.08], color: WOOD[b], rough: 0.95 });
+      });
+      /* The canopy over the platform. */
+      k.box(16.4, 0.14, 2.9, { at: [0, 3.72, 1.7], rot: [0.05, 0, 0], bevel: 0.03, ...slate });
+      for (let i = 0; i < 55; i++) k.slab([[-0.13, 0], [0.13, 0], [0.13, -0.18], [0, -0.32], [-0.13, -0.18]], 0.03, { at: [-8.1 + i * 0.3, 3.66, 3.12], bevel: 0.004, ...wood });
+      for (const px of [-7.6, -4.6, -1.7, 1.7, 4.6, 7.6]) { k.can(0.09, 0.07, 3.6, { at: [px, 1.8, 2.8], seg: 8, ...wood }); for (const s of [1, -1]) k.tube([[px, 3.0, 2.8], [px + s * 0.55, 3.62, 2.8]], 0.035, { seg: 5, ...wood }); }
+      k.block(17, 0.55, 5, { at: [0, 0.2, 2.2], ...stone });
+    });
+  };
+
+  CS.addWaterTower = function (k, x, z, turn = 0) {
+    const c = { color: '#3c3a37', rough: 0.8, metal: 0.4, seg: 5 };
+    k.place({ at: [x, 0, z], rot: [0, turn, 0] }, () => {
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.tube([[a * 2.1, 0, b * 2.1], [a * 1.6, 8, b * 1.6]], 0.13, c);
+      for (const y of [2.6, 5.4]) { const w = 2.1 - (y / 8) * 0.5, v = 2.1 - ((y - 2.6) / 8) * 0.5; for (const s of [1, -1]) { k.tube([[-w, y, s * w], [w, y, s * w]], 0.07, c); k.tube([[s * w, y, -w], [s * w, y, w]], 0.07, c); k.tube([[-v, y - 2.6, s * v], [w, y, s * w]], 0.045, c); k.tube([[s * v, y - 2.6, v], [s * w, y, -w]], 0.045, c); } }
+      k.loft([[7.9, 2.5, 2.5], [8.1, 2.6, 2.6], [11.6, 2.6, 2.6], [11.7, 2.75, 2.75]], { seg: 20, color: '#5a4636', rough: 0.95, wear: 0.3 });
+      for (const y of [8.6, 9.9, 11.1]) k.loft([[y, 2.64, 2.64], [y + 0.1, 2.64, 2.64]], { seg: 20, open: true, color: '#2b2b2a', rough: 0.6, metal: 0.6 });
+      k.loft([[11.7, 2.85, 2.85], [13.1, 0.2, 0.2]], { seg: 20, color: '#2f3337', rough: 0.9 });
+    });
+  };
+
+  /* A dead diesel engine, nose towards you, one lamp still burning. Front is -z. */
+  CS.addEngine = function (k, x, z, turn) {
+    const paint = { color: '#31536a', rough: 0.45, metal: 0.4, wear: 0.5 }, band = { color: '#c08a24', rough: 0.5, metal: 0.3, wear: 0.45 }, dark = { color: '#191b1c', rough: 0.7, metal: 0.5, wear: 0.4 };
+    k.place({ at: [x, 0, z], rot: [0, turn, 0] }, () => {
+      k.box(2.8, 0.5, 12.4, { at: [0, 1.15, 0], bevel: 0.05, ...dark });
+      k.slab([[-6.1, 1.35], [-6.25, 2.2], [-5.7, 2.55], [-4.9, 3.75], [-4.5, 3.95], [5.9, 3.95], [6.1, 3.7], [6.1, 1.35]], 2.7, { rot: [0, -Math.PI / 2, 0], bevel: 0.12, ...paint });
+      k.box(2.74, 0.3, 11.6, { at: [0, 1.75, 0.2], bevel: 0.02, ...band });
+      k.slab([[-1.25, 0], [1.25, 0], [1.1, -0.85], [-1.1, -0.85]], 0.3, { at: [0, 1.05, -6.35], bevel: 0.03, ...band });
+      for (const s of [1, -1]) {
+        k.flat([s * 0.12, 2.68, -5.72, s * 1.15, 2.68, -5.72, s * 1.05, 3.6, -5.06, s * 0.12, 3.6, -5.06], [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2], GLASS);
+        k.can(0.19, 0.19, 0.1, { at: [s * 0.85, 2.0, -6.2], rot: [Math.PI / 2, 0, 0], seg: 14, ...(s > 0 ? { color: '#fff0c4', glow: 2.6, rough: 0.3 } : { color: '#6b6a60', rough: 0.3 }) });
+        k.block(0.03, 0.7, 0.8, { at: [s * 1.36, 3.15, -4.1], ...GLASS });
+        for (let i = 0; i < 6; i++) k.box(0.04, 0.8, 0.9, { at: [s * 1.355, 2.9, -1.8 + i * 1.2], bevel: 0.02, ...dark });
+        for (const z2 of [-4.4, -3.2, 3.2, 4.4]) k.can(0.5, 0.5, 0.12, { at: [s * 0.74, 0.5, z2], rot: [0, 0, Math.PI / 2], seg: 16, ...dark });
+        k.box(0.12, 0.5, 2.8, { at: [s * 1.0, 0.65, -3.8], bevel: 0.03, ...dark }); k.box(0.12, 0.5, 2.8, { at: [s * 1.0, 0.65, 3.8], bevel: 0.03, ...dark });
+      }
+      for (let i = 0; i < 3; i++) k.can(0.5, 0.5, 0.12, { at: [0, 4.0, -1.5 + i * 2.2], seg: 14, ...dark });
+    });
+  };
+
+  /* Rails on sleepers, running off into the distance both ways. */
+  CS.addTrack = function (k, x, long = 78) {
+    for (const s of [1, -1]) { k.block(0.075, 0.13, long * 2, { at: [x + s * 0.74, 0.115, 0], color: '#7d7f82', rough: 0.28, metal: 1 }); k.block(0.15, 0.05, long * 2, { at: [x + s * 0.74, 0.04, 0], color: '#3a2a20', rough: 0.8, metal: 0.6 }); }
+    for (let z = -34; z <= 34; z += 0.72) k.block(2.35, 0.1, 0.25, { at: [x, 0.012, z], rot: [0, Math.sin(z * 9) * 0.02, 0], color: '#41352a', rough: 1, dim: 0.8 + 0.3 * Math.abs(Math.sin(z * 5)) });
   };
 
   CS.addPole = function (k, x, z, lean = 0) {

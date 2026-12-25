@@ -75,6 +75,7 @@
     uDetail: { value: detailTexture() },
     uTime: { value: 0 },
     uWet: { value: 0 },
+    uLamp: { value: 0 },
     fogSunDir: { value: new T.Vector3(0, 0.2, -1).normalize() },
     fogSunColor: { value: new T.Vector3(1, 1, 1) },
     /* x: ground fog, y: how fast it thins with height, z: torch glow, w: drifting patches */
@@ -122,8 +123,15 @@
 
   /* ================= one surface for (almost) everything =================
      Colour comes from the corners of the model. `surf` carries
-     x: roughness, y: metal, z: glow, w: rust and wear.                       */
-  CS.surface = function ({ scale = 1.6, rim = 0, bump = 1, material = {}, ground = '' } = {}) {
+     x: roughness, y: metal, z: glow, w: rust and wear.
+     `snow` lets snow lie on whatever faces up. Bare polished steel stays clear. */
+  const SNOW = `
+          float lie = smoothstep(0.62, 0.86, normalize(vRestN).y + (dt.r - 0.5) * 0.3 + (dw.g - 0.5) * 0.42) * (1.0 - step(0.95, vSurf.y)) * (1.0 - step(0.01, vSurf.z));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.77, 0.85) * (0.84 + 0.3 * dt.r), lie);
+          surfMetal *= 1.0 - lie;
+          surfRough = mix(surfRough, 0.92, lie);
+          slope *= 1.0 - 0.6 * lie;`;
+  CS.surface = function ({ scale = 1.6, rim = 0, bump = 1, material = {}, ground = '', snow = false } = {}) {
     const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...material });
     const own = { uFlash: { value: 0 }, uGone: { value: 0 }, uRim: { value: new T.Color(rim) }, uScale: { value: scale }, uBump: { value: bump }, uGlow: { value: 1 } };
     m.userData.own = own;
@@ -146,7 +154,7 @@
         .replace('#include <common>', `#include <common>
           #define HAS_DETAIL
           uniform sampler2D uDetail;
-          uniform float uTime, uWet, uFlash, uGone, uScale, uBump, uGlow;
+          uniform float uTime, uWet, uLamp, uFlash, uGone, uScale, uBump, uGlow;
           uniform vec3 uRim;
           varying vec4 vSurf;
           varying vec3 vRest;
@@ -166,6 +174,7 @@
           vec3 slope = bumps * 0.7;
           vec4 dt = detail(uScale);
           slope += bumps;
+          vec3 surfLight = vec3(0.0);
           float surfRough = vSurf.x, surfMetal = vSurf.y, surfUp = clamp(vRestN.y, 0.0, 1.0);
           diffuseColor.rgb *= mix(0.72, 1.2, dt.r) * mix(0.72, 1.16, dw.g);
           float rust = smoothstep(0.8 - vSurf.w * 0.52, 0.9 - vSurf.w * 0.42, dw.g * 0.6 + dt.g * 0.3 + dt.r * 0.12) * step(0.01, vSurf.w);
@@ -177,6 +186,7 @@
             if (ash < 0.0) discard;
             diffuseColor.rgb *= smoothstep(0.0, 0.22, ash);
           }
+          ${snow ? SNOW : ''}
           ${ground}`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mix(surfRough, surfRough * 0.35, uWet * (0.25 + 0.75 * surfUp)), 0.06, 1.0);`)
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfMetal;')
@@ -188,7 +198,7 @@
             normal = normalize(abs(det) * normal - tilt * uBump);
           }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += vColor.rgb * vSurf.z * uGlow;`)
+          totalEmissiveRadiance += vColor.rgb * vSurf.z * uGlow + surfLight;`)
         .replace('#include <opaque_fragment>', `
           float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
           outgoingLight += uRim * edge * edge * edge;
@@ -199,7 +209,8 @@
           }
           #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => 'surface' + ground.length;
+    const key = 'surface' + (snow ? ' snow ' : '') + ground;
+    m.customProgramCacheKey = () => key;
     return m;
   };
 

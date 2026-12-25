@@ -1,7 +1,7 @@
 /* Camera Shooter - fingers, mouse, keys and the phone's own movement.
    Every finger is followed on its own, so moving, turning and firing never clash. */
 (function () {
-  const CS = window.CS, { clamp, wrap } = CS, $ = (id) => document.getElementById(id);
+  const CS = window.CS, { clamp, wrap, damp } = CS, $ = (id) => document.getElementById(id);
   const RAD = Math.PI / 180;
 
   CS.Input = class Input {
@@ -15,7 +15,8 @@
       this.turnX = this.turnY = 0;
       this.firing = false;
       this.holding = false;
-      this.edge = 0;
+      this.edge = this.rush = this.held = 0;
+      this.whirl = null;
       this.gyro = { on: false, seen: 0, yaw: 0, pitch: 0, roll: 0 };
       this.walk = { avg: 9.8, armed: true, at: 0, beats: 0 };
       this.touchy(CS.device.touch);
@@ -35,9 +36,10 @@
       this.fingers.clear();
       this.firing = this.holding = false;
       this.move.x = this.move.y = 0;
-      this.turnX = this.turnY = this.edge = 0;
+      this.turnX = this.turnY = this.edge = this.rush = this.held = 0;
+      this.whirl = null;
       this.stick(null);
-      for (const id of ['fire', 'kit', 'reload', 'scope']) $(id).classList.remove('down');
+      for (const id of ['fire', 'kit', 'reload', 'scope', 'about']) $(id).classList.remove('down');
     }
 
     /* ---------- fingers ---------- */
@@ -51,6 +53,8 @@
         if (f.job === 'stick') { this.move.x = this.move.y = 0; this.stick(null); }
         if (f.job === 'fire') { this.firing = [...this.fingers.values()].some((q) => q.job === 'fire'); $('fire').classList.toggle('down', this.firing); }
         if (f.job === 'kit') { $('kit').classList.remove('down'); if (this.holding) { this.holding = false; if (e.type === 'pointerup') this.app.act('kit'); } }
+        /* Only a tap turns you around. A swipe that happens to begin on the button just looks. */
+        if (f.job === 'about' && e.type === 'pointerup' && !f.slid && live()) this.app.act('about');
         /* A quick tap that did not slide fires at the spot you tapped. */
         if (f.job === 'look' && e.type === 'pointerup' && !f.slid && performance.now() - f.at < 230 && live()) this.app.act('tap', { x: e.clientX, y: e.clientY });
       };
@@ -63,6 +67,7 @@
         this.turnX += e.clientX - f.x;
         this.turnY += e.clientY - f.y;
         f.x = e.clientX; f.y = e.clientY;
+        this.stretch(f);
       };
       const start = (e, job) => { const f = { job, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), slid: false }; this.fingers.set(e.pointerId, f); return f; };
 
@@ -85,6 +90,7 @@
       press('kit', 'kit', () => { if (this.app.act('kitdown') === 'hold') this.holding = true; });
       press('reload', 'press', () => this.app.act('reload'));
       press('scope', 'press', () => this.app.act('scope'));
+      press('about', 'about');
       pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') return; slide(e); });
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, (e) => { if (e.pointerType === 'mouse') this.mouseUp(e); else drop(e); });
       $('pausebtn').addEventListener('click', () => this.app.act('pause'));
@@ -203,12 +209,80 @@
       this.app.act('step', metres);
     }
 
+    /* A swipe that has gone a long way, or reached the side of the screen, is out of room.
+       Holding it there keeps you turning. Easing back a little, or lifting, stops it.      */
+    stretch(f) {
+      if (f.job !== 'look') return;
+      const w = innerWidth, x = f.x - f.x0, side = Math.sign(x), far = Math.abs(x);
+      const out = far > clamp(w * 0.24, 130, 220) || (far > 60 && (side > 0 ? f.x > w - 30 : f.x < 30));
+      if (f.side !== side) { f.side = side; f.most = 0; }
+      f.most = Math.max(f.most || 0, far);
+      f.out = out && f.most - far < 8 ? side : 0;
+      if (!f.out) f.outAt = 0; else if (!f.outAt) f.outAt = performance.now();
+      /* Pulled back: swing out again from here. */
+      if (out && f.most - far >= 8) { f.x0 = f.x; f.most = 0; }
+    }
+    /* Turn around: half a turn in a quarter of a second. */
+    spin() { if (!this.whirl) this.whirl = { t: 0, done: 0 }; }
+
+    /* Aim help for thumbs. Close to an enemy you can see, turning gets finer and the sights go
+       along with them a little. It never fires, never finds anyone, and never aims at heads.  */
+    aid(dt, me, game, zoom) {
+      this.aidN = (this.aidN || 0) + 1;
+      const old = this.mark;
+      const look = (f) => {
+        const def = CS.ENEMIES[f.kind], dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz), tall = def.height;
+        if (f.dead || f.y < -0.6 || d < 0.7 || d > 45) return null;
+        const bear = Math.atan2(-dx, -dz), off = wrap(bear - me.yaw), wide = Math.atan(def.size / d), cone = wide + 0.12 / zoom;
+        const low = Math.atan2(f.y + (def.flies ? -0.25 : tall * 0.3) - me.eye, d), high = Math.atan2(f.y + (def.flies ? 0.25 : tall * 0.95) - me.eye, d), up = clamp(me.pitch, low, high) - me.pitch;
+        const near = 1 - Math.abs(off) / cone;
+        return near <= 0 || Math.abs(up) > 0.16 / zoom ? null : { f, bear, off, wide, up, near };
+      };
+      let best = null;
+      if (this.aidN % 4 === 0 || !old) {
+        for (const f of game.foes) { const q = look(f); if (q && (!best || q.near > best.near) && game.clear(me.x, me.eye, me.z, f.x, f.y + (CS.ENEMIES[f.kind].flies ? 0 : CS.ENEMIES[f.kind].height * 0.6), f.z)) best = q; }
+      } else best = look(old.f);
+      this.mark = best;
+      if (!best) return 0;
+      const ease = clamp(best.near * 1.6, 0, 1), busy = this.firing || this.move.x || this.move.y || [...this.fingers.values()].some((f) => f.job === 'look' && f.slid);
+      if (busy && this.rush < 700) {
+        const power = ease * (this.tilting ? 0.4 : 1) * (best.f.kind === 'human' ? 0.6 : 1);
+        /* Go along with half of their movement, and lean in when just beside them. */
+        const along = old && old.f === best.f ? clamp(wrap(best.bear - old.bear), -0.05, 0.05) * 0.5 : 0;
+        const gap = Math.sign(best.off) * Math.max(0, Math.abs(best.off) - best.wide * 0.45);
+        const lean = (v, most) => clamp(v * (1 - Math.exp(-2.6 * dt)), -most * dt, most * dt);
+        me.yaw = wrap(me.yaw + (along + lean(gap, 0.7)) * power);
+        me.pitch += lean(best.up, 0.5) * power;
+      }
+      return ease;
+    }
+
     /* How far to turn this frame, in radians. */
-    turn(dt, me, fovY, real) {
-      const s = this.set, zoom = me.scoped ? me.gun.def.zoom || 1 : 1;
-      const per = this.isTouch ? ((fovY * RAD) / innerHeight) * 1.55 * s.sens : 0.0021 * s.sens;
-      const x = this.turnX * per + this.edge * 2.4 * dt, y = this.turnY * per;
+    turn(dt, me, view, game, locked) {
+      const s = this.set, real = view.world.real, zoom = me.scoped ? me.gun.def.zoom || 1 : 1;
+      let x, y;
+      if (this.isTouch) {
+        /* A thumb moves about the same distance on every phone, however it is held. Slow slides
+           are for aiming and quick flicks are for turning, so speed decides how far you go.    */
+        const per = Math.max((view.fovBase * RAD * 1.55) / innerHeight, 0.0041) * s.sens, near = s.help && !real ? this.aid(dt, me, game, zoom) : 0;
+        this.rush = damp(this.rush, Math.abs(this.turnX) / dt, 30, dt);
+        const k = clamp((this.rush - 320) / 1100, 0, 1), flick = k * k * (3 - 2 * k), fine = 1 - (1 - flick) * Math.max(locked ? 0.32 : 0, near * 0.4);
+        x = this.turnX * per * (1 + (1.25 * flick) / zoom) * fine;
+        y = this.turnY * per * 0.82 * fine;
+        const now = performance.now(), f = s.hold && !real && !locked && [...this.fingers.values()].find((q) => q.out && now - q.outAt > 170);
+        this.held = f ? damp(this.held, f.out, 5, dt) : 0;
+        x += this.held * 2.5 * Math.sqrt(s.sens) * dt;
+      } else {
+        x = this.turnX * 0.0021 * s.sens + this.edge * 2.4 * dt;
+        y = this.turnY * 0.0021 * s.sens;
+      }
       this.turnX = this.turnY = 0;
+      if (this.whirl) {
+        const w = this.whirl, k = clamp((w.t += dt) / 0.26, 0, 1), to = Math.PI * k * k * (3 - 2 * k);
+        me.yaw = wrap(me.yaw - (to - w.done));
+        w.done = to;
+        if (k === 1) this.whirl = null;
+      }
       const yaw0 = me.yaw, pitch0 = me.pitch, g = this.gyro;
       me.yaw = wrap(me.yaw - x / zoom);
       let pitch = me.pitch - y / zoom;

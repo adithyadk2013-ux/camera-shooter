@@ -85,7 +85,7 @@ input[type=checkbox]:checked::after { transform: translateX(22px); }
 .note:empty { display: none; }
 .stack { display: grid; gap: 8px; }
 .keys p { line-height: 2; }
-.touchy .keys { display: none; }
+.touchy .keys, .mouse .thumbs { display: none; }
 
 #rack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
 #rack .slot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
@@ -171,6 +171,8 @@ body:not(.playing) #hud, body:not(.playing) #glass { display: none; }
 #kit { right: calc(var(--r) + 134px); bottom: calc(var(--b) + 20px); }
 #reload { right: calc(var(--r) + 122px); bottom: calc(var(--b) + 92px); }
 #scope { right: calc(var(--r) + 42px); bottom: calc(var(--b) + 134px); }
+#about { right: calc(var(--r) + 196px); bottom: calc(var(--b) + 78px); }
+.real #about { display: none; }
 /* The menu pictures, as plain white shapes. */
 #kit img, #slots img { filter: brightness(0) invert(1) drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); }
 #kit img { width: 56px; height: 40px; object-fit: contain; }
@@ -195,6 +197,7 @@ body:not(.playing) #hud, body:not(.playing) #glass { display: none; }
 .lefty.touchy #kit { right: auto; left: calc(var(--l) + 134px); }
 .lefty #reload { right: auto; left: calc(var(--l) + 122px); }
 .lefty #scope { right: auto; left: calc(var(--l) + 42px); }
+.lefty #about { right: auto; left: calc(var(--l) + 196px); }
 
 /* ---------- small pop-overs ---------- */
 #toast { position: fixed; left: 50%; top: calc(var(--t) + 74px); transform: translateX(-50%); max-width: min(92vw, 480px); padding: 10px 16px; border-radius: 4px; background: var(--ink); color: var(--pale); font-weight: 600; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -216,18 +219,21 @@ body:not(.loading) #load { opacity: 0; pointer-events: none; }
   #home .go { width: 100%; }
   #home .go button { flex: 1; padding: 0 12px; }
   #home #play { flex: 1 0 100%; min-height: 62px; font-size: 21px; }
+  #worlds { display: flex; width: 100%; }
+  #worlds button { flex: 1 1 auto; padding: 0 8px; }
+  #worlds span { display: none; }
   #who { left: var(--l); }
   #who input { flex: 1; }
   #kitbag { top: calc(var(--t) + 52px); bottom: auto; width: 42vw; }
   #kitbag img { max-height: 8vh; }
   #perklist { grid-template-columns: minmax(0, 420px); width: 100%; justify-content: center; }
   #perklist button { min-height: 92px; flex-direction: row; justify-content: flex-start; align-items: center; gap: 14px; }
-  #slots { bottom: calc(var(--b) + 214px); }
-  #ammo { bottom: calc(var(--b) + 274px); }
+  #slots { bottom: calc(var(--b) + 240px); }
+  #ammo { bottom: calc(var(--b) + 300px); }
   .mouse #slots { bottom: var(--b); }
   .mouse #ammo { bottom: calc(var(--b) + 72px); right: calc(var(--r) + 20px); }
   .mouse #kit { bottom: calc(var(--b) + 128px); }
-  #hint { bottom: calc(var(--b) + 322px); }
+  #hint { bottom: calc(var(--b) + 348px); }
   #boss { top: calc(var(--t) + 104px); width: 74vw; }
   .field { flex-wrap: wrap; }
   .field > label { flex-basis: 34%; }
@@ -236,6 +242,8 @@ body:not(.loading) #load { opacity: 0; pointer-events: none; }
   #rack .slot:first-child button { padding: 8px; }
   #scope { right: calc(var(--r) + 134px); bottom: calc(var(--b) + 96px); }
   #reload { right: calc(var(--r) + 42px); bottom: calc(var(--b) + 134px); }
+  #about { right: calc(var(--r) + 134px); bottom: calc(var(--b) + 170px); }
+  .lefty #about { left: calc(var(--l) + 134px); }
   .lefty #scope { left: calc(var(--l) + 134px); }
   .lefty #reload { left: calc(var(--l) + 42px); }
 }

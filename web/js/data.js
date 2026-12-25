@@ -111,7 +111,7 @@
     { id: 'speed', name: 'Light boots', text: 'Move 15% faster', apply: (m) => { m.speed += 0.15; } },
   ];
 
-  /* ---------- the two worlds ----------
+  /* ---------- the places ----------
      A prop is something you see. Its boxes are what stops feet and bullets, in the
      prop's own space, so the two always match. Boxes are [x, z, width, depth, height, y]. */
   CS.PROPS = {
@@ -124,6 +124,13 @@
     barrier: { boxes: [[0, 0, 0.6, 2.2, 0.84, 0]] },
     barrel: { round: 0.3, h: 0.92, hp: 30, blast: true },
     tree: { round: 0.22, h: 2.5 },
+    /* A goods wagon stands on its wheels, so you can see and shoot under it, but not walk under it. */
+    wagon: { boxes: [[0, 0, 2.7, 9.4, 2.72, 0.95], [0, -3.1, 2, 2.3, 0.95, 0], [0, 3.1, 2, 2.3, 0.95, 0]] },
+    container: { boxes: [[0, 0, 2.44, 6.06, 2.59, 0]] },
+    logs: { boxes: [[0, 0, 1.68, 3.4, 0.54, 0], [0, 0, 1.12, 3.4, 0.49, 0.54], [0, 0, 0.56, 3.4, 0.49, 1.03]] },
+    snowbank: { boxes: [[0, 0, 1.3, 3.3, 0.55, 0], [0, 0, 0.72, 2.5, 0.33, 0.55]] },
+    lamp: { round: 0.09, h: 3.7 },
+    pine: { round: 0.2, h: 2.1 },
   };
 
   const deg = Math.PI / 180;
@@ -133,8 +140,14 @@
     /* The wasteland. It keeps the lanes of the original arena: a crate in the
        middle of the road, big cover to the left and right, and more behind you. */
     arena: {
+      name: 'Wasteland',
+      where: 'in the wasteland',
+      load: 'Raising the fog',
+      line: 'Something is walking out of the fog. Hold the road.',
       half: 16.4,
       start: { x: 0, z: 3.5 },
+      /* Who walks about behind the menu: kind, from x z, to x z, speed, looks. */
+      walk: [['zombie', 1.5, -9.5, 1.9, 0.4, 0.42, 3], ['zombie', 4.2, -12.5, 3.6, -1.6, 0.36, 12], ['brute', 3.4, -15.2, 4.2, -5.5, 0.3, 4], ['zombie', -1, -13, 0.6, -3, 0.38, 21], ['drone', 6, -9, 3, -3, 0.5, 5]],
       props: [
         at('crate', 0.4, -5.2, 12, { size: 1.35 }),
         at('bus', -8.6, -8.6, 74),
@@ -166,6 +179,51 @@
         at('barrel', 4.6, 9),
       ],
     },
+    /* A railway yard in deep snow. Two tracks run past you, with wagons left on them. */
+    station: {
+      name: 'Snow station',
+      where: 'at the snow station',
+      load: 'Letting it snow',
+      line: 'Something is coming down the tracks. Hold the station.',
+      half: 16.4,
+      start: { x: 0, z: 3.5 },
+      tracks: [-6.6, 7.2],
+      walk: [['zombie', 1.7, -9.5, 2, 0.2, 0.42, 3], ['zombie', 4, -12.5, 3.5, -1.8, 0.36, 12], ['brute', 2.6, -15.2, 3.4, -6.4, 0.3, 4], ['runner', -1.6, -13, -0.6, -3.4, 0.38, 8], ['drone', 6, -9, 3, -3, 0.5, 5]],
+      props: [
+        at('logs', 0.5, -5.6, 81),
+        at('wagon', -6.6, -7.8, 0, { color: 'rust' }),
+        at('wagon', 8.1, -9.4, 17, { color: 'green' }),
+        at('container', 12, 2.6, 9, { color: 'blue' }),
+        at('container', 12.2, 2.3, -4, { color: 'rust', y: 2.59 }),
+        at('container', -11.6, 4.6, 82, { color: 'orange' }),
+        at('wagon', 1.4, 12.2, 90, { color: 'grey' }),
+        at('crate', 4.9, -2.1, -15, { size: 1.35 }),
+        at('crate', -4.2, -0.9, 20, { size: 1.25 }),
+        at('crate', -5.5, -1.3, -8, { size: 1.05 }),
+        at('crate', -4.7, -1.1, 41, { size: 0.85, y: 1.25 }),
+        at('crate', 5.9, 5.8, -22, { size: 1.3 }),
+        at('logs', -5.4, 7.6, 24),
+        at('snowbank', -2, -12, 96),
+        at('snowbank', 2.6, -12.6, 80),
+        at('snowbank', 10.6, 8.6, 12),
+        at('snowbank', -12.2, -2.4, 6),
+        at('van', -11.4, 11.6, 35),
+        at('lamp', -3, -4.6, 90),
+        at('lamp', 3.5, 4.4, -90),
+        at('lamp', 11.6, -3.2, -120),
+        at('lamp', -8.6, 9.6, 60),
+        at('pine', -4.3, -15, 0, { look: 1 }),
+        at('pine', -13.8, -7.6, 0, { look: 2 }),
+        at('pine', 14.3, -14, 0, { look: 3 }),
+        at('pine', 13.6, 13.2, 0, { look: 4 }),
+        at('pine', -14.4, 14.6, 0, { look: 5 }),
+        at('barrel', -2.7, -7.6),
+        at('barrel', -2.1, -8.2),
+        at('barrel', 9.2, -2.4),
+        at('barrel', -8.9, 2.2),
+        at('barrel', 4.4, 9.2),
+      ],
+    },
     /* Camera mode: a few crates standing on your real floor, like the original. */
     camera: {
       half: 0,
@@ -176,6 +234,9 @@
       }),
     },
   };
+
+  /* The maps you can choose, in order. Their place in this list travels between phones, so only add at the end. */
+  CS.PLACES = ['arena', 'station'];
 
   /* Turns the props of a map into the solid shapes the rules work with. */
   CS.makeSolids = (props) => {

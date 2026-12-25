@@ -90,6 +90,9 @@
     empty: [0.06, (o, n, r) => click(o, r, 0, 1500, 1)],
     step1: [0.16, (o, n, r) => { wind(o, r, { len: 0.12, a: 700, b: 260, shape: 34, vol: 1.4 }); wind(o, r, { from: 0.02, len: 0.1, a: 4200, low: 1300, shape: 38, vol: 0.35 }); }],
     step2: [0.16, (o, n, r) => { wind(o, r, { len: 0.12, a: 560, b: 220, shape: 32, vol: 1.4 }); wind(o, r, { from: 0.03, len: 0.1, a: 3600, low: 1100, shape: 34, vol: 0.4 }); }],
+    /* Snow squeaks and crunches. */
+    snow1: [0.24, (o, n, r) => { wind(o, r, { len: 0.2, a: 3000, b: 900, low: 420, shape: 13, vol: 0.9, rise: 0.03 }); for (let i = 0; i < 7; i++) wind(o, r, { from: 0.01 + i * 0.021, len: 0.026, a: 5200, low: 1300, shape: 90, vol: 0.55 }); tone(o, r, { len: 0.09, a: 120, b: 70, shape: 30, vol: 0.5 }); }],
+    snow2: [0.24, (o, n, r) => { wind(o, r, { len: 0.18, a: 2500, b: 760, low: 380, shape: 14, vol: 0.95, rise: 0.03 }); for (let i = 0; i < 6; i++) wind(o, r, { from: 0.015 + i * 0.024, len: 0.028, a: 4500, low: 1100, shape: 85, vol: 0.55 }); tone(o, r, { len: 0.09, a: 108, b: 62, shape: 30, vol: 0.5 }); }],
     splash: [0.24, (o, n, r) => { wind(o, r, { len: 0.22, a: 2600, b: 900, low: 300, shape: 16, vol: 1, rise: 0.01 }); tone(o, r, { from: 0.03, len: 0.1, a: 380, b: 700, bend: 14, shape: 30, vol: 0.3 }); }],
     take: [0.3, (o, n, r) => { tone(o, r, { len: 0.1, a: 520, shape: 20, vol: 0.6 }); tone(o, r, { from: 0.07, len: 0.2, a: 780, shape: 14, vol: 0.7 }); }],
     heal: [0.6, (o, n, r) => { [392, 523, 659].forEach((f, i) => tone(o, r, { from: i * 0.09, len: 0.4, a: f, shape: 8, vol: 0.5 })); wind(o, r, { len: 0.2, a: 6000, low: 2500, shape: 16, vol: 0.3 }); }],
@@ -131,7 +134,7 @@
         this.echo.connect(this.wetness).connect(this.master);
         this.apply();
         this.beds();
-        for (const id of ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'tick', 'crit', 'dead', 'thud', 'moan1', 'moan2', 'boom', 'step1', 'step2', 'in', 'out', 'rack']) setTimeout(() => this.buffer(id), 30 + Math.random() * 900);
+        for (const id of ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'tick', 'crit', 'dead', 'thud', 'moan1', 'moan2', 'boom', 'step1', 'step2', 'snow1', 'snow2', 'in', 'out', 'rack']) setTimeout(() => this.buffer(id), 30 + Math.random() * 900);
       }
       if (this.ac.state !== 'running') this.ac.resume().catch(() => {});
     }

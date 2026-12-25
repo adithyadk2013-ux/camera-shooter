@@ -50,7 +50,10 @@
       name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
 
       /* Choices with one answer. */
-      this.choice($('worlds'), () => set.world, (v) => { set.world = v; app.save(); });
+      for (const box of document.querySelectorAll('.places')) box.prepend(...CS.PLACES.map((id) => { const b = make('button', { textContent: CS.MAPS[id].name }); b.dataset.v = id; b.setAttribute('role', 'radio'); return b; }));
+      const pickPlace = (v) => { if (v !== 'camera') set.map = v; app.save(); document.querySelectorAll('.places').forEach((q) => q.redraw()); this.record(); app.showPlace(); };
+      this.choice($('worlds'), () => app.spot, (v) => { set.world = v; pickPlace(v); });
+      for (const box of document.querySelectorAll('.places:not(#worlds)')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }
       this.choice($('s-quality'), () => set.quality, (v) => { set.quality = v; app.save(); app.requality(); });
       const slide = (id, key, then) => { const e = $(id); e.value = set[key]; e.addEventListener('input', () => { set[key] = +e.value; app.save(); if (then) then(); }); };
@@ -58,6 +61,8 @@
       slide('s-sound', 'sound', () => { app.sound.volume = set.sound; app.sound.apply(); });
       const tick = (id, key, then) => { const e = $(id); e.checked = set[key]; e.addEventListener('change', () => { set[key] = e.checked; app.save(); if (then) then(e.checked); }); };
       tick('s-gyro', 'gyro', (on) => { if (on) app.askMotion(); });
+      tick('s-help', 'help');
+      tick('s-hold', 'hold');
       tick('s-steps', 'steps', (on) => { if (on) app.askMotion(); });
       tick('s-buzz', 'buzz', (on) => { if (on) CS.device.buzz(30); });
       tick('s-lefty', 'lefty', () => app.dress());
@@ -92,12 +97,11 @@
       bag.textContent = '';
       if (pics) for (const s of CS.SLOTS) bag.append(make('img', { src: pics[set.loadout[s.id]], alt: CS.WEAPONS[set.loadout[s.id]].name }));
       bag.append(make('span', { textContent: 'Change weapons' }));
-      $('record').textContent = set.best.wave ? `Best run: wave ${set.best.wave}, ${set.best.score.toLocaleString('en')} points.` : 'Something is walking out of the fog. Hold the road.';
-      const cam = CS.device.can('camera');
-      $('worlds').hidden = !cam;
-      if (!cam) set.world = 'arena';
+      this.record();
+      $('worlds').lastElementChild.hidden = !CS.device.can('camera');
       $('worlds').redraw();
     }
+    record() { const { best } = this.app.set; $('record').textContent = best.wave ? `Best run: wave ${best.wave}, ${best.score.toLocaleString('en')} points.` : CS.MAPS[this.app.place].line; }
 
     rack() {
       const { set, pics } = this.app, box = $('rack');
@@ -164,12 +168,13 @@
       $('hascode').hidden = !link.code;
       $('nocode').hidden = Boolean(link.code);
       $('code').textContent = link.code || '';
-      $('invites').hidden = $('together').hidden = !inRoom;
+      $('invites').hidden = $('together').hidden = $('where').hidden = !inRoom;
       $('whatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(this.app.invite());
       box.textContent = '';
       if (!inRoom) return;
       const host = net.host('coop');
-      $('together').textContent = host ? `Join ${host.name} on wave ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
+      $('together').textContent = host ? `Join ${host.name} ${CS.MAPS[CS.placeOf(host.raw.o)].where}, wave ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
+      $('where').hidden = Boolean(host);
       for (const p of net.people.values()) {
         const what = p.raw.s === 'coop' ? 'fighting waves' : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, make('b', { textContent: p.name }), make('span', { textContent: what }));
         if (p.raw.s !== 'duel') { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }
@@ -182,7 +187,7 @@
     asked(a) {
       $('asked').hidden = !a;
       if (!a) return;
-      $('askedline').textContent = `${a.name} challenges you to a duel`;
+      $('askedline').textContent = `${a.name} challenges you to a duel ${CS.MAPS[a.world].where}`;
       this.app.sound.play('award', { vol: 0.5 });
       if (this.app.set.buzz) CS.device.buzz([40, 60, 40]);
       if (this.app.input.locked) this.app.pause();

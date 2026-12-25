@@ -5,12 +5,14 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, steps: true, buzz: true, lefty: false, quality: 'auto', level: 1, world: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 } };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 } };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.loadout = Object.fromEntries(CS.SLOTS.map((s) => [s.id, s.picks.includes((set.loadout || {})[s.id]) ? set.loadout[s.id] : s.picks[0]]));
       set.level = CS.LEVELS[set.level] ? set.level : 1;
       set.look = CS.JACKETS[set.look] ? set.look : 0;
+      set.map = CS.PLACES.includes(set.map) ? set.map : 'arena';
+      set.world = set.world === 'camera' ? 'camera' : set.map;
       set.best = { ...base.best, ...set.best }; set.total = { ...base.total, ...set.total };
       const got = store.json('ach', []);
       this.got = Array.isArray(got) ? got : [];
@@ -31,6 +33,9 @@
     get name() { return CS.cleanName($('name').value); }
     get playing() { return !this.idle && !this.overlay; }
     get solo() { return !this.net.mode; }
+    /* The map you picked, and where Play takes you: that map, or your own room. */
+    get place() { return this.set.map; }
+    get spot() { return this.set.world === 'camera' && device.can('camera') ? 'camera' : this.set.map; }
     dress() {
       document.body.classList.toggle('lefty', this.set.lefty);
       if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look]); }
@@ -51,8 +56,8 @@
       this.guess = /swiftshader|llvmpipe|software|basic render/i.test(chip) || mem <= 2 ? 'low' : device.touch && (mem <= 4 || cores <= 6 || /mali-[gt][0-7]\d?\b|adreno.*[3-5]\d\d/i.test(chip)) ? 'medium' : 'high';
       await step(0.2, 'Laying out the weapons');
       this.pics = CS.takePictures(renderer);
-      await step(0.4, 'Raising the fog');
-      await this.build('arena');
+      await step(0.4, CS.MAPS[this.place].load);
+      await this.build(this.place);
       await step(0.85, 'Waking something up');
       this.view.warm();
       this.menu.show('home');
@@ -106,6 +111,11 @@
       this.level = level;
       this.fit();
     }
+    /* The map behind the menu follows your choice. Building one takes a moment, so let the button light up first. */
+    showPlace() {
+      clearTimeout(this.placeT);
+      this.placeT = setTimeout(async () => { if (!this.idle || this.busy || this.view.kind === this.place) return; await this.build(this.place); this.view.warm(); this.idleGame(); }, 60);
+    }
     async requality() { await this.build(this.view.kind); this.view.warm(); this.idleGame(); }
 
     fit() {
@@ -132,9 +142,7 @@
       g.clock = 1e9;
       this.view.restart(g);
       this.view.world.setMood('day', true);
-      if (this.view.kind !== 'arena') return;
-      const walk = [['zombie', 1.5, -9.5, 1.9, 0.4, 0.42, 3], ['zombie', 4.2, -12.5, 3.6, -1.6, 0.36, 12], ['brute', 3.4, -15.2, 4.2, -5.5, 0.3, 4], ['zombie', -1, -13, 0.6, -3, 0.38, 21], ['drone', 6, -9, 3, -3, 0.5, 5]];
-      this.walkers = walk.map(([kind, x0, z0, x1, z1, v, look], i) => { const f = g.spawn(kind, { x: x0, z: z0 }, { remote: true, quiet: true, look }); f.state = 'move'; f.t = 9; return { f, x0, z0, x1, z1, v, k: 0.32 + i * 0.13 }; });
+      this.walkers = (CS.MAPS[this.view.kind].walk || []).map(([kind, x0, z0, x1, z1, v, look], i) => { const f = g.spawn(kind, { x: x0, z: z0 }, { remote: true, quiet: true, look }); f.state = 'move'; f.t = 9; return { f, x0, z0, x1, z1, v, k: 0.32 + i * 0.13 }; });
     }
     idleStep(dt) {
       const v = this.view, t = (this.idleT = (this.idleT || 0) + dt), tall = innerHeight > innerWidth;
@@ -173,8 +181,8 @@
       if (this.busy) return;
       this.busy = true;
       try {
-        const camera = this.set.world === 'camera', got = await this.ready(camera);
-        await this.start({ mode: 'survival', world: camera && got.camera ? 'camera' : 'arena', wanted: camera });
+        const camera = this.spot === 'camera', got = await this.ready(camera);
+        await this.start({ mode: 'survival', world: camera && got.camera ? 'camera' : this.place, wanted: camera });
       } finally { this.busy = false; }
     }
     /* A duel with whoever has that name, or with a bot that borrows it. */
@@ -183,13 +191,13 @@
       if (p) { this.net.challenge(p.id); this.menu.duelNote(`Challenge sent to ${p.name}. Waiting for an answer.`); this.ready(false); return; }
       if (this.busy) return;
       this.busy = true;
-      try { await this.ready(false); await this.start({ mode: 'duel', world: 'arena', bot: CS.cleanName(text, 'Rook') }); } finally { this.busy = false; }
+      try { await this.ready(false); await this.start({ mode: 'duel', world: this.place, bot: CS.cleanName(text, 'Rook') }); } finally { this.busy = false; }
     }
-    async duel({ rival, gid, side }) { this.menu.asked(null); await this.ready(false); await this.start({ mode: 'duel', world: 'arena', net: 'duel', rival, gid, side }); }
+    async duel({ rival, gid, side, world }) { this.menu.asked(null); await this.ready(false); await this.start({ mode: 'duel', world, net: 'duel', rival, gid, side }); }
     async together() {
       if (this.busy) return;
       this.busy = true;
-      try { const wait = this.ready(false); const o = this.net.together(); await wait; await this.start({ mode: 'survival', world: 'arena', net: 'coop', gid: o.gid, guest: o.guest, level: o.guest ? o.level : this.set.level }); } finally { this.busy = false; }
+      try { const wait = this.ready(false); const o = this.net.together(); await wait; await this.start({ mode: 'survival', world: o.world, net: 'coop', gid: o.gid, guest: o.guest, level: o.guest ? o.level : this.set.level }); } finally { this.busy = false; }
     }
     async openRoom(code) {
       const link = this.net.link;
@@ -205,8 +213,8 @@
       this.opt = opt;
       const kind = opt.world, video = $('cam');
       let real = false;
-      if (kind === 'camera') { real = await device.openCamera(video); if (!real) opt.world = 'arena'; }
-      if (opt.wanted && !real) this.menu.toast(device.kind === 'claude' ? "The camera is not available here, so you're in the wasteland. Try your phone's browser." : "No camera, so you're in the wasteland.");
+      if (kind === 'camera') { real = await device.openCamera(video); if (!real) opt.world = this.place; }
+      if (opt.wanted && !real) this.menu.toast(device.kind === 'claude' ? `The camera is not available here, so you're ${CS.MAPS[opt.world].where}. Try your phone's browser.` : `No camera, so you're ${CS.MAPS[opt.world].where}.`);
       if (!real) device.closeCamera(video);
       document.body.classList.toggle('real', real);
       if (this.view.kind !== opt.world) { await this.build(opt.world); this.view.warm(); }
@@ -250,7 +258,7 @@
     hints() {
       if (this.set.total.games > 3) return;
       const t = this.input.isTouch;
-      $('hint').textContent = t ? `Left thumb walks. Slide the ${this.input.tilting ? 'screen or tilt your phone' : 'screen'} to look. Hold the red button to fire.` : 'WASD to walk, mouse to look, click to fire, R to reload, G for your utility.';
+      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire.` : 'WASD to walk, mouse to look, click to fire, R to reload, G for your utility.';
       clearTimeout(this.hintT);
       this.hintT = setTimeout(() => { $('hint').textContent = ''; }, 9000);
     }
@@ -284,7 +292,7 @@
       if (this.busy) return;
       const o = this.opt;
       if (o.net === 'coop') { this.net.leave(); this.together(); return; }
-      if (o.net === 'duel') { const p = this.net.people.get(o.rival); if (!p) { this.menu.toast('They have left.'); return; } this.net.leave(); this.net.challenge(p.id); $('overline').textContent = `Rematch sent to ${p.name}. Waiting for an answer.`; return; }
+      if (o.net === 'duel') { const p = this.net.people.get(o.rival); if (!p) { this.menu.toast('They have left.'); return; } this.net.leave(); this.net.challenge(p.id, o.world); $('overline').textContent = `Rematch sent to ${p.name}. Waiting for an answer.`; return; }
       this.busy = true;
       try { this.sound.wake(); await this.start({ ...o, world: o.wanted && this.view.kind === 'camera' ? 'camera' : o.world }); } finally { this.busy = false; }
     }
@@ -301,7 +309,7 @@
       device.closeCamera($('cam'));
       device.awake(false);
       this.menu.show('home');
-      if (this.view.kind !== 'arena') { await this.build('arena'); this.view.warm(); }
+      if (this.view.kind !== this.place) { await this.build(this.place); this.view.warm(); }
       this.idleGame();
       this.dress();
     }
@@ -339,7 +347,8 @@
         case 'last': me.equip(me.last === undefined ? 1 : me.last); break;
         case 'wheel': me.equip((me.slot + data + 3) % 3); break;
         case 'scope': if (me.gun.def.zoom) { const on = data === undefined ? !me.scoped : data; me.aim(on); } break;
-        case 'step': if (me.alive) { me.stride(data); this.sound.play(me.steps % 2 ? 'step1' : 'step2', { vol: 0.3 }); } break;
+        case 'about': if (me.alive && !this.view.world.real) this.input.spin(); break;
+        case 'step': if (me.alive) { me.stride(data); this.sound.play(this.view.world.steps[me.steps % 2], { vol: 0.3 }); } break;
         case 'kitdown': if (me.kit.id === 'grenade' && me.kit.count > 0 && me.alive) return 'hold'; me.useKit(this.ray()); break;
         case 'kit': me.useKit(this.ray()); break;
         default:
@@ -362,7 +371,7 @@
       if (this.offer) this.takePerk(this.offer[Math.floor(Math.random() * this.offer.length)].id);
       this.hud.banner('Wave ' + wave, boss ? 'The Scrap Titan is coming. Hit the glowing core.' : wave === 1 ? 'Here they come' : '');
       this.sound.play('wave', { vol: 0.9 });
-      if (this.view.kind === 'arena') this.view.world.setMood(CS.moodFor(wave));
+      if (!this.view.world.real) this.view.world.setMood(CS.moodFor(wave));
       this.me.waveHurt = 0;
       if (wave >= 5) this.award('Survivor');
     }
@@ -467,9 +476,7 @@
       let turn = { x: 0, y: 0 };
       if (dt) {
         if (this.playing && me.alive) {
-          /* On touch, turning eases off a little while you are on a target. */
-          if (input.isTouch && this.locked) { input.turnX *= 0.68; input.turnY *= 0.68; }
-          turn = input.turn(dt, me, view.camera.fov, view.world.real);
+          turn = input.turn(dt, me, view, game, this.locked);
           if (input.firing && !me.queued) me.fire(this.ray(), this.slack);
         } else input.turnX = input.turnY = 0;
         const cuts = Math.max(1, Math.ceil(dt / 0.034)), stop = { x: 0, y: 0 };

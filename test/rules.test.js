@@ -83,16 +83,16 @@ test('with nobody ahead a level grenade lands a sensible 8 m away, not at the ed
   assert.ok(Math.abs(Math.hypot(s[0] - p.x, s[2] - p.z) - 8) < 0.01);
 });
 
-test('enemies walk around the wrecks and never end up inside one', () => {
-  const { g, p, run } = setup({ world: 'arena', bare: false });
+for (const world of CS.PLACES) test(world + ': enemies walk around the wrecks and never end up inside one', () => {
+  const { g, p, run } = setup({ world, bare: false });
   g.phase = 'fight'; g.queue = ['zombie'];
   p.x = 0; p.z = 5; p.hp = p.maxHp = 1e6;
-  const f = put(g, 'zombie', 1, 14.5);
+  const f = put(g, 'zombie', 1, 14.8);
   g.floodIn = 0;
   let near = 99;
   run(25, undefined, () => {
     near = Math.min(near, Math.hypot(f.x - p.x, f.z - p.z));
-    for (const s of g.solids) if (s.y0 < 1) assert.ok(!CS.rays.covers(s, f.x, f.z, 0), 'inside ' + s.kind);
+    for (const s of g.solids) if (s.y0 < 1.2) assert.ok(!CS.rays.covers(s, f.x, f.z, 0), 'inside ' + s.kind);
   });
   assert.ok(near < 1.7, 'got within ' + near.toFixed(2));
 });
@@ -175,8 +175,8 @@ test('the sniper is exact through the scope and goes through a line of enemies',
   assert.ok(a.hp <= 0 && b.hp <= 0);
 });
 
-test('a red barrel explodes, sets off its neighbour and comes back next wave', () => {
-  const { g, p, count, run } = setup({ world: 'arena', bare: false });
+for (const world of CS.PLACES) test(world + ': a red barrel explodes, sets off its neighbour and comes back next wave', () => {
+  const { g, p, count, run } = setup({ world, bare: false });
   const [one, two] = g.solids.filter((s) => s.blast);
   p.x = one.x; p.z = one.z + 6;
   const f = put(g, 'zombie', one.x + 1.2, one.z - 0.6);
@@ -189,8 +189,8 @@ test('a red barrel explodes, sets off its neighbour and comes back next wave', (
   assert.ok(!one.gone && !two.gone);
 });
 
-test('someone who can aim gets through ten waves, meeting the Titan twice', () => {
-  const { g, p, log, run } = setup({ world: 'arena', bare: false, seed: 3 });
+for (const world of CS.PLACES) test(world + ': someone who can aim gets through ten waves, meeting the Titan twice', () => {
+  const { g, p, log } = setup({ world, bare: false, seed: 3 });
   p.hp = p.maxHp = 1e7;
   g.on((t, d) => { if (t === 'cleared') { p.resupply(d.wave); g.clock = 0.2; p.addPerk(CS.PERKS[d.wave % CS.PERKS.length].id); } });
   g.clock = 0.1;
@@ -211,11 +211,11 @@ test('someone who can aim gets through ten waves, meeting the Titan twice', () =
   console.log(`   ten waves: ${p.kills} kills, most enemies at once ${most}, slowest tick ${slow.toFixed(1)} ms, game time ${(g.time / 60).toFixed(1)} min`);
 });
 
-test('the bot is beatable, fights back, and moving helps', () => {
+for (const world of CS.PLACES) test(world + ': the bot is beatable, fights back, and moving helps', () => {
   const lose = [], dodge = [];
   for (let seed = 1; seed <= 8; seed++)
     for (const [list, ctl] of [[lose, { x: 0, y: 0 }], [dodge, { x: 1, y: 0 }]]) {
-      const { g, p } = setup({ world: 'arena', mode: 'duel', bare: false, seed });
+      const { g, p } = setup({ world, mode: 'duel', bare: false, seed });
       p.x = 0; p.z = 6;
       g.spawn('human', { x: 0, z: -9 });
       let t = 0;
@@ -245,13 +245,27 @@ test('turned boxes: bullets, feet and the ground plan agree', () => {
   }
 });
 
-test('every open spot on the map can be reached from the start', () => {
-  const { g } = setup({ world: 'arena', bare: false });
+for (const world of CS.PLACES) test(world + ': every open spot on the map can be reached from the start', () => {
+  const { g } = setup({ world, bare: false });
   const n = g.grid.n, dist = g.grid.flood(g.start.x, g.start.z, new Uint16Array(n * n));
   let open = 0, cut = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = g.grid.mid(i), z = g.grid.mid(j); if (Math.max(Math.abs(x), Math.abs(z)) > 15.8 || !g.grid.open(x, z)) continue; open++; if (dist[j * n + i] === 65535) cut++; }
   assert.ok(g.grid.open(g.start.x, g.start.z));
+  /* Where a duel starts, and where friends appear next to each other. */
+  for (const [x, z] of [[1.6, 7.6], [-1.6, -9.2], [-1.2, -9.4], [1.4, 3.5], [2.4, 3.5], [3.4, 3.5]]) assert.ok(g.solids.every((s) => s.y0 > 1.2 || !CS.rays.covers(s, x, z, 0.3)), 'blocked at ' + x + ', ' + z);
   assert.equal(cut, 0, cut + ' of ' + open + ' squares are walled off');
+});
+
+test('you can shoot under a wagon but not walk under it', () => {
+  const { g } = setup();
+  g.solids = CS.makeSolids([{ kind: 'wagon', x: 0, z: -6, rot: 0, size: 1 }]);
+  g.grid.rebuild(g.solids);
+  assert.equal(g.clear(-4, 0.5, -6, 4, 0.5, -6), true, 'under it');
+  assert.equal(g.clear(-4, 1.5, -6, 4, 1.5, -6), false, 'through it');
+  assert.equal(g.grid.open(0, -6), false);
+  const p = { x: 1.2, z: -6 };
+  g.slide(p, 0.36);
+  assert.ok(Math.abs(p.x) >= 1.35 + 0.35);
 });
 
 test('names are tidied', () => {

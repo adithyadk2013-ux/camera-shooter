@@ -1,6 +1,6 @@
 # Camera Shooter
 
-A first-person wave shooter in a foggy wasteland, or in your own room through the camera.
+A first-person wave shooter in a foggy wasteland, at a snowed-in railway station, or in your own room through the camera.
 It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 | Folder | What is in it |

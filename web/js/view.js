@@ -54,6 +54,7 @@
       this.peers.clear();
       this.dead = [];
       for (const [, m] of this.world.barrels) m.visible = true;
+      this.fx.holes.wipe(); this.fx.splats.wipe();
       this.listen(game);
     }
 
@@ -103,6 +104,7 @@
       made.forEach((b) => this.store(b));
       for (const p of this.fx.rubble.list) if (p) p.life = 0;
       this.fx.boom = this.fx.shake = 0;
+      this.fx.splats.wipe();
     }
 
     /* ================= events ================= */
@@ -244,7 +246,7 @@
         this.sound.ear = { x: me.x, z: me.z, yaw: me.yaw };
         this.zoom = damp(this.zoom, me.scoped ? me.gun.def.zoom || 1 : 1, 18, dt);
         const gait = Math.floor(walk / Math.PI);
-        if (gait !== this.steps && me.alive && go > 0.15) { this.steps = gait; this.sound.play(world.now.wet > 0.8 ? 'splash' : gait % 2 ? 'step1' : 'step2', { vol: 0.32 * go, vary: 0.2 }); }
+        if (gait !== this.steps && me.alive && go > 0.15) { this.steps = gait; this.sound.play(world.now.wet > 0.8 ? 'splash' : world.steps[gait % 2], { vol: 0.32 * go, vary: 0.2 }); }
         if (me.alive && me.hp < 30) { this.beatIn -= dt; if (this.beatIn <= 0) { this.beatIn = 0.62 + (me.hp / 30) * 0.4; this.sound.play('beat', { vol: 0.9, vary: 0 }); } }
       }
       const fov = (2 * Math.atan(Math.tan((this.fovBase * Math.PI) / 360) / this.zoom) * 180) / Math.PI;
@@ -266,7 +268,7 @@
         fear = Math.max(fear, 1 - d / 14);
         b.root.visible = f.y > -CS.ENEMIES[f.kind].height;
         if (f.kind !== 'human' && f.y > -0.4) this.eyes(b, f, d);
-        if (f.kind === 'human' && f.y === 0) { const st = Math.floor(f.pace / 0.85); if (st !== f.stepN) { f.stepN = st; this.sound.play(st % 2 ? 'step1' : 'step2', { x: f.x, z: f.z, vol: 0.5, far: 14 }); } }
+        if (f.kind === 'human' && f.y === 0) { const st = Math.floor(f.pace / 0.85); if (st !== f.stepN) { f.stepN = st; this.sound.play(world.steps[st % 2], { x: f.x, z: f.z, vol: 0.5, far: 14 }); } }
         if ((f.kind === 'brute' || f.kind === 'boss') && f.state === 'attack' && f.t < CS.ENEMIES[f.kind].windup) fx.warn(f, CS.ENEMIES[f.kind].slam, clamp(f.t / CS.ENEMIES[f.kind].windup, 0, 1));
         if (f.kind === 'boss' && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
         /* A moan now and then, from whoever feels like it. */
@@ -277,7 +279,7 @@
       /* --- the fallen --- */
       this.dead = this.dead.filter((d) => {
         const on = CS.poseDead(d.body, d, dt), T1 = d.kind === 'boss' || d.kind === 'brute' ? 0.85 : 0.55;
-        if (!d.down && d.t > T1 && d.kind !== 'drone' && d.kind !== 'human') { d.down = true; this.sound.play('step2', { x: d.x, z: d.z, vol: 1, rate: 0.6 }); if (!world.real) { fx.puff(d.x, 0.1, d.z, [0, 0.3, 0], 3, [0.16, 0.14, 0.11], 0.4, 0.35); fx.splatter({ kind: d.kind, x: d.x + d.back * Math.sin(d.foe.yaw) * 0.6, z: d.z + d.back * Math.cos(d.foe.yaw) * 0.6 }); } }
+        if (!d.down && d.t > T1 && d.kind !== 'drone' && d.kind !== 'human') { d.down = true; this.sound.play('step2', { x: d.x, z: d.z, vol: 1, rate: 0.6 }); if (!world.real) { fx.puff(d.x, 0.1, d.z, [0, 0.3, 0], 3, world.soil, 0.4, 0.35); fx.splatter({ kind: d.kind, x: d.x + d.back * Math.sin(d.foe.yaw) * 0.6, z: d.z + d.back * Math.cos(d.foe.yaw) * 0.6 }); } }
         if (d.landed) { d.landed = false; this.sound.play('clang', { x: d.x, z: d.z, vol: 0.5, rate: 1.4 }); fx.spark(d.x, 0.2, d.z, [0, 1, 0], 10, [2, 1.5, 0.8], 4); }
         if (d.kind === 'drone' && d.t < 1) fx.puff(d.x, d.y + d.body.mesh.position.y, d.z, [0, 0.4, 0], 1, [0.07, 0.07, 0.07], 0.2, 0.4);
         const g = d.body.own.uGone.value;
