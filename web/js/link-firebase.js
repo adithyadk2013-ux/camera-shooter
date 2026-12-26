@@ -5,16 +5,14 @@
   CS.makeCode = () => { const a = new Uint32Array(6); crypto.getRandomValues(a); return [...a].map((v) => LETTERS[v % LETTERS.length]).join(''); };
   CS.readCode = (text) => { const s = String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return s.length === 6 && [...s].every((c) => LETTERS.includes(c)) ? s : ''; };
 
-  const load = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('offline')); document.head.append(s); });
+  const denied = (e) => /permission/i.test(e && (e.code + ' ' + e.message));
 
-  CS.firebaseLink = async function () {
-    const cfg = CS.CONFIG && CS.CONFIG.firebase;
-    if (!cfg || CS.device.kind === 'claude') return null;
-    await load('vendor/firebase.min.js');
-    const F = window.FB, app = F.initializeApp(cfg), auth = F.getAuth(app), db = F.getDatabase(app);
-    if (cfg.test) { F.connectAuthEmulator(auth, cfg.test.auth, { disableWarnings: true }); F.connectDatabaseEmulator(db, cfg.test.host, cfg.test.port); }
+  CS.firebaseLink = async function (account) {
+    if (!account.on) return null;
+    const { F, auth, db } = await CS.firebase();
     const slots = new Map();
-    let mine = null, stops = [], wait = false, next = null;
+    let mine = null, stops = [], wait = false, next = null, sign = {};
+    const put = (d) => F.set(mine, { d, t: F.serverTimestamp(), ...sign });
     const link = {
       kind: 'firebase', codes: true, code: '', id: '', ready: false, onstate: null,
       async open(code) {
@@ -22,12 +20,18 @@
         if (!auth.currentUser) await F.signInAnonymously(auth);
         this.id = auth.currentUser.uid;
         const all = F.ref(db, 'rooms/' + code + '/p');
-        mine = F.ref(db, 'rooms/' + code + '/p/' + this.id);
+        const spot = F.ref(db, 'rooms/' + code + '/p/' + this.id);
+        /* One account has one place in a room. If something is still moving there, it is in use on another phone. */
+        const was = (await F.get(spot)).val();
+        if (was) { await new Promise((r) => setTimeout(r, 3500)); const now = (await F.get(spot)).val(); if (now && now.t !== was.t) throw new Error('twice'); }
+        mine = spot;
         await F.onDisconnect(mine).remove();
-        await F.set(mine, { d: '{}', t: F.serverTimestamp() });
-        const put = (s) => { if (s.key === this.id) return; const v = s.val(); try { slots.set(s.key, typeof v.d === 'string' && v.d.length < 6000 ? JSON.parse(v.d) : null); } catch (e) { slots.set(s.key, null); } };
+        /* The database only lets the owner of a username sign with it, so a signed name can be trusted. */
+        sign = account.uid === this.id ? { n: account.name } : {};
+        try { await put('{}'); } catch (e) { if (!sign.n || !denied(e)) throw e; console.warn('The database rules are from before there were accounts.'); sign = {}; await put('{}'); }
+        const hear = (s) => { if (s.key === this.id) return; const v = s.val(); let state = null; try { state = typeof v.d === 'string' && v.d.length < 6000 ? JSON.parse(v.d) : null; } catch (e) { /* not from this game */ } slots.set(s.key, { state, name: typeof v.n === 'string' ? v.n.slice(0, 12) : CS.guestName(s.key) }); };
         const lost = () => { if (this.onstate) this.onstate('lost'); };
-        stops = [F.onChildAdded(all, put, lost), F.onChildChanged(all, put, lost), F.onChildRemoved(all, (s) => slots.delete(s.key), lost)];
+        stops = [F.onChildAdded(all, hear, lost), F.onChildChanged(all, hear, lost), F.onChildRemoved(all, (s) => slots.delete(s.key), lost)];
         /* After a break in the line our place in the room is gone, so take it again. */
         let first = true;
         stops.push(F.onValue(F.ref(db, '.info/connected'), (s) => { if (first) { first = false; return; } if (s.val() && mine) F.onDisconnect(mine).remove().catch(() => {}); if (this.onstate) this.onstate(s.val() ? 'back' : 'break'); }));
@@ -50,12 +54,12 @@
           next = null; wait = true;
           let over = false;
           const done = () => { if (over) return; over = true; if (next) go(); else wait = false; };
-          F.set(mine, { d: JSON.stringify(s), t: F.serverTimestamp() }).then(done, done);
+          put(JSON.stringify(s)).then(done, done);
           setTimeout(done, 250);
         };
         go();
       },
-      peers() { return [...slots].map(([id, state]) => ({ id, state })); },
+      peers() { return [...slots].map(([id, s]) => ({ id, ...s })); },
     };
     return link;
   };

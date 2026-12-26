@@ -43,6 +43,30 @@
       $('joinform').addEventListener('submit', (e) => { e.preventDefault(); const c = CS.readCode($('joincode').value); if (c) app.openRoom(c); else this.roomNote('A room code has 6 letters and numbers.'); });
       $('rival').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('challenge').click(); });
 
+      /* Accounts. Inside Claude there are none, so there you type a name. */
+      const acc = app.account, entry = $('entry'), pass = $('pass');
+      $('who').hidden = acc.on;
+      $('me').hidden = $('toleaders').hidden = !acc.on;
+      this.kind = store.get('cs2had') ? 'old' : 'new';
+      this.choice($('entrykind'), () => this.kind, (v) => { this.kind = v; this.entry(); });
+      $('showpass').addEventListener('change', (e) => { pass.type = e.target.checked ? 'text' : 'password'; });
+      entry.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        app.sound.wake(); this.tap();
+        const go = $('entrygo');
+        if (go.disabled) return;
+        go.disabled = true;
+        $('entrynote').textContent = '';
+        const fresh = this.kind === 'new', bad = await acc.enter(fresh, $('user').value.trim(), pass.value);
+        go.disabled = false;
+        if (bad) { $('entrynote').textContent = bad; return; }
+        pass.value = ''; $('showpass').checked = false; pass.type = 'password';
+        store.set('cs2had', '1');
+        this.toast(fresh ? `Welcome, ${acc.name}. The name is yours.` : `Welcome back, ${acc.name}`);
+        if (this.at === 'account') this.back();
+      });
+      click('logout', async () => { const bad = await acc.leave(); if (bad) this.toast(bad); else { this.kind = 'old'; $('user').value = ''; this.toast('Logged out'); this.entry(); } });
+
       /* Your name. */
       const name = $('name');
       name.value = store.get('nm', '');
@@ -67,6 +91,7 @@
       tick('s-buzz', 'buzz', (on) => { if (on) CS.device.buzz(30); });
       tick('s-lefty', 'lefty', () => app.dress());
       this.jackets();
+      this.me();
     }
     tap() { this.app.sound.play('tap', { vol: 0.5 }); }
 
@@ -85,6 +110,9 @@
       if (id === 'awards') this.awards();
       if (id === 'friends') this.people();
       if (id === 'duel') this.duelNote('');
+      if (id === 'account') this.entry();
+      if (id === 'leaders') this.leaders();
+      if (id === 'over') this.rank();
       if (id === 'home') this.home();
       const s = $(id);
       if (s) s.scrollTop = 0;
@@ -133,6 +161,52 @@
       ul.textContent = dl.textContent = '';
       for (const [name, how] of AWARDS) ul.append(make('li', { className: got.includes(name) ? 'got' : '' }, icon(ICON.medal), make('b', { textContent: name }), make('span', { textContent: how })));
       for (const [k, v] of [['Best wave', set.best.wave], ['Best score', set.best.score], ['Kills', set.total.kills], ['Duels won', set.total.duels]]) dl.append(this.fact(k, v));
+    }
+    /* ---------- accounts and the leaderboard ---------- */
+    me() {
+      const { account: a } = this.app;
+      $('me').querySelector('span').textContent = a.name || 'Log in or sign up';
+      $('me').setAttribute('aria-label', a.name ? 'Account: ' + a.name : 'Create an account or log in');
+      if (this.at === 'account') this.entry();
+      if (this.at === 'over') this.rank();
+    }
+    entry() {
+      const { account: a, set, got } = this.app, fresh = this.kind === 'new', dl = $('mystats');
+      $('mine').hidden = !a.key;
+      $('entry').hidden = Boolean(a.key);
+      $('entrynote').textContent = '';
+      $('entrykind').redraw();
+      $('entrygo').textContent = fresh ? 'Create account' : 'Log in';
+      $('pass').autocomplete = fresh ? 'new-password' : 'current-password';
+      $('entryhelp').textContent = fresh ? 'No email needed. Write your password down: nobody can look it up or reset it for you. Do not use one you use somewhere else.' : 'You can log in on as many phones and computers as you like.';
+      const typed = store.get('nm', '').trim();
+      if (fresh && !$('user').value && !CS.nameFault(typed)) $('user').value = typed;
+      $('myname').textContent = a.name;
+      dl.textContent = '';
+      for (const [k, v] of [['Best score', set.best.score], ['Best wave', set.best.wave], ['Awards', got.length]]) dl.append(this.fact(k, v));
+    }
+    async leaders() {
+      const { account: a, set } = this.app, ol = $('board'), note = $('boardnote'), go = (this.asks = (this.asks || 0) + 1);
+      $('boardjoin').hidden = Boolean(a.key);
+      if (!ol.children.length) note.textContent = 'Loading';
+      try {
+        if (a.key) await a.sync();
+        const rows = await a.board();
+        if (go !== this.asks) return;
+        ol.textContent = '';
+        rows.forEach((r, i) => ol.append(make('li', { className: r.me ? 'me' : '' }, make('i', { textContent: i + 1 }), make('b', { textContent: r.name }), make('span', { textContent: 'Wave ' + r.wave }), make('strong', { textContent: r.score.toLocaleString('en') }))));
+        const on = rows.some((r) => r.me), last = rows[rows.length - 1];
+        note.textContent = !rows.length ? 'Nobody is on it yet. Be the first.' : on || !a.key ? 'Best score of each player.' : set.best.score && last ? `Your best is ${set.best.score.toLocaleString('en')}. Beat ${last.score.toLocaleString('en')} to get on it.` : 'Finish a run to get on it.';
+      } catch (e) { console.warn(e); if (go === this.asks) { ol.textContent = ''; note.textContent = e.status === 401 || e.status === 403 ? 'The leaderboard is not switched on yet.' : 'Could not load the leaderboard. Check your internet and try again.'; } }
+    }
+    /* Under your score: where it puts you, or how to get it on the board. */
+    async rank() {
+      const { account: a, opt, ended } = this.app, run = Boolean(ended && opt && opt.mode !== 'duel');
+      $('savescore').hidden = !(run && a.on && !a.key);
+      $('rank').textContent = '';
+      if (!run || !a.uid) return;
+      const go = (this.ranks = (this.ranks || 0) + 1);
+      try { await a.sync(); const rows = await a.board(), i = rows.findIndex((r) => r.me); if (go === this.ranks && i >= 0) $('rank').textContent = `Your best score is number ${i + 1} on the leaderboard.`; } catch (e) { /* offline: it is sent later */ }
     }
     fact(k, v) { return make('div', {}, make('dt', { textContent: k }), make('dd', { textContent: typeof v === 'number' ? v.toLocaleString('en') : v })); }
 

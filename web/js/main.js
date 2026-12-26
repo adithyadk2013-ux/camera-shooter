@@ -8,14 +8,12 @@
       const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 } };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
-      set.loadout = Object.fromEntries(CS.SLOTS.map((s) => [s.id, s.picks.includes((set.loadout || {})[s.id]) ? set.loadout[s.id] : s.picks[0]]));
       set.level = CS.LEVELS[set.level] ? set.level : 1;
-      set.look = CS.JACKETS[set.look] ? set.look : 0;
       set.map = CS.PLACES.includes(set.map) ? set.map : 'arena';
       set.world = set.world === 'camera' ? 'camera' : set.map;
-      set.best = { ...base.best, ...set.best }; set.total = { ...base.total, ...set.total };
-      const got = store.json('ach', []);
-      this.got = Array.isArray(got) ? got : [];
+      this.wearing({ ...set, got: store.json('ach', []) });
+      this.account = new CS.Account(this);
+      this.account.recall();
       this.sound = new CS.Sound();
       this.sound.volume = set.sound;
       this.hud = new CS.Hud();
@@ -29,8 +27,21 @@
       this.last = 0;
       this.dress();
     }
-    save() { store.set('cs2', JSON.stringify(this.set)); }
-    get name() { return CS.cleanName($('name').value); }
+    /* What belongs to the player, not the phone. A guest's is kept with the settings, an account's by itself. */
+    progress() { const { best, total, look, loadout } = this.set; return JSON.parse(JSON.stringify({ best, total, look, loadout, got: this.got })); }
+    wearing(p) {
+      const { got, when, ...rest } = CS.tidySave(p);
+      Object.assign(this.set, rest);
+      this.got = got;
+      if (this.menu) { this.menu.me(); $('jackets').redraw(); if (['home', 'arms', 'awards'].includes(this.menu.at)) this.menu.show(this.menu.at); this.dress(); }
+    }
+    save() {
+      const { key, guest } = this.account, { got, ...mine } = key ? guest : this.progress();
+      store.set('cs2', JSON.stringify({ ...this.set, ...mine }));
+      store.set('ach', JSON.stringify(got));
+      if (key) this.account.keep();
+    }
+    get name() { const a = this.account; return !a.on ? CS.cleanName($('name').value) : a.name || (this.net.myId ? CS.guestName(this.net.myId) : 'Guest'); }
     get playing() { return !this.idle && !this.overlay; }
     get solo() { return !this.net.mode; }
     /* The map you picked, and where Play takes you: that map, or your own room. */
@@ -80,7 +91,8 @@
       device.peek().then(() => { if (this.menu.at === 'home') this.menu.home(); this.sensorNote(); });
       try { if (sessionStorage.getItem('cs2back')) { sessionStorage.removeItem('cs2back'); this.menu.toast('Allowed. Press Play to start.'); } } catch (e) { /* only a nicety */ }
       try {
-        const link = device.kind === 'claude' ? await CS.claudeLink() : await CS.firebaseLink();
+        await this.account.start();
+        const link = device.kind === 'claude' ? await CS.claudeLink() : await CS.firebaseLink(this.account);
         if (link) {
           this.net.use(link);
           link.onstate = (s) => { if (s === 'lost') { this.menu.roomNote('This room closed. Make a new one.'); this.closeRoom(); } if (s === 'break' && this.net.mode) this.hud.tip('Connection lost, trying again'); };
@@ -203,7 +215,7 @@
       const link = this.net.link;
       if (!link || !link.codes) return;
       this.menu.roomNote('Connecting');
-      try { await link.open(code); this.menu.roomNote(''); if (device.kind === 'web') try { history.replaceState(null, '', '#' + code); } catch (e) { /* the code is on screen anyway */ } } catch (e) { console.warn(e); this.menu.roomNote('Could not connect. Check your internet and try again.'); }
+      try { await link.open(code); this.menu.roomNote(''); if (device.kind === 'web') try { history.replaceState(null, '', '#' + code); } catch (e) { /* the code is on screen anyway */ } } catch (e) { console.warn(e); this.menu.roomNote(e.message === 'twice' ? `${this.name} is already in that room on another phone or window. Leave it there first, or log in to another account here.` : 'Could not connect. Check your internet and try again.'); }
       this.net.use(link);
     }
     async closeRoom() { const link = this.net.link; if (!link || !link.codes) return; await link.close(); if (device.kind === 'web') try { history.replaceState(null, '', location.pathname); } catch (e) { /* harmless */ } this.net.use(link); }
@@ -361,7 +373,7 @@
     award(name) {
       if (this.got.includes(name)) return;
       this.got.push(name);
-      store.set('ach', JSON.stringify(this.got));
+      this.save();
       this.hud.tip('Award: ' + name, 3.6);
       this.sound.play('award', { vol: 0.8 });
     }
@@ -436,7 +448,8 @@
       if (duel) game.phase = 'over';
       if (duel && this.net.mode) this.award('Squad Up');
       const best = !duel && (game.wave > set.best.wave || (game.wave === set.best.wave && me.score > set.best.score));
-      if (!duel) set.best = { wave: Math.max(set.best.wave, game.wave), score: Math.max(set.best.score, me.score) };
+      this.lastRun = { wave: game.wave || 1, score: me.score, guest: !duel && !this.account.key };
+      if (!duel) this.credit(this.lastRun);
       this.save();
       this.offer = null;
       if (r.won) this.sound.play('award', { vol: 1 });
@@ -447,9 +460,9 @@
         if (duel) this.menu.result({ head: r.won ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : r.won ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : `${rival} got you.`, facts: [['Shots', me.shots], ['Aim', aim]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
         else this.menu.result({ head: best && game.wave > 1 ? 'New best run' : `Wave ${game.wave || 1} got you`, line: best && game.wave > 1 ? `You reached wave ${game.wave}.` : `Your best is wave ${set.best.wave}, ${set.best.score.toLocaleString('en')} points.`, facts: [['Score', me.score], ['Kills', me.kills], ['Headshots', me.heads], ['Aim', aim]], canShare: true });
       };
-      this.lastRun = { wave: game.wave || 1, score: me.score };
       setTimeout(show, r.won ? 1700 : 2100);
     }
+    credit(run) { const { best } = this.set, top = run.score > best.score; this.set.best = { wave: Math.max(best.wave, run.wave), score: top ? run.score : best.score, at: top ? run.wave : best.at }; }
     brag() { const r = this.lastRun || this.set.best; return `I reached wave ${r.wave} with ${r.score.toLocaleString('en')} points in Camera Shooter.`; }
     link(invite) {
       const own = /^https?:$/.test(location.protocol) && device.kind === 'web' ? location.origin + location.pathname.replace(/index\.html$/, '') : '';

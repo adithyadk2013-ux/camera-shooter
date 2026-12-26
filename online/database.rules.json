@@ -11,9 +11,34 @@
             ".validate": "newData.hasChildren(['d', 't'])",
             "d": { ".validate": "newData.isString() && newData.val().length <= 4000" },
             "t": { ".validate": "newData.val() === now" },
+            "n": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_]{3,12}$/) && !newData.val().toLowerCase().beginsWith('guest') && auth.token.email === newData.val().toLowerCase() + '@camera-shooter.example.com'" },
             "$other": { ".validate": false }
           }
         }
+      }
+    },
+    "board": {
+      ".read": "query.orderByChild === 's' && query.limitToLast <= 100",
+      ".indexOn": "s",
+      "$name": {
+        ".read": true,
+        ".write": "auth != null && newData.exists() && auth.token.email === $name + '@camera-shooter.example.com'",
+        ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/) && !$name.beginsWith('guest') && newData.hasChildren(['n', 's', 'w', 't'])",
+        "n": { ".validate": "newData.isString() && newData.val().toLowerCase() === $name" },
+        "s": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > 0 && newData.val() <= 10000000 && (!data.exists() || newData.val() > data.val())" },
+        "w": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 1000" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "saves": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email.endsWith('@camera-shooter.example.com')",
+        ".validate": "newData.hasChildren(['d', 't'])",
+        "d": { ".validate": "newData.isString() && newData.val().length <= 3000" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
       }
     }
   }

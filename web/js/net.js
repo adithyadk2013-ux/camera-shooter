@@ -171,7 +171,7 @@
         const was = p.raw ? p.raw.s + p.name + ((p.raw.w || [])[0] || 0) : '';
         p.raw = s;
         p.seen = this.time;
-        p.name = CS.cleanName(s.n);
+        p.name = q.name || CS.cleanName(s.n);
         p.look = int(s.k, 0, 7);
         if (was !== s.s + p.name + ((s.w || [])[0] || 0)) changed = true;
         this.hear(p, s);

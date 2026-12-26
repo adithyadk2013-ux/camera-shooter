@@ -256,4 +256,41 @@
     const s = String(text == null ? '' : text).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069<>]/g, '').trim().slice(0, 12);
     return s || fallback;
   };
+
+  /* ---------- accounts ---------- */
+  /* Firebase signs people in with an email address, so a username travels as one that can never exist
+     (example.com belongs to nobody). It keeps every address unique, which is what keeps usernames unique.
+     online/database.rules.json has the same ending.                                                  */
+  CS.NAMES_AT = '@camera-shooter.example.com';
+  /* What is wrong with this username? '' when it is fine. Names that start with Guest are for people without an account. */
+  CS.nameFault = (text) => {
+    const s = String(text || '');
+    if (s.length < 3 || s.length > 12) return 'A username has 3 to 12 letters or numbers.';
+    if (!/^[A-Za-z0-9_]+$/.test(s)) return 'Use only letters, numbers and _ in a username.';
+    if (/^guest/i.test(s)) return 'A username cannot start with Guest.';
+    return '';
+  };
+  CS.guestName = (id) => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 'Guest' + (1000 + (h % 9000)); };
+
+  /* Everything that belongs to a player rather than to a phone, with anything odd put right. */
+  const count = (v) => (Number.isFinite(+v) && +v > 0 ? Math.min(Math.round(+v), 1e7) : 0);
+  CS.tidySave = (p) => {
+    p = p && typeof p === 'object' ? p : {};
+    const best = p.best || {}, total = p.total || {}, mine = p.loadout || {};
+    return {
+      best: { wave: count(best.wave), score: count(best.score), at: count(best.at) || count(best.wave) },
+      total: { kills: count(total.kills), duels: count(total.duels), games: count(total.games) },
+      got: Array.isArray(p.got) ? [...new Set(p.got.filter((g) => typeof g === 'string' && g.length < 40))].slice(0, 40) : [],
+      look: Number.isInteger(+p.look) && p.look >= 0 && p.look < 8 ? +p.look : 0,
+      loadout: Object.fromEntries(CS.SLOTS.map((s) => [s.id, s.picks.includes(mine[s.id]) ? mine[s.id] : s.picks[0]])),
+      when: Number.isFinite(p.when) ? p.when : 0,
+    };
+  };
+  /* The same account may have been played on two phones: keep the best of both, and the newest choices.
+     a is this phone and b the account, which also wins when neither was changed since. */
+  CS.mergeSaves = (a, b) => {
+    a = CS.tidySave(a); b = CS.tidySave(b);
+    const top = b.best.score > a.best.score ? b.best : a.best, last = b.when >= a.when ? b : a, most = (k) => Math.max(a.total[k], b.total[k]);
+    return { best: { wave: Math.max(a.best.wave, b.best.wave), score: top.score, at: top.at }, total: { kills: most('kills'), duels: most('duels'), games: most('games') }, got: [...new Set([...a.got, ...b.got])], look: last.look, loadout: last.loadout, when: last.when };
+  };
 })(typeof window === 'undefined' ? globalThis : window);

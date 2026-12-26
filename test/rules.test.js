@@ -274,3 +274,38 @@ test('names are tidied', () => {
   assert.equal(CS.cleanName(null), 'Player');
   assert.equal(CS.cleanName('a very long name indeed').length, 12);
 });
+
+test('usernames: which ones are allowed', () => {
+  for (const ok of ['Ann', 'ann_7', 'A1234567890b', '___']) assert.equal(CS.nameFault(ok), '', ok);
+  for (const bad of ['', 'ab', 'a'.repeat(13), 'a b c', 'an.n', 'Ann!', 'Zoë', '<b>x', 'guest1', 'GUESTY', null]) assert.notEqual(CS.nameFault(bad), '', String(bad));
+  /* A guest's name can never be somebody's username. */
+  const g = CS.guestName('some-id');
+  assert.match(g, /^Guest\d{4}$/);
+  assert.equal(CS.guestName('some-id'), g);
+  assert.notEqual(CS.nameFault(g), '');
+});
+
+test('saved progress: odd things are put right', () => {
+  const none = CS.tidySave(null);
+  assert.deepEqual(none.best, { wave: 0, score: 0, at: 0 });
+  assert.equal(Object.keys(none.loadout).length, CS.SLOTS.length);
+  const s = CS.tidySave({ best: { wave: 4, score: 1200 }, total: { kills: 'x', duels: -3, games: 2.4 }, got: ['A', 'A', 5], look: 99, loadout: { primary: 'spoon' }, when: 'now' });
+  assert.deepEqual(s.best, { wave: 4, score: 1200, at: 4 });
+  assert.deepEqual(s.total, { kills: 0, duels: 0, games: 2 });
+  assert.deepEqual(s.got, ['A']);
+  assert.equal(s.look, 0);
+  assert.equal(s.loadout.primary, none.loadout.primary);
+  assert.equal(s.when, 0);
+});
+
+test('the same account on two phones keeps the best of both', () => {
+  const a = { best: { wave: 9, score: 3000, at: 7 }, total: { kills: 50, duels: 1, games: 9 }, got: ['First Blood'], look: 2, when: 100 };
+  const b = { best: { wave: 6, score: 4000, at: 6 }, total: { kills: 20, duels: 3, games: 4 }, got: ['Survivor'], look: 5, when: 200 };
+  for (const m of [CS.mergeSaves(a, b), CS.mergeSaves(b, a)]) {
+    assert.deepEqual(m.best, { wave: 9, score: 4000, at: 6 });
+    assert.deepEqual(m.total, { kills: 50, duels: 3, games: 9 });
+    assert.deepEqual([...m.got].sort(), ['First Blood', 'Survivor']);
+    assert.equal(m.look, 5);
+  }
+  assert.deepEqual(CS.mergeSaves(a, {}).best, a.best);
+});

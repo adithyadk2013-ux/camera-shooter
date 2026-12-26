@@ -8,8 +8,8 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 | `web/` | The whole game. Open `web/index.html` from any web server. |
 | `web/js/config.js` | The only file you need to change to set up your own copy. |
 | `android/` | The Android app: a full-screen window around `web/`. |
-| `online/database.rules.json` | The safety rules for playing with friends. |
-| `test/` | Tests for the game's rules. |
+| `online/database.rules.json` | The safety rules for friends, accounts and the leaderboard. |
+| `test/` | Tests for the game's rules and the online rules. |
 
 ## Put it online
 
@@ -17,12 +17,12 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 2. Under **Source**, choose **GitHub Actions**.
 3. Wait a minute or two. The address of the game appears at the top of the same page.
 
-## Switch on playing with friends
+## Switch on friends, accounts and the leaderboard
 
 This uses Firebase, a free service from Google. Without it, waves and bot duels still work.
 
 1. Go to <https://console.firebase.google.com> and create a project. You can say no to Analytics.
-2. Open **Authentication**, press **Get started**, choose **Anonymous** and switch it on.
+2. Open **Authentication**, press **Get started**, choose **Anonymous** and switch it on. Then **Add new provider > Email/Password**, switch on the first one and save.
 3. Open **Realtime Database** and press **Create database**. Pick the place nearest to you and start in **locked mode**.
 4. In the database, open the **Rules** tab. Replace everything there with the text of `online/database.rules.json`, then press **Publish**.
 5. Open **Project settings** (the gear), scroll to **Your apps**, press the **web** button (`</>`), type any name and register.
@@ -31,12 +31,24 @@ This uses Firebase, a free service from Google. Without it, waves and bot duels 
 That text is not a password: every web page that uses Firebase shows it. The rules are what keep the data safe.
 Check that it has a `databaseURL` line. If not, copy the address from the top of the Realtime Database page.
 
+### Accounts
+
+An account is a username and a password. Firebase refuses a username that is taken, whatever the capital letters.
+It stores the username as `name@camera-shooter.example.com`, an address that cannot exist, so no email is ever sent and a forgotten password cannot be reset.
+People without an account play as Guest with a number, and their scores are not on the leaderboard.
+
+- **Take a score off the leaderboard:** Realtime Database > **Data** > `board`, point at the name and press the bin.
+- **Free a username:** delete it there, and in **Authentication > Users** as well.
+
+Scores are worked out on each player's own phone. The rules stop anyone from changing someone else's score, but not a skilled person from making up their own.
+
 ## After changing the game
 
     node --test test/rules.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.
+The first lines of `test/online.test.js` say how to check the online rules.
 
 ## Build the Android app
 

@@ -64,12 +64,14 @@
       <div class="pick places" id="worlds" role="radiogroup" aria-label="Where to play"><button role="radio" data-v="camera">Your room<span>, by camera</span></button></div>
     </div>
     <nav class="corner">
+      <button data-to="leaders" id="toleaders" hidden>Leaderboard</button>
       <button data-to="awards">Awards</button>
       <button data-to="settings">Settings</button>
-      <button id="install" hidden>Install app</button>
+      <button id="install" hidden>Install<span> app</span></button>
     </nav>
     <button id="kitbag" data-to="arms" aria-label="Change weapons"></button>
     <label id="who">Name <input id="name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Player"></label>
+    <button id="me" data-to="account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM4 21a8 8 0 0 1 16 0z"/></svg><span></span></button>
   </section>
 
   <section id="arms" class="screen sheet" hidden>
@@ -126,6 +128,32 @@
     <dl id="stats"></dl>
   </section>
 
+  <section id="account" class="screen sheet small" hidden>
+    <header><h2>Account</h2><button class="back">Back</button></header>
+    <form id="entry" novalidate>
+      <div class="pick" id="entrykind" role="radiogroup" aria-label="New or existing account"><button type="button" role="radio" data-v="new">Create account</button><button type="button" role="radio" data-v="old">Log in</button></div>
+      <div class="field"><label for="user">Username</label><input id="user" class="wide" type="text" name="username" maxlength="12" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+      <div class="field"><label for="pass">Password</label><input id="pass" class="wide" type="password" name="password" maxlength="100"></div>
+      <label class="field"><span>Show password</span><input id="showpass" type="checkbox"></label>
+      <p class="fault" id="entrynote" role="alert"></p>
+      <button id="entrygo" class="main">Create account</button>
+      <p class="note" id="entryhelp"></p>
+    </form>
+    <div id="mine" hidden>
+      <p>You are logged in as <b id="myname"></b>.</p>
+      <dl id="mystats"></dl>
+      <p class="note">Your awards, best run, weapons and jacket follow this account to every phone and computer you log in on.</p>
+      <div class="go"><button id="logout">Log out</button><button data-to="leaders">Leaderboard</button></div>
+    </div>
+  </section>
+
+  <section id="leaders" class="screen sheet small" hidden>
+    <header><h2>Leaderboard</h2><button class="back">Back</button></header>
+    <ol id="board"></ol>
+    <p class="note" id="boardnote" aria-live="polite"></p>
+    <button id="boardjoin" class="main" data-to="account" hidden>Create an account to get on it</button>
+  </section>
+
   <section id="perks" class="screen" hidden>
     <h2>Pick an upgrade</h2>
     <div id="perklist"></div>
@@ -142,6 +170,8 @@
     <header><h2 id="overhead"></h2></header>
     <p id="overline"></p>
     <dl id="result"></dl>
+    <p class="note" id="rank" aria-live="polite"></p>
+    <button id="savescore" data-to="account" hidden>Log in to save this score</button>
     <div class="go"><button id="again" class="main">Play again</button><button id="brag">Share score</button><button id="overexit">Menu</button></div>
   </section>
 </main>
@@ -166,6 +196,7 @@
 <script src="js/input.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/net.js"></script>
+<script src="js/account.js"></script>
 <script src="js/link-claude.js"></script>
 <script src="js/link-firebase.js"></script>
 <script src="js/menu.js"></script>
