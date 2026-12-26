@@ -72,7 +72,7 @@
       this.text('kitn', String(me.kit.count));
       this.flag('kit', 'none', me.kit.count <= 0);
       this.hide('scope', !gun.def.zoom);
-      if (this.shown.slot !== me.slot) { this.shown.slot = me.slot; [...$('slots').children].forEach((b, i) => b.setAttribute('aria-pressed', i === me.slot)); }
+      if (this.shown.slot !== me.slot) { this.shown.slot = me.slot; $('slots').querySelectorAll('[data-slot]').forEach((b, i) => b.setAttribute('aria-pressed', i === me.slot)); }
       const boss = game.foes.find((f) => f.kind === 'boss' && !f.dead);
       this.hide('boss', !boss);
       if (boss) { const b = $('boss').querySelector('i'), v = Math.round((boss.hp / boss.max) * 200) / 200; if (this.shown.bossv !== v) { this.shown.bossv = v; b.style.transform = `scaleX(${v})`; $('boss').firstElementChild.textContent = CS.ENEMIES.boss.name; } }
@@ -114,20 +114,21 @@
         if (f.kind === 'boss' || (!rival && since > 2.6) || f.y < -0.5) continue;
         const p = view.place(f.x, f.y + def.height * (def.scale ? 1 : 1) + 0.28, f.z);
         if (!p) continue;
-        if (rival && !game.clear(view.eye.x, view.eye.y, view.eye.z, f.x, 1.5, f.z)) continue;
+        if (rival && !game.clear(view.eye.x, view.eye.y, view.eye.z, f.x, f.y + 1.5, f.z)) continue;
         const d = Math.hypot(f.x - view.eye.x, f.z - view.eye.z), wide = clamp((210 * view.zoom) / d, 26, 84) * u, a = rival ? 1 : clamp((2.6 - since) * 2, 0, 1);
         this.health(p.x, p.y, wide, f.hp / f.max, a, false);
         if (rival) this.write(f.name || 'Rival', p.x, p.y - 8 * u, 14 * u, 700);
       }
       for (const q of game.players) {
         if (q.me) continue;
-        const p = view.place(q.x, (q.alive ? 1.82 : 0.6) + 0.3, q.z);
+        const p = view.place(q.x, (q.y || 0) + (q.alive ? 1.82 : 0.6) + 0.3, q.z);
         if (!p) continue;
         this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true);
         this.write(q.alive ? q.name : q.name + ' is down', p.x, p.y - 8 * u, 14 * u, 700, q.alive ? '#fff' : '#ff9a8a');
       }
 
       if (me.alive) this.threats(s, cx, cy, u);
+      if (me.alive) for (const d of game.drops) if (d.type === 'rocket') this.treasure(s, d, cx, cy, u);
 
       /* ---- numbers that fly off ---- */
       this.pops = this.pops.filter((p) => (p.t += dt) < 0.85);
@@ -200,6 +201,24 @@
       g.fillStyle = s.locked ? '#ff4a35' : '#fff';
       g.beginPath(); g.arc(cx, cy, 1.9, 0, TAU); g.fill();
       if (me.reloading > 0 && me.reloadFor) { g.strokeStyle = 'rgba(8,11,12,.45)'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r + 13 * u, 0, TAU); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 13 * u, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reloading / me.reloadFor)); g.stroke(); }
+    }
+
+    /* The rocket launcher: a marker you can follow from anywhere. */
+    treasure(s, d, cx, cy, u) {
+      const { me, view } = s, g = this.g, far = Math.hypot(d.x - me.x, d.z - me.z), p = view.place(d.x, 1.75, d.z), text = Math.max(1, Math.round(far)) + ' m';
+      const gem = (x, y, r) => { for (const [k, c] of [[r + 3, 'rgba(8,11,12,.6)'], [r, '#ff9d3c']]) { g.fillStyle = c; g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k * 0.72, y); g.lineTo(x, y + k); g.lineTo(x - k * 0.72, y); g.closePath(); g.fill(); } };
+      if (p && p.x > 26 && p.x < this.w - 26) {
+        const y = clamp(p.y, 74 * u, this.h * 0.62);
+        gem(p.x, y, 9 * u);
+        this.write('Rocket launcher', p.x, y - 16 * u, 14 * u, 700, '#ffd9a8');
+        this.write(text, p.x, y + 26 * u, 14 * u, 700);
+        return;
+      }
+      const side = wrap(Math.atan2(-(d.x - me.x), -(d.z - me.z)) - me.yaw) > 0 ? -1 : 1, x = cx + side * Math.min(cx - 44, 250 * u), y = cy - 62 * u;
+      gem(x, y, 9 * u);
+      g.fillStyle = '#ff9d3c';
+      g.beginPath(); g.moveTo(x + side * 24 * u, y); g.lineTo(x + side * 14 * u, y - 7 * u); g.lineTo(x + side * 14 * u, y + 7 * u); g.closePath(); g.fill();
+      this.write(text, x, y + 26 * u, 14 * u, 700);
     }
 
     /* Arrows for enemies you cannot see. The ones about to hit you are red. */

@@ -9,7 +9,7 @@
     constructor(app, set) {
       this.app = app;
       this.set = set;
-      this.move = { x: 0, y: 0 };
+      this.move = { x: 0, y: 0, run: false };
       this.keys = new Set();
       this.fingers = new Map();
       this.turnX = this.turnY = 0;
@@ -39,8 +39,12 @@
       this.turnX = this.turnY = this.edge = this.rush = this.held = 0;
       this.whirl = null;
       this.stick(null);
-      for (const id of ['fire', 'kit', 'reload', 'scope', 'about']) $(id).classList.remove('down');
+      this.sprint(false);
+      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'run']) $(id).classList.remove('down');
     }
+
+    /* On a phone one tap starts sprinting and the next one stops it. With keys it lasts while Shift is down. */
+    sprint(on) { this.move.run = on; $('run').classList.toggle('on', on); $('run').setAttribute('aria-pressed', on); }
 
     /* ---------- fingers ---------- */
     fingersOn() {
@@ -91,6 +95,8 @@
       press('reload', 'press', () => this.app.act('reload'));
       press('scope', 'press', () => this.app.act('scope'));
       press('about', 'about');
+      press('jump', 'press', () => this.app.act('jump'));
+      press('run', 'press', () => this.sprint(!this.move.run));
       pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') return; slide(e); });
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, (e) => { if (e.pointerType === 'mouse') this.mouseUp(e); else drop(e); });
       $('pausebtn').addEventListener('click', () => this.app.act('pause'));
@@ -146,7 +152,7 @@
         const k = e.clientX / innerWidth;
         this.edge = this.locked ? 0 : k < 0.07 ? (k - 0.07) / 0.07 : k > 0.93 ? (k - 0.93) / 0.07 : 0;
       });
-      const map = { KeyR: 'reload', Escape: 'pause', KeyP: 'pause', KeyQ: 'last' };
+      const map = { KeyR: 'reload', Escape: 'pause', KeyP: 'pause', KeyQ: 'last', KeyE: 'browse', Space: 'jump' };
       addEventListener('keydown', (e) => {
         if (!this.app.playing) { if (e.code === 'Escape') this.app.act('back'); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -157,13 +163,11 @@
         if (map[e.code]) this.app.act(map[e.code]);
         if (/^(Digit|Numpad)[1-3]$/.test(e.code)) this.app.act('slot', +e.code.slice(-1) - 1);
         if (e.code === 'KeyG' || e.code === 'Digit4') { if (this.app.act('kitdown') === 'hold') this.holding = true; }
-        if (e.code === 'Space') { this.firing = true; this.app.act('trigger'); }
         this.fromKeys();
       });
       addEventListener('keyup', (e) => {
         this.keys.delete(e.code);
         if ((e.code === 'KeyG' || e.code === 'Digit4') && this.holding) { this.holding = false; if (this.app.playing) this.app.act('kit'); }
-        if (e.code === 'Space') this.firing = false;
         this.fromKeys();
       });
       let wheelAt = 0;
@@ -175,6 +179,7 @@
       const k = (...c) => (c.some((q) => this.keys.has(q)) ? 1 : 0);
       this.move.x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
       this.move.y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
+      this.move.run = Boolean(k('ShiftLeft', 'ShiftRight'));
     }
 
     /* ---------- the phone's own movement ---------- */

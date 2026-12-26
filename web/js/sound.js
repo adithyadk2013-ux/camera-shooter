@@ -61,6 +61,12 @@
     shotgun: [0.75, (o, n, r) => { wind(o, r, { len: 0.7, a: 3600, b: 260, shape: 9, vol: 2 }); wind(o, r, { len: 0.03, a: 12000, low: 2000, shape: 130, vol: 2 }); tone(o, r, { len: 0.45, a: 150, b: 38, bend: 20, shape: 9, vol: 1.5 }); crush(o, 3); }],
     sniper: [1.2, (o, n, r) => { wind(o, r, { len: 1.1, a: 5200, b: 220, shape: 6.5, vol: 1.7 }); wind(o, r, { len: 0.03, a: 14000, low: 3000, shape: 120, vol: 3 }); tone(o, r, { len: 0.5, a: 190, b: 34, bend: 18, shape: 8, vol: 1.4 }); wind(o, r, { from: 0.13, len: 0.9, a: 1300, b: 300, shape: 5, vol: 0.6 }); crush(o, 2.8); }],
     pistol: [0.3, (o, n, r) => { wind(o, r, { len: 0.26, a: 6200, b: 1100, shape: 27, vol: 1.4 }); wind(o, r, { len: 0.02, a: 12000, low: 3000, shape: 220, vol: 2 }); tone(o, r, { len: 0.16, a: 330, b: 90, bend: 40, shape: 24, vol: 0.9 }); crush(o, 2.4); }],
+    uzi: [0.2, (o, n, r) => { wind(o, r, { len: 0.17, a: 6800, b: 1400, shape: 38, vol: 1.3 }); wind(o, r, { len: 0.015, a: 12000, low: 3000, shape: 240, vol: 1.8 }); tone(o, r, { len: 0.1, a: 290, b: 105, bend: 44, shape: 34, vol: 0.8 }); crush(o, 2.3); }],
+    lmg: [0.42, (o, n, r) => { wind(o, r, { len: 0.36, a: 4300, b: 600, shape: 19, vol: 1.7 }); wind(o, r, { len: 0.025, a: 10000, low: 2200, shape: 170, vol: 2.2 }); tone(o, r, { len: 0.26, a: 170, b: 46, bend: 28, shape: 15, vol: 1.4 }); crush(o, 2.8); }],
+    /* The string slaps, the bolt whispers off. */
+    crossbow: [0.45, (o, n, r) => { tone(o, r, { len: 0.36, a: 175, b: 118, bend: 14, shape: 12, vol: 1.3, wob: 14, wobAt: 34 }); wind(o, r, { len: 0.03, a: 3000, low: 500, shape: 90, vol: 1.7 }); wind(o, r, { from: 0.02, len: 0.3, a: 4200, b: 1500, low: 900, shape: 12, vol: 0.5, rise: 0.02 }); }],
+    raygun: [0.4, (o, n, r) => { tone(o, r, { len: 0.34, a: 1900, b: 190, bend: 11, shape: 9, vol: 0.9, kind: 'saw' }); tone(o, r, { len: 0.3, a: 2600, b: 320, bend: 13, shape: 11, vol: 0.5 }); tone(o, r, { len: 0.18, a: 160, b: 60, bend: 20, shape: 18, vol: 0.9 }); wind(o, r, { len: 0.12, a: 7000, low: 2200, shape: 30, vol: 0.5 }); }],
+    gold: [0.75, (o, n, r) => { wind(o, r, { len: 0.7, a: 4300, b: 340, shape: 10, vol: 1.8 }); wind(o, r, { len: 0.03, a: 12500, low: 2500, shape: 140, vol: 2.6 }); tone(o, r, { len: 0.42, a: 215, b: 40, bend: 22, shape: 10, vol: 1.5 }); tone(o, r, { from: 0.02, len: 0.6, a: 2093, shape: 8, vol: 0.12 }); crush(o, 2.8); }],
     revolver: [0.6, (o, n, r) => { wind(o, r, { len: 0.55, a: 4600, b: 420, shape: 12, vol: 1.7 }); wind(o, r, { len: 0.03, a: 12000, low: 2500, shape: 150, vol: 2.4 }); tone(o, r, { len: 0.32, a: 240, b: 48, bend: 26, shape: 12, vol: 1.3 }); crush(o, 2.8); }],
     swish: [0.26, (o, n, r) => { let y = 0, h = 0; for (let i = 0; i < n; i++) { const u = i / n, c = 700 + Math.sin(u * Math.PI) * 4200, k = 1 - Math.exp((-TAU * c) / r); y += (hiss() - y) * k; h += (y - h) * 0.09; o[i] = (y - h) * Math.pow(Math.sin(u * Math.PI), 1.8); } }],
     slice: [0.22, (o, n, r) => { wind(o, r, { len: 0.2, a: 3000, b: 500, shape: 22, vol: 1.2 }); tone(o, r, { len: 0.12, a: 190, b: 70, shape: 26, vol: 0.8 }); tone(o, r, { len: 0.2, a: 3100, b: 2700, shape: 20, vol: 0.22 }); }],
@@ -87,6 +93,13 @@
     out: [0.13, (o, n, r) => { click(o, r, 0, 900, 0.7); wind(o, r, { from: 0.02, len: 0.1, a: 3000, low: 600, shape: 40, vol: 0.5 }); }],
     in: [0.14, (o, n, r) => { wind(o, r, { len: 0.05, a: 2600, low: 500, shape: 50, vol: 0.5 }); click(o, r, 0.05, 620, 1); tone(o, r, { from: 0.05, len: 0.07, a: 240, b: 130, shape: 40, vol: 0.8 }); }],
     rack: [0.24, (o, n, r) => { click(o, r, 0, 1100, 0.8); wind(o, r, { from: 0.01, len: 0.09, a: 3400, low: 700, shape: 24, vol: 0.5 }); click(o, r, 0.12, 760, 1.1); }],
+    /* The tube coughs, then the rocket tears away. */
+    rocket: [1.5, (o, n, r) => { tone(o, r, { len: 0.3, a: 130, b: 40, bend: 22, shape: 11, vol: 1.6 }); wind(o, r, { len: 0.12, a: 5200, b: 900, shape: 26, vol: 1.8 }); wind(o, r, { from: 0.03, len: 1.4, a: 2600, b: 420, low: 160, shape: 2.6, vol: 2, rise: 0.06 }); wind(o, r, { from: 0.05, len: 1.2, a: 7000, b: 1500, low: 1800, shape: 3.4, vol: 0.8, rise: 0.05 }); crush(o, 2.2); }],
+    hop: [0.2, (o, n, r) => { wind(o, r, { len: 0.18, a: 1500, b: 500, low: 220, shape: 18, vol: 1, rise: 0.02 }); tone(o, r, { len: 0.1, a: 95, b: 150, shape: 26, vol: 0.5 }); }],
+    spring: [0.5, (o, n, r) => { tone(o, r, { len: 0.46, a: 90, b: 330, bend: 8, shape: 7, vol: 1, wob: 26, wobAt: 19 }); wind(o, r, { len: 0.1, a: 800, b: 260, shape: 30, vol: 1.1 }); }],
+    beep: [0.22, (o, n, r) => { tone(o, r, { len: 0.2, a: 660, shape: 13, vol: 0.9 }); tone(o, r, { len: 0.2, a: 1320, shape: 18, vol: 0.25 }); }],
+    sand1: [0.2, (o, n, r) => { wind(o, r, { len: 0.17, a: 2300, b: 620, low: 260, shape: 17, vol: 1, rise: 0.02 }); tone(o, r, { len: 0.07, a: 110, b: 60, shape: 34, vol: 0.4 }); }],
+    sand2: [0.2, (o, n, r) => { wind(o, r, { len: 0.17, a: 1900, b: 540, low: 230, shape: 18, vol: 1, rise: 0.024 }); tone(o, r, { len: 0.07, a: 98, b: 55, shape: 34, vol: 0.4 }); }],
     empty: [0.06, (o, n, r) => click(o, r, 0, 1500, 1)],
     step1: [0.16, (o, n, r) => { wind(o, r, { len: 0.12, a: 700, b: 260, shape: 34, vol: 1.4 }); wind(o, r, { from: 0.02, len: 0.1, a: 4200, low: 1300, shape: 38, vol: 0.35 }); }],
     step2: [0.16, (o, n, r) => { wind(o, r, { len: 0.12, a: 560, b: 220, shape: 32, vol: 1.4 }); wind(o, r, { from: 0.03, len: 0.1, a: 3600, low: 1100, shape: 34, vol: 0.4 }); }],
@@ -134,7 +147,7 @@
         this.echo.connect(this.wetness).connect(this.master);
         this.apply();
         this.beds();
-        for (const id of ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'tick', 'crit', 'dead', 'thud', 'moan1', 'moan2', 'boom', 'step1', 'step2', 'snow1', 'snow2', 'in', 'out', 'rack']) setTimeout(() => this.buffer(id), 30 + Math.random() * 900);
+        for (const id of ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'tick', 'crit', 'dead', 'thud', 'moan1', 'moan2', 'boom', 'step1', 'step2', 'snow1', 'snow2', 'sand1', 'sand2', 'in', 'out', 'rack', 'hop', 'spring', 'beep', 'rocket']) setTimeout(() => this.buffer(id), 30 + Math.random() * 900);
       }
       if (this.ac.state !== 'running') this.ac.resume().catch(() => {});
     }

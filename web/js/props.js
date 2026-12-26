@@ -280,6 +280,176 @@
     },
   };
 
+  /* Old tractor tyres. They throw you up when you land on them. */
+  MAKE.tyres = (k, o, r) => {
+    [0.115, 0.31, 0.505].forEach((y, i) => {
+      const x = (r() - 0.5) * 0.06, z = (r() - 0.5) * 0.06, w = 0.105, R = 0.585;
+      k.place({ at: [x, y, z], rot: [0, r() * 6, 0] }, () => {
+        k.loft([[-w, 0.33, 0.33], [-w * 0.92, 0.46, 0.46], [-w * 0.7, R - 0.02, R - 0.02], [-w * 0.4, R, R], [w * 0.4, R, R], [w * 0.7, R - 0.02, R - 0.02], [w * 0.92, 0.46, 0.46], [w, 0.33, 0.33]], { seg: 22, open: true, ...RUBBER, color: i === 1 ? '#1d1d1d' : '#232322' });
+        for (let q = 0; q < 22; q++) { const a = (q / 22) * 6.283; k.block(0.075, 0.07, 0.035, { at: [Math.sin(a) * (R - 0.004), q % 2 ? 0.03 : -0.03, Math.cos(a) * (R - 0.004)], rot: [0, a, q % 2 ? 0.5 : -0.5], color: '#191919', rough: 0.95 }); }
+        k.loft([[-w, 0.33, 0.33], [w, 0.33, 0.33]], { seg: 18, open: true, color: '#0b0b0b', rough: 1, scale: [-1, 1, 1] });
+      });
+    });
+    /* A sheet of old conveyor belt on top: this is the springy part. */
+    k.can(0.45, 0.45, 0.02, { at: [0, 0.607, 0], seg: 20, color: '#3a2f26', rough: 0.9 });
+    k.loft([[0, 0.45, 0.45], [0.012, 0.44, 0.44]], { at: [0, 0.612, 0], seg: 20, open: true, color: '#b7922f', rough: 0.7 });
+    for (const a of [0.4, 2.0, 3.5, 5.1]) k.can(0.022, 0.022, 0.016, { at: [Math.sin(a) * 0.36, 0.618, Math.cos(a) * 0.36], seg: 7, ...STEEL });
+  };
+
+  /* ---------- desert town ---------- */
+  const MUD = ['#a97f52', '#b58a5a', '#a1774b', '#ad8250'], CLOTH = { red: ['#8e2f22', '#c7b48d'], blue: ['#2c5a68', '#c9bb98'] };
+  /* Sun-dried plaster: darker and damp at the foot, bleached on top. */
+  const plaster = (i, r, top = 3) => { const n = r() * 9; return { color: MUD[i % MUD.length], rough: 0.97, metal: 0, wear: 0, paint: (x, y, z) => ({ dim: 0.86 + 0.1 * Math.sin(x * 2.3 + n) * Math.sin(z * 1.9 + n) + 0.06 * Math.sin(y * 4 + n * 2) + Math.min(0, (y + top / 2 - 0.35) * 0.35) }) }; };
+  /* Walls in sheets small enough for the shading to vary across them. */
+  function wall(k, w, h, d, at, look) { const n = Math.max(1, Math.round(Math.max(w, d) / 0.9)), along = w >= d; for (let i = 0; i < n; i++) { const u = ((i + 0.5) / n - 0.5) * (along ? w : d); k.block(along ? w / n : w, h, along ? d : d / n, { at: [at[0] + (along ? u : 0), at[1], at[2] + (along ? 0 : u)], ...look }); } }
+
+  MAKE.house = (k, o, r) => {
+    const look = o.look || 0, skin = plaster(look, r, 2.9), beam = { color: '#4a3626', rough: 0.95 }, DOOR = ['#3d6470', '#6d4a2c', '#4d6b4a', '#6f3a2a'][look % 4], W = 2.3, D = 1.9, H = 2.9;
+    for (const s of [1, -1]) { wall(k, 0.1, H, D * 2, [s * (W - 0.05), H / 2, 0], skin); wall(k, W * 2, H, 0.1, [0, H / 2, s * (D - 0.05)], skin); }
+    /* Flat roof with a worn rim, the beam ends sticking out below it. */
+    k.box(W * 2, 0.08, D * 2, { at: [0, H - 0.04, 0], bevel: 0.03, color: '#9c7850', rough: 1 });
+    for (const s of [1, -1]) { k.box(W * 2 + 0.05, 0.16, 0.12, { at: [0, H - 0.085, s * (D - 0.035)], bevel: 0.035, ...skin, dim: 1.1, paint: undefined }); k.box(0.12, 0.16, D * 2 + 0.05, { at: [s * (W - 0.035), H - 0.085, 0], bevel: 0.035, ...skin, dim: 1.1, paint: undefined }); }
+    for (let i = 0; i < 7; i++) for (const s of [1, -1]) k.can(0.06, 0.055, 0.26, { at: [-1.95 + i * 0.65, H - 0.4, s * (D + 0.06)], rot: [Math.PI / 2, 0, 0], seg: 7, ...beam, dim: 0.8 + r() * 0.4 });
+    for (let i = 0; i < 3; i++) k.box(0.5 + r() * 0.5, 0.02, 0.4 + r() * 0.5, { at: [(r() - 0.5) * 2.6, H + 0.002, (r() - 0.5) * 2.2], rot: [0, r() * 3, 0], bevel: 0.004, color: i ? '#8c6a45' : '#7a5b3c', rough: 1 });
+    /* Door in front, beside the step you climb. */
+    const dx = 0.55;
+    k.block(1.02, 2.08, 0.05, { at: [dx, 1.04, D + 0.002], color: '#20160f', rough: 1 });
+    for (let i = 0; i < 5; i++) k.box(0.175, 1.94, 0.045, { at: [dx - 0.37 + i * 0.185, 0.98, D + 0.024], bevel: 0.006, color: DOOR, rough: 0.8, dim: 0.8 + r() * 0.4, wear: 0 });
+    for (const y of [0.4, 1.6]) k.box(0.9, 0.09, 0.03, { at: [dx, y, D + 0.055], bevel: 0.006, ...beam });
+    k.box(1.24, 0.16, 0.14, { at: [dx, 2.12, D + 0.02], bevel: 0.02, ...beam });
+    for (const s of [1, -1]) k.box(0.11, 2.08, 0.1, { at: [dx + s * 0.55, 1.04, D + 0.01], bevel: 0.015, ...beam });
+    k.can(0.025, 0.025, 0.05, { at: [dx + 0.34, 1.02, D + 0.07], rot: [Math.PI / 2, 0, 0], seg: 8, color: '#b98a3e', metal: 0.9, rough: 0.3 });
+    /* Small windows with shutters, some hanging. */
+    const hole = (x, z, turn, bad) => k.place({ at: [x, 1.7, z], rot: [0, turn, 0] }, () => {
+      k.block(0.62, 0.72, 0.04, { color: '#0f0b08', rough: 1 });
+      for (const q of [-0.36, 0.36]) k.box(0.08, 0.86, 0.09, { at: [q, 0, 0.02], bevel: 0.01, ...beam });
+      for (const q of [-0.41, 0.41]) k.box(0.84, 0.08, 0.1, { at: [0, q, 0.02], bevel: 0.01, ...beam });
+      for (let i = 0; i < 3; i++) k.can(0.012, 0.012, 0.76, { at: [-0.18 + i * 0.18, 0, 0.02], seg: 5, ...STEEL });
+      k.box(0.34, 0.74, 0.03, { at: [-0.56, 0, 0.055], rot: [0, 0, bad ? 0.24 : 0], bevel: 0.006, color: DOOR, rough: 0.85, dim: 0.9 });
+      if (!bad) k.box(0.34, 0.74, 0.03, { at: [0.56, 0, 0.055], bevel: 0.006, color: DOOR, rough: 0.85, dim: 1.05 });
+    });
+    hole(W + 0.003, 0.5, Math.PI / 2, look % 2);
+    hole(-W - 0.003, -0.4, -Math.PI / 2, look % 3 === 1);
+    hole(-0.9, -D - 0.003, Math.PI, look % 2 === 0);
+    hole(1.1, -D - 0.003, Math.PI, look === 2);
+    /* Bare bricks where the plaster fell off. */
+    for (let i = 0; i < 12; i++) k.block(0.24, 0.09, 0.03, { at: [-1.98 + (i % 3) * 0.27 + (Math.floor(i / 3) % 2) * 0.13, 1.72 + Math.floor(i / 3) * 0.11, D + 0.002], color: '#8a5a3a', rough: 1, dim: 0.75 + r() * 0.45 });
+    /* The mud oven: your step up to the roof. */
+    const S = plaster(look + 1, r, 1.4);
+    k.box(1.3, 1.4, 1.1, { at: [-1.55, 0.7, 2.45], bevel: 0.09, ...S, paint: undefined, dim: 1.02 });
+    k.box(1.34, 0.1, 1.14, { at: [-1.55, 1.35, 2.45], bevel: 0.03, color: '#c29a66', rough: 0.98 });
+    k.slab([[-0.27, 0], [0.27, 0], [0.27, 0.28], [0.17, 0.44], [0, 0.5], [-0.17, 0.44], [-0.27, 0.28]], 0.03, { at: [-1.55, 0.42, 2.995], bevel: 0.004, color: '#120c08', rough: 1 });
+    for (let i = 0; i < 7; i++) { const a = -1.5 + (i / 6) * 3.0; k.block(0.13, 0.09, 0.05, { at: [-1.55 + Math.sin(a) * 0.34, 0.66 + Math.cos(a) * 0.32, 3.0], rot: [0, 0, -a + Math.PI / 2], color: '#7f4f34', rough: 1, dim: 0.8 + r() * 0.4 }); }
+    /* Sand blown up against the walls. */
+    for (const [x, z, a, b] of [[-2.2, -1.2, 0.35, 0.9], [1.4, -1.95, 1.2, 0.3], [2.3, -0.8, 0.3, 1]]) k.loft([[-0.05, a * 1.2, b * 1.2], [0.1, a * 0.85, b * 0.85], [0.19, a * 0.3, b * 0.35]], { at: [x, 0, z], seg: 12, color: '#b98d58', rough: 1 });
+  };
+
+  /* What is left of a wall, stepped like a staircase. Runs along z. */
+  MAKE.adobe = (k, o, r) => {
+    const parts = CS.PROPS.adobe.boxes;
+    parts.forEach(([x, z, w, d, h], i) => {
+      const rows = Math.round(h / 0.19), y0 = h / rows;
+      k.block(w - 0.06, h - 0.02, d, { at: [x, h / 2 - 0.01, z], color: '#8c6540', rough: 1 });
+      for (let y = 0; y < rows; y++) {
+        const n = Math.max(2, Math.round(d / 0.42)), step = d / n;
+        for (let j = 0; j < n; j++) { const bare = (y * 5 + j * 3 + i * 7) % 4 === 0 || y > rows - 3; k.box(bare ? w - 0.02 : w, y0 - (bare ? 0.018 : 0.004), step - (bare ? 0.018 : 0.004), { at: [x + (r() - 0.5) * 0.012, (y + 0.5) * y0, z - d / 2 + (j + 0.5) * step], bevel: bare ? 0.012 : 0.004, color: bare ? '#96653f' : MUD[i % 4], rough: 1, dim: (bare ? 0.75 : 0.92) + r() * 0.2 }); }
+      }
+    });
+    for (let i = 0; i < 12; i++) k.block(0.1 + r() * 0.2, 0.09, 0.09 + r() * 0.12, { at: [(r() < 0.5 ? 1 : -1) * (0.36 + r() * 0.5), 0.03, (r() - 0.5) * 5], rot: [r() * 0.5, r() * 6, r() * 0.5], color: '#8f6340', rough: 1, dim: 0.75 + r() * 0.4 });
+  };
+
+  MAKE.well = (k, o, r) => {
+    /* A ring of rough stones around dark water. */
+    for (let y = 0; y < 3; y++) for (let i = 0; i < 13; i++) { const a = ((i + (y % 2) * 0.5) / 13) * 6.283; k.box(0.44, 0.25, 0.27, { at: [Math.sin(a) * 0.81, 0.13 + y * 0.245, Math.cos(a) * 0.81], rot: [0, a, 0], bevel: 0.045, color: ['#93795a', '#a38763', '#85694c'][(i + y) % 3], rough: 1, dim: 0.75 + r() * 0.4 }); }
+    k.loft([[0.72, 0.95, 0.95], [0.82, 0.95, 0.95]], { seg: 22, open: true, color: '#a98c66', rough: 0.95 });
+    k.can(0.95, 0.95, 0.02, { at: [0, 0.808, 0], seg: 22, color: '#5c4630', rough: 1 });
+    /* Planks laid across, so you can stand on it. */
+    for (let i = 0; i < 7; i++) { const x = -0.72 + i * 0.24, l = 2 * Math.sqrt(0.9 - x * x); k.box(0.21, 0.035, l, { at: [x, 0.812, (r() - 0.5) * 0.05], bevel: 0.008, color: WOOD[i % 5], rough: 0.95, dim: 0.8 + r() * 0.35 }); }
+    k.can(0.16, 0.19, 0.26, { at: [0.62, 0.13, 1.1], seg: 12, ...STEEL });
+  };
+
+  /* A market table. Its cloth roof hangs high enough to stand under. */
+  MAKE.stall = (k, o, r) => {
+    const [a, b] = CLOTH[o.color] || CLOTH.red, wood = (i) => ({ color: WOOD[i % 5], rough: 0.95, dim: 0.8 + r() * 0.35 }), W = 1.15, D = 0.475;
+    for (let i = 0; i < 5; i++) k.box(W * 2, 0.05, 0.18, { at: [0, 0.925, -0.38 + i * 0.19], bevel: 0.008, ...wood(i) });
+    for (const s of [1, -1]) { for (let i = 0; i < 4; i++) k.box(W * 2 - 0.02, 0.19, 0.03, { at: [0, 0.16 + i * 0.21, s * (D - 0.02)], bevel: 0.006, ...wood(i + 1) }); for (let i = 0; i < 4; i++) k.box(0.03, 0.19, D * 2 - 0.04, { at: [s * (W - 0.02), 0.16 + i * 0.21, 0], bevel: 0.006, ...wood(i + 2) }); }
+    for (const x of [1, -1]) for (const z of [1, -1]) k.can(0.034, 0.028, 3.25, { at: [x * (W - 0.05), 1.6, z * (D - 0.05)], rot: [0, 0, x * 0.012], seg: 6, color: '#54402c', rough: 0.95 });
+    /* Striped cloth with a scalloped edge, sagging between the poles. */
+    const n = 10, m = 5, p = [], t = [], X = W + 0.22, Z = D + 0.3;
+    for (let i = 0; i < n; i++) for (const side of [0, 1]) {
+      const base = p.length / 3, x0 = -X + (i / n) * 2 * X, x1 = x0 + (2 * X) / n;
+      for (let j = 0; j <= m; j++) for (const x of [x0, x1]) { const v = j / m, z = -Z + v * 2 * Z; p.push(x, 3.34 - v * 0.24 - Math.sin(v * Math.PI) * 0.07 * (1 - (x / X) ** 2) - (side ? 0.006 : 0), z); }
+      for (const [y, q] of [[-0.11, 0.5]]) p.push((x0 + x1) / 2, 3.1 + y * 1.7, Z + 0.02 + q * 0.02);
+      const T = []; for (let j = 0; j < m; j++) { const c = base + j * 2; T.push(c, c + 2, c + 1, c + 1, c + 2, c + 3); }
+      const e = base + m * 2; T.push(e, base + m * 2 + 2, e + 1);
+      for (let q = 0; q < T.length; q += 3) t.push(...(side ? [T[q], T[q + 2], T[q + 1]] : [T[q], T[q + 1], T[q + 2]]));
+    }
+    const per = (m + 1) * 2 + 1;
+    k.raw(p, null, t, { rough: 0.95, paint: (x, y, z, nx, ny, nz, q) => ({ color: Math.floor(q / per / 2) % 2 ? b : a, dim: 0.8 + 0.2 * Math.sin(x * 7 + z * 3) }) });
+    /* Clay pots under the table edge and a few on the ground beside it. */
+    for (const [x, z, s] of [[W + 0.3, 0.2, 1], [W + 0.42, -0.24, 0.7], [-W - 0.26, -0.1, 0.85]]) k.loft([[0, 0.07, 0.07], [0.08, 0.14, 0.14], [0.2, 0.16, 0.16], [0.3, 0.09, 0.09], [0.34, 0.08, 0.08], [0.37, 0.1, 0.1]], { at: [x, 0, z], scale: s, seg: 12, color: '#8f4b2b', rough: 0.8, dim: 0.9 + r() * 0.2 });
+  };
+
+  MAKE.sandbags = (k, o, r) => {
+    const LOOK = ['#9a8560', '#8c7752', '#a48f69'];
+    for (let y = 0; y < 5; y++) {
+      const wide = 0.75, n = y % 2 ? 4 : 5, step = 2.6 / n, h = 0.168;
+      for (let j = 0; j < n; j++) for (const s of [1, -1]) k.ball([wide / 4 + 0.012, 0.105, step / 2 + 0.02], { at: [s * wide * 0.245, y * h + 0.084, -1.3 + (j + 0.5) * step], rot: [(r() - 0.5) * 0.06, 0, (r() - 0.5) * 0.08], square: 3.2, seg: 12, rows: 6, color: LOOK[(j + y) % 3], rough: 1, dim: 0.72 + r() * 0.35 });
+    }
+    k.block(0.6, 0.76, 2.46, { at: [0, 0.4, 0], color: '#4d3f2a', rough: 1 });
+  };
+
+  /* Two big cut stones, one on the other: stairs for jumpers. */
+  MAKE.blocks = (k, o, r) => {
+    const stone = { color: '#a78c67', rough: 0.98 };
+    k.box(1.7, 0.62, 1.7, { at: [0, 0.31, 0], bevel: 0.06, ...stone, dim: 0.92 });
+    k.box(1.1, 0.55, 1.1, { at: [-0.22, 0.895, 0.2], bevel: 0.055, ...stone, dim: 1.04 });
+    /* Old carvings around the lower one. */
+    for (let side = 0; side < 4; side++) k.place({ rot: [0, (side * Math.PI) / 2, 0] }, () => {
+      for (const y of [0.13, 0.49]) k.box(1.5, 0.025, 0.012, { at: [0, y, 0.85], bevel: 0.003, color: '#7a6346', rough: 1 });
+      for (let i = 0; i < 7; i++) { const x = -0.6 + i * 0.2, a = (i * 3 + side) % 4; if (a === 0) k.can(0.05, 0.05, 0.012, { at: [x, 0.31, 0.85], rot: [Math.PI / 2, 0, 0], seg: 10, color: '#7a6346', rough: 1 }); else if (a === 1) k.box(0.03, 0.2, 0.012, { at: [x, 0.31, 0.85], bevel: 0.003, color: '#7a6346', rough: 1 }); else if (a === 2) k.slab([[-0.07, -0.08], [0.07, -0.08], [0, 0.09]], 0.012, { at: [x, 0.31, 0.85], bevel: 0.003, color: '#7a6346', rough: 1 }); else for (const q of [-0.05, 0.05]) k.box(0.12, 0.028, 0.012, { at: [x, 0.31 + q, 0.85], bevel: 0.003, color: '#7a6346', rough: 1 }); }
+    });
+    for (let i = 0; i < 6; i++) k.block(0.09 + r() * 0.14, 0.08, 0.1 + r() * 0.1, { at: [(r() - 0.5) * 2.3, 0.03, (r() < 0.5 ? 1 : -1) * (0.95 + r() * 0.2)], rot: [r(), r() * 6, r()], ...stone, dim: 0.8 });
+  };
+
+  MAKE.pillar = (k, o, r) => {
+    const stone = { color: '#b29872', rough: 0.95 }, tall = 3.3, n = 6;
+    k.box(1.02, 0.2, 1.02, { at: [0, 0.1, 0], bevel: 0.03, ...stone, dim: 0.85 });
+    for (let i = 0; i < n; i++) { const h = (tall - 0.2) / n, a = 0.42 - i * 0.006, b = 0.42 - (i + 1) * 0.006; k.loft([[0, a * 0.97, a * 0.97], [0.03, a, a], [h - 0.03, b, b], [h, b * 0.97, b * 0.97]], { at: [(r() - 0.5) * 0.02, 0.2 + i * h, (r() - 0.5) * 0.02], rot: [0, r() * 6, 0], seg: 16, crisp: true, ...stone, dim: 0.84 + r() * 0.24 }); }
+    if ((o.look || 0) % 2) { k.loft([[0, 0.36, 0.36], [0.14, 0.5, 0.5], [0.22, 0.52, 0.52]], { at: [0, tall, 0], seg: 16, ...stone }); k.box(1.08, 0.16, 1.08, { at: [0, tall + 0.29, 0], bevel: 0.02, ...stone, dim: 0.95 }); } else k.loft([[0, 0.38, 0.38], [0.2, 0.3, 0.26, 0.06, 0], [0.42, 0.1, 0.12, 0.16, -0.05]], { at: [0, tall, 0], seg: 9, flat: true, ...stone, dim: 0.95 });
+    for (let i = 0; i < 5; i++) k.block(0.1 + r() * 0.16, 0.1, 0.1 + r() * 0.14, { at: [(r() - 0.5) * 1.7, 0.03, (r() < 0.5 ? 1 : -1) * (0.62 + r() * 0.3)], rot: [r(), r() * 6, r()], ...stone, dim: 0.75 + r() * 0.3 });
+  };
+
+  /* A tall cactus with ribs and arms that turn up. */
+  MAKE.cactus = (k, o, r) => {
+    const seg = o.far ? 7 : 16, stem = (pts, rad) => k.tube(pts, rad, { seg, rough: 0.85, color: '#4f6b3a', paint: (x, y, z, nx, ny, nz, q) => ({ dim: (q % 2 ? 0.62 : 1.12) * (0.85 + 0.15 * Math.sin(y * 3)) }) });
+    const tall = 2.5 + r() * 0.5;
+    stem([[0, -0.1, 0], [0, 0.5, 0], [0, 1.4, 0], [0, tall - 0.16, 0], [0, tall, 0], [0, tall + 0.05, 0]], [0.17, 0.2, 0.2, 0.185, 0.12, 0.02]);
+    for (let i = 0; i < 2 + ((o.look || 0) % 2); i++) { const a = i * 2.4 + (o.look || 0), y = 0.95 + i * 0.32, s = Math.sin(a), c = Math.cos(a), h = 0.65 + r() * 0.5; stem([[s * 0.1, y, c * 0.1], [s * 0.34, y + 0.02, c * 0.34], [s * 0.47, y + 0.16, c * 0.47], [s * 0.5, y + h * 0.6, c * 0.5], [s * 0.5, y + h, c * 0.5], [s * 0.5, y + h + 0.04, c * 0.5]], [0.1, 0.105, 0.115, 0.115, 0.07, 0.01]); }
+    if (!o.far) for (let i = 0; i < 4; i++) k.ball(0.045, { at: [Math.sin(i * 1.6) * 0.09, tall + 0.03, Math.cos(i * 1.6) * 0.09], seg: 6, rows: 4, color: '#a8335a', rough: 0.7 });
+  };
+
+  /* A date palm. The leaves start well above your head. */
+  MAKE.palm = (k, o, r) => {
+    const far = o.far, tall = 4.3 + r() * 1.1, a0 = r() * 6, bx = Math.sin(a0) * 0.55, bz = Math.cos(a0) * 0.55, at = (u) => [bx * Math.pow(Math.max(0, u - 0.5) * 2, 1.6), -0.1 + tall * u, bz * Math.pow(Math.max(0, u - 0.5) * 2, 1.6)];
+    const n = far ? 5 : 12, pts = [], rad = [];
+    for (let i = 0; i <= n; i++) { const u = i / n; pts.push(at(u)); rad.push((0.2 - 0.07 * u) * (i % 2 && !far ? 1.12 : 0.94)); }
+    k.tube(pts, rad, { seg: far ? 5 : 9, color: '#6d5338', rough: 1, paint: (x, y, z, nx, ny, nz, q) => ({ dim: 0.7 + 0.45 * ((Math.floor(q / 9) * 7) % 3) / 3 }) });
+    const [tx, ty, tz] = at(1), leaves = far ? 8 : 15;
+    for (let i = 0; i < leaves; i++) {
+      const a = (i / leaves) * 6.283 * 2.4 + r() * 0.3, up = 0.75 - (i / leaves) * 1.0, len = 1.9 + r() * 0.7, s = Math.sin(a), c = Math.cos(a), m = far ? 4 : 8, p = [], t = [];
+      /* Each leaf is a bent spine with a comb of blades hanging off both sides. */
+      const spine = (u) => { const out = len * u * (0.92 - 0.12 * u); return [tx + s * out, ty + up * len * u * 0.8 - u * u * len * 0.72, tz + c * out]; };
+      for (let j = 0; j < m; j++) for (const q of [1, -1]) {
+        const u0 = 0.06 + (j / m) * 0.92, u1 = u0 + 0.7 / m, P = spine(u0), Q = spine(u1), w = 0.52 * Math.sin(Math.min(1, u0 + 0.22) * Math.PI * 0.82) + 0.08, end = spine(Math.min(1.08, u0 + 0.22)), b = p.length / 3;
+        p.push(...P, ...Q, end[0] + c * q * w, end[1] - w * 0.55, end[2] - s * q * w);
+        t.push(b, b + 1, b + 2, b, b + 2, b + 1);
+      }
+      k.flat(p, t, { color: i % 4 === 3 ? '#8a7a3e' : ['#5c6e33', '#4e612c', '#66763a'][i % 3], rough: 0.9, dim: 0.75 + r() * 0.4 });
+    }
+    if (!far) for (let i = 0; i < 9; i++) { const a = i * 0.7; k.ball(0.055, { at: [tx + Math.sin(a) * 0.2, ty - 0.22 - (i % 3) * 0.08, tz + Math.cos(a) * 0.2], seg: 6, rows: 4, color: '#7d431d', rough: 0.6 }); }
+  };
+
   /* Adds one prop to a model, exactly where the rules think it is. */
   CS.addProp = function (k, p) {
     const r = CS.random(Math.round((p.x * 13.7 + p.z * 91.3 + 500) * 10) + (p.look || 0) * 977);
@@ -394,6 +564,27 @@
     k.place({ at: [x, 0, z], rot: [0, 0, lean] }, () => {
       k.can(0.13, 0.09, 7.4, { at: [0, 3.6, 0], seg: 7, ...c });
       for (const y of [6.3, 6.95]) { k.box(1.9, 0.1, 0.11, { at: [0, y, 0.08], bevel: 0.01, ...c }); for (const q of [-0.8, -0.3, 0.3, 0.8]) k.can(0.035, 0.03, 0.14, { at: [q, y + 0.12, 0.08], seg: 6, color: '#8b918a', rough: 0.25 }); }
+    });
+  };
+
+  /* A flat-topped rock mountain in bands of colour. */
+  CS.addMesa = function (k, x, z, wide, tall, r) {
+    const BAND = ['#8a4f30', '#a8683d', '#93573a', '#b87a4a', '#9c5f3c'], seg = 22, rough = Array.from({ length: seg }, () => 0.8 + r() * 0.4), rows = 9, p = [], t = [], deep = 0.7 + r() * 0.3;
+    for (let j = 0; j <= rows; j++) { const u = j / rows, R = wide * (u < 0.35 ? 1.55 - u * 1.35 : 1.08 - (u - 0.35) * 0.16) * (j % 2 ? 1 : 0.96); for (let i = 0; i < seg; i++) { const a = (i / seg) * 6.283; p.push(Math.sin(a) * R * rough[i], u * tall - 0.6, Math.cos(a) * R * rough[(i + (u > 0.35 ? 0 : 3)) % seg] * deep); } }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const a = j * seg + i, b = j * seg + ((i + 1) % seg); t.push(a, b, b + seg, a, b + seg, a + seg); }
+    const top = p.length / 3; p.push(0, tall - 0.6, 0);
+    for (let i = 0; i < seg; i++) t.push(top, rows * seg + i, rows * seg + ((i + 1) % seg));
+    k.flat(p, t, { at: [x, 0, z], rough: 1, paint: (px, y) => ({ color: BAND[Math.floor(((y + 0.6) / tall) * 11 + Math.sin(px * 0.3) * 0.4 + 5) % 5], dim: 0.8 + 0.2 * Math.sin(px * 1.7) }) });
+  };
+  /* The town tower, seen from everywhere. */
+  CS.addTower = function (k, x, z, r) {
+    const mud = { color: '#a97f52', rough: 0.98 };
+    k.place({ at: [x, 0, z], rot: [0, 0.4, 0] }, () => {
+      for (let i = 0; i < 6; i++) { const w = 3.4 - i * 0.24; k.box(w, 2.1, w, { at: [0, 1 + i * 2, 0], taper: [0.94, 0.94], bevel: 0.08, ...mud, dim: 0.85 + r() * 0.2 }); for (let s = 0; s < 4; s++) k.place({ rot: [0, (s * Math.PI) / 2, 0] }, () => { for (const q of [-0.7, 0, 0.7]) k.can(0.06, 0.06, 0.5, { at: [q, 1.7 + i * 2, w / 2 + 0.05], rot: [Math.PI / 2, 0, 0], seg: 5, color: '#4a3626' }); if (i % 2) k.block(0.4, 0.8, 0.06, { at: [0, 1 + i * 2, w / 2 - 0.02], color: '#120c08' }); }); }
+      k.box(2.7, 0.3, 2.7, { at: [0, 12.2, 0], bevel: 0.05, ...mud });
+      for (const a of [1, -1]) for (const b of [1, -1]) { k.box(0.32, 1.7, 0.32, { at: [a * 0.95, 13.1, b * 0.95], bevel: 0.04, ...mud }); k.loft([[0, 0.2, 0.2], [0.5, 0.02, 0.02]], { at: [a * 1.1, 12.35, b * 1.1], seg: 6, ...mud }); }
+      k.loft([[13.9, 1.35, 1.35], [14.1, 1.42, 1.42], [14.7, 1.25, 1.25], [15.3, 0.75, 0.75], [15.7, 0.08, 0.08]], { seg: 16, color: '#4f7a78', rough: 0.45, metal: 0.2 });
+      k.can(0.03, 0.02, 1.1, { at: [0, 16.1, 0], seg: 6, color: '#b98a3e', metal: 0.9, rough: 0.3 });
     });
   };
 

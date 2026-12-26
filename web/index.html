@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Camera Shooter 2</title>
-<meta name="claude:search" content="A first-person 3D wave survival shooter set in a foggy wasteland, at a snowed-in railway station, or over your own camera view. Fight zombies, runners, drones, brutes and a giant boss with nine weapons, pick an upgrade after each wave, team up with friends or duel them by name. Works with touch, tilting the phone, or mouse and keyboard. Looks like a camcorder viewfinder. Also called: zombie shooter, FPS, AR shooting game.">
+<meta name="claude:search" content="A first-person 3D wave survival shooter set in a foggy wasteland, at a snowed-in railway station, in a desert town, or over your own camera view. Fight zombies, runners, drones, brutes and a giant boss with nine weapons and a rare rocket launcher, finish missions to unlock five more guns such as the Uzi, sprint, jump onto cars and roofs, pick an upgrade after each wave, team up with friends or duel them over five rounds. Works with touch, tilting the phone, or mouse and keyboard. Looks like a camcorder viewfinder. Also called: zombie shooter, FPS, AR shooting game.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c9cdc8">
-<meta name="description" content="Survive the waves in a foggy wasteland, at a snowed-in station, or in your own room through the camera.">
+<meta name="description" content="Survive the waves in a foggy wasteland, at a snowed-in station, in a desert town, or in your own room through the camera.">
 <!-- web only -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -43,7 +43,10 @@
   <button id="kit" class="round" aria-label="Grenade or medkit"><img alt=""><b></b><kbd>G</kbd></button>
   <button id="reload" class="round touch" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 7.7 5.8l-2 .6A6 6 0 1 1 12 6v3l5-4-5-4z"/></svg></button>
   <button id="scope" class="round touch" aria-label="Scope" hidden><svg viewBox="0 0 24 24"><path d="M11 2h2v3.1A7 7 0 0 1 18.9 11H22v2h-3.1A7 7 0 0 1 13 18.9V22h-2v-3.1A7 7 0 0 1 5.1 13H2v-2h3.1A7 7 0 0 1 11 5.1zm1 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm-1.2 3.8h2.4v2.4h-2.4z"/></svg></button>
+  <button id="jump" class="round touch" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 3l7 7.500-1.800 1.700L13.200 8v8h-2.400V8l-4 4.200L5 10.500zM5 18.500h14V21H5z"/></svg></button>
+  <button id="run" class="round touch" aria-label="Sprint" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14.500 2.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM8 7.500l5-.8c.8-.1 1.500.2 1.900.9l1.300 2.200 2.800.8-.5 2-3.500-.9-1-1.500-1.300 3.400 3 2.400.8 5.400-2.200.3-.7-4.700-3.700-2.700-1.400 3.100L4 18.600l-.4-2 3.300-.8 2.600-6.300-1.200.2-1.200 2.800-1.900-.7z"/></svg></button>
   <button id="about" class="round touch" aria-label="Turn around"><svg viewBox="0 0 24 24"><path d="M18 21V9.500a5.750 5.750 0 0 0-11.500 0V13H2.500l5.500 7 5.500-7H9.500V9.500a2.750 2.750 0 0 1 5.500 0V21z"/></svg></button>
+  <div id="strip" role="group" aria-label="Weapons" hidden></div>
   <div id="slots"></div>
   <div id="ammo"><b></b><span></span></div>
   <div id="hint"></div>
@@ -65,7 +68,7 @@
     </div>
     <nav class="corner">
       <button data-to="leaders" id="toleaders" hidden>Leaderboard</button>
-      <button data-to="awards">Awards</button>
+      <button data-to="awards">Missions</button>
       <button data-to="settings">Settings</button>
       <button id="install" hidden>Install<span> app</span></button>
     </nav>
@@ -82,7 +85,7 @@
 
   <section id="duel" class="screen sheet small" hidden>
     <header><h2>Duel</h2><button class="back">Back</button></header>
-    <p>One round, 100 health each, no medkits. Type a name: if that player is here they get your challenge. If not, a bot takes the name.</p>
+    <p>Five rounds, 100 health each, no medkits and no rocket launcher. Whoever wins more rounds wins the duel. Type a name: if that player is here they get your challenge. If not, a bot takes the name.</p>
     <div class="field"><label for="rival">Opponent</label><input id="rival" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Their name"></div>
     <div class="field"><span>Map</span><div class="pick places" role="radiogroup" aria-label="Map"></div></div>
     <div class="field"><span>Bot skill</span><div class="pick levels" role="radiogroup" aria-label="Bot skill"></div></div>
@@ -119,11 +122,14 @@
     <label class="field"><span>Left-handed buttons</span><input id="s-lefty" type="checkbox"></label>
     <div class="field"><span>Graphics</span><div class="pick" id="s-quality" role="radiogroup" aria-label="Graphics"><button role="radio" data-v="auto">Auto</button><button role="radio" data-v="low">Low</button><button role="radio" data-v="medium">Medium</button><button role="radio" data-v="high">High</button></div></div>
     <p class="note" id="sensornote"></p>
-    <div class="keys"><h3>Keyboard and mouse</h3><p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, mouse to look, click to shoot, right click to scope, <kbd>R</kbd> reload, <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> or wheel to switch, <kbd>G</kbd> grenade or medkit, <kbd>Esc</kbd> pause.</p></div>
+    <div class="keys"><h3>Keyboard and mouse</h3><p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, hold <kbd>Left Shift</kbd> to sprint, <kbd>Space</kbd> jump, mouse to look, click to shoot, right click to scope, <kbd>E</kbd> change weapon, <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> or wheel to switch, <kbd>Q</kbd> last weapon, <kbd>R</kbd> reload, <kbd>G</kbd> grenade or medkit, <kbd>Esc</kbd> pause.</p></div>
   </section>
 
-  <section id="awards" class="screen sheet small" hidden>
-    <header><h2>Awards</h2><button class="back">Back</button></header>
+  <section id="awards" class="screen sheet" hidden>
+    <header><h2>Missions</h2><button class="back">Back</button></header>
+    <p class="note">Finish all the missions of a gun and it is yours to keep, in every game mode.</p>
+    <ul id="guns"></ul>
+    <h3 id="awardhead">Awards</h3>
     <ul id="awardlist"></ul>
     <dl id="stats"></dl>
   </section>
@@ -142,7 +148,7 @@
     <div id="mine" hidden>
       <p>You are logged in as <b id="myname"></b>.</p>
       <dl id="mystats"></dl>
-      <p class="note">Your awards, best run, weapons and jacket follow this account to every phone and computer you log in on.</p>
+      <p class="note">Your missions, unlocked guns, awards, best run, weapons and jacket follow this account to every phone and computer you log in on.</p>
       <div class="go"><button id="logout">Log out</button><button data-to="leaders">Leaderboard</button></div>
     </div>
   </section>
@@ -171,6 +177,7 @@
     <p id="overline"></p>
     <dl id="result"></dl>
     <p class="note" id="rank" aria-live="polite"></p>
+    <button id="next" hidden></button>
     <button id="savescore" data-to="account" hidden>Log in to save this score</button>
     <div class="go"><button id="again" class="main">Play again</button><button id="brag">Share score</button><button id="overexit">Menu</button></div>
   </section>

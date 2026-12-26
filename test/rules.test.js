@@ -7,8 +7,8 @@ const CS = globalThis.CS;
 
 const LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };
 const DT = 1 / 60;
-function setup({ world = 'camera', mode = 'survival', load = {}, seed = 7, level = 1, bare = true } = {}) {
-  const g = new CS.Game({ world, mode, seed, level }), log = [];
+function setup({ world = 'camera', mode = 'survival', load = {}, seed = 7, level = 1, bare = true, rounds = 1 } = {}) {
+  const g = new CS.Game({ world, mode, seed, level, rounds }), log = [];
   if (bare) { g.solids = []; g.grid.rebuild([]); }
   g.on((type, data) => { log.push([type, data]); if (type === 'kill' && data.info.by === 'me') g.me.credit(data.foe, data.info); });
   const p = new CS.Player(g, { ...LOAD, ...load });
@@ -268,6 +268,259 @@ test('you can shoot under a wagon but not walk under it', () => {
   assert.ok(Math.abs(p.x) >= 1.35 + 0.35);
 });
 
+/* ---------- moving ---------- */
+
+const box = (g, list) => { g.solids = CS.makeSolids(list.map((p) => ({ rot: 0, size: 1, ...p }))); g.grid.rebuild(g.solids); };
+
+test('sprinting is faster, only forwards, and not while you look through a scope', () => {
+  const far = (ctl, load) => { const s = setup({ load }); if (load) s.p.aim(true); s.run(2, ctl); return Math.hypot(s.p.x, s.p.z); };
+  const walk = far({ x: 0, y: 1 }), run = far({ x: 0, y: 1, run: true });
+  assert.ok(run > walk * 1.5 && run < walk * 1.7, `${walk.toFixed(1)} m walking, ${run.toFixed(1)} m sprinting`);
+  assert.ok(Math.abs(far({ x: 0, y: -1, run: true }) - far({ x: 0, y: -1 })) < 0.01, 'not backwards');
+  assert.ok(far({ x: 0, y: 1, run: true }, { primary: 'sniper' }) < walk * 0.6, 'not while scoped');
+});
+
+test('a jump goes up about 1.3 m and comes down again, once per press', () => {
+  const { p, run, count } = setup();
+  let top = 0, eye = 0;
+  p.jump();
+  run(2, undefined, () => { top = Math.max(top, p.y); eye = Math.max(eye, p.eye); });
+  assert.ok(top > 1.15 && top < 1.4, 'height ' + top.toFixed(2));
+  assert.ok(Math.abs(eye - top - 1.45) < 1e-9, 'you see from up there');
+  assert.equal(p.y, 0);
+  assert.equal(count('jump'), 1);
+  p.jump(); run(0.3); p.jump(); run(1.5);
+  assert.equal(count('jump'), 2, 'no jumping in the air');
+});
+
+test('you can jump onto a crate, stand on it, and walk off the other side', () => {
+  const { g, p, run } = setup();
+  box(g, [{ kind: 'crate', x: 0, z: -2.4, size: 1.35 }]);
+  run(1.2, { x: 0, y: 1 });
+  assert.ok(p.z > -1.5 && p.y === 0, 'walking alone is stopped by it');
+  p.jump();
+  run(0.9, { x: 0, y: 0.6 });
+  assert.ok(Math.abs(p.y - 1.35) < 1e-6 && p.grounded, 'standing at ' + p.y.toFixed(2));
+  run(0.5);
+  assert.ok(Math.abs(p.y - 1.35) < 1e-6, 'and staying there');
+  run(1.5, { x: 0, y: 1 });
+  assert.equal(p.y, 0);
+  assert.ok(p.z < -3.4, 'down on the far side');
+});
+
+test('trees, lamps and pillars cannot be stood on', () => {
+  const { g, p, run } = setup();
+  box(g, [{ kind: 'tree', x: 0, z: 0 }]);
+  Object.assign(p, { x: 0, z: 0, y: 4, grounded: false });
+  run(2);
+  assert.equal(p.y, 0);
+  assert.ok(Math.hypot(p.x, p.z) > 0.5, 'beside the trunk');
+});
+
+test('tyres throw you onto a roof', () => {
+  const { g, p, run, count } = setup();
+  box(g, [{ kind: 'tyres', x: 0, z: -1.6 }, { kind: 'bus', x: 0, z: -3.9, rot: Math.PI / 2 }]);
+  p.jump();
+  run(0.5, { x: 0, y: 0.9 });
+  run(0.5, { x: 0, y: 0 });
+  assert.ok(count('spring') >= 1, 'bounced');
+  let top = 0;
+  run(1.8, { x: 0, y: 0.6 }, () => { top = Math.max(top, p.y); });
+  assert.ok(top > 3, 'height ' + top.toFixed(2));
+  assert.ok(Math.abs(p.y - 2.97) < 1e-6, 'standing at ' + p.y.toFixed(2));
+});
+
+/* What can be reached by jumping from thing to thing, starting on the ground. */
+for (const world of CS.PLACES) test(world + ': there is a way up onto every roof', () => {
+  const g = new CS.Game({ world }), tops = g.solids.filter((s) => !s.tall && !s.blast), up = new Map();
+  const gap = (a, b) => { let low = 99; for (let i = 0; i < 24; i++) for (const k of [0, 0.5, 1]) { const t = i * 0.2618, x = a.x + Math.sin(t) * a.hw * k, z = a.z + Math.cos(t) * a.hd * k, dx = x - b.x, dz = z - b.z, u = Math.max(0, Math.abs(dx * b.c - dz * b.s) - b.hw), v = Math.max(0, Math.abs(dx * b.s + dz * b.c) - b.hd); low = Math.min(low, Math.hypot(u, v)); } return low; };
+  for (const s of tops) if (s.y0 < 0.2 && s.y1 <= 1.6) up.set(s, 'the ground');
+  for (let more = true; more; ) {
+    more = false;
+    for (const a of [...up.keys()]) for (const b of tops) if (!up.has(b) && b.y1 - a.y1 <= (a.bounce ? 3.1 : 1.55) && gap(a, b) < (a.bounce ? 2.2 : 1.7)) { up.set(b, a.kind); more = true; }
+  }
+  const missed = tops.filter((s) => !up.has(s));
+  console.log(`   ${world}: ${up.size} of ${tops.length} tops can be reached` + (missed.length ? ', not: ' + missed.map((s) => `${s.kind} ${s.y1.toFixed(1)} m at ${s.x.toFixed(0)},${s.z.toFixed(0)}`).join('; ') : ''));
+  for (const s of tops) if (/bus|car|van|container|wagon|house/.test(s.kind)) assert.ok(up.has(s), `no way onto the ${s.kind} at ${s.x.toFixed(1)}, ${s.z.toFixed(1)}`);
+});
+
+test('standing on a roof is no hiding place: zombies climb up and hit you', () => {
+  for (const [kind, high] of [['car', 1.38], ['bus', 2.97], ['container', 2.59]]) for (const foe of ['zombie', 'runner', 'brute']) {
+    const { g, p, run, count } = setup({ world: 'arena' });
+    box(g, [{ kind, x: 0, z: -4 }]);
+    g.phase = 'fight'; g.queue = ['zombie']; g.spawnIn = 999;
+    Object.assign(p, { x: 0, z: -4, y: high, hp: 1e6, maxHp: 1e6 });
+    const f = put(g, foe, 3, 3);
+    let at = 0;
+    run(24, undefined, (t) => { if (!at && count('ouch')) at = t; });
+    assert.ok(Math.abs(p.y - high) < 0.01, 'still up there');
+    assert.ok(count('ouch') >= 2, `${foe} never got to the top of the ${kind}: at ${f.x.toFixed(1)}, ${f.z.toFixed(1)}, height ${f.up.toFixed(1)}`);
+  }
+  /* And once you hop down, so do they. */
+  const { g, p, run } = setup({ world: 'arena' });
+  box(g, [{ kind: 'bus', x: 0, z: -4 }]);
+  g.phase = 'fight'; g.queue = ['zombie']; g.spawnIn = 999;
+  Object.assign(p, { x: 0, z: -4, y: 2.97, hp: 1e6, maxHp: 1e6 });
+  const f = put(g, 'zombie', 2, 1.5);
+  run(19);
+  assert.ok(f.up > 2.9, 'on the roof at ' + f.up.toFixed(2));
+  Object.assign(p, { x: 5, z: 6, y: 0 });
+  run(14);
+  assert.equal(f.up, 0);
+  assert.ok(Math.hypot(f.x - p.x, f.z - p.z) < 2);
+});
+
+test('drones and the bot can hit you up there too', () => {
+  const a = setup();
+  a.g.phase = 'fight'; a.g.queue = ['zombie']; a.g.spawnIn = 999;
+  box(a.g, [{ kind: 'crate', x: 0, z: 0, size: 1.35 }]);
+  a.p.y = 1.35;
+  put(a.g, 'drone', 0, -7).next = 0;
+  a.run(3);
+  assert.ok(a.count('ouch') >= 1, 'drone');
+  const b = setup({ mode: 'duel' });
+  box(b.g, [{ kind: 'crate', x: 0, z: 0, size: 1.35 }]);
+  b.p.y = 1.35;
+  b.g.spawn('human', { x: 0, z: -9 });
+  b.run(20);
+  assert.ok(b.count('ouch') >= 1, 'bot');
+});
+
+/* ---------- weapons ---------- */
+
+test('changing weapons: every one in turn, and each keeps its own bullets', () => {
+  const { p, run, log } = setup();
+  assert.deepEqual(p.arsenal, ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'katana', 'knife']);
+  p.cool = 0; p.fire(level(p)); p.cool = 0; p.fire(level(p));
+  const seen = [];
+  for (let i = 0; i < 7; i++) { p.browse(1); seen.push(p.gun.id); run(0.1); }
+  assert.deepEqual(seen, ['shotgun', 'sniper', 'pistol', 'revolver', 'katana', 'knife', 'rifle']);
+  assert.equal(p.gun.mag, 28, 'no free refill');
+  p.browse(-1);
+  assert.equal(p.gun.id, 'knife');
+  p.swap('sniper');
+  assert.equal(p.gun.id, 'sniper');
+  assert.equal(p.guns[0].id, 'sniper');
+  assert.equal(p.guns.length, 3);
+  assert.equal(log.filter((e) => e[0] === 'equip').length, 9);
+  p.swap('rocket');
+  assert.equal(p.gun.id, 'sniper', 'no rocket launcher until you find one');
+});
+
+test('the rocket launcher: three rockets, a huge blast, then back to your gun', () => {
+  const { g, p, run, count } = setup();
+  p.equip(1);
+  g.addDrop({ id: 5, type: 'rocket', x: 0.5, z: 0 });
+  run(0.6);
+  assert.equal(p.gun.id, 'rocket');
+  assert.ok(p.arsenal.includes('rocket'));
+  const pack = [-1.5, 0, 1.5].map((x) => put(g, 'brute', x, -9));
+  assert.ok(p.fire(level(p)));
+  run(0.6);
+  assert.equal(count('blast'), 1);
+  assert.ok(pack.every((f) => f.dead), 'one rocket clears a group of brutes');
+  assert.equal(p.hp, 100, 'it does not hurt you');
+  for (let i = 0; i < 2; i++) { run(1.8); assert.ok(p.fire(level(p)), 'rocket ' + (i + 2)); }
+  run(1.2);
+  assert.equal(p.gun.id, 'pistol');
+  assert.equal(p.guns.length, 3);
+  assert.equal(count('spent'), 1);
+  assert.ok(!p.arsenal.includes('rocket'));
+  /* Close to a wall it goes off on this side of it. */
+  const near = setup();
+  box(near.g, [{ kind: 'container', x: 0, z: -3.6 }]);
+  near.p.gain('rocket'); near.p.cool = 0; near.p.fire(level(near.p));
+  let at = null;
+  near.g.on((t, d) => { if (t === 'blast') at = d; });
+  near.run(0.5);
+  assert.ok(at && at.z > -0.7, 'blast on your side');
+});
+
+for (const world of [...CS.PLACES, 'camera']) test(world + ': the rocket launcher turns up exactly twice, waits for you, and is within reach', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const { g, p, log } = setup({ world, bare: false, seed });
+    p.hp = p.maxHp = 1e9;
+    g.clock = 0.1;
+    g.on((t) => { if (t === 'cleared') g.clock = 0.1; });
+    for (let i = 0; i < 60 * 200 && g.wave < 8; i++) { g.step(DT); for (const f of g.foes) if (f.state !== 'rise') g.kill(f, {}); if (i % 60 === 0) g.spawnIn = 0; }
+    assert.equal(g.wave, 8);
+    const got = log.filter((e) => e[0] === 'drop' && e[1].drop.type === 'rocket').map((e) => e[1].drop);
+    assert.equal(got.length, 2);
+    for (const d of got) {
+      assert.ok(g.solids.every((s) => s.y0 > 1.5 || !CS.rays.covers(s, d.x, d.z, 0.3)), 'not inside anything');
+      const far = Math.hypot(d.x - p.x, d.z - p.z);
+      assert.ok(far > 1.5 && far < 13, 'a short run away: ' + far.toFixed(1));
+      assert.ok(g.drops.includes(d), 'still there waves later');
+    }
+  }
+});
+
+/* ---------- duels ---------- */
+
+test('a duel is five rounds, with 3, 2, 1 before each and everyone back at full strength', () => {
+  const { g, p, log, count, run } = setup({ mode: 'duel', rounds: CS.DUEL_ROUNDS, world: 'arena', bare: false });
+  g.spawn('human', { x: -1.2, z: -9.4 }, { name: 'Rook', look: 3 });
+  const plan = ['won', 'lost', 'won', 'won', 'lost'];
+  plan.forEach((how, i) => {
+    const before = count('count');
+    for (let t = 0; g.phase !== 'fight' && t < 12; t += DT) { p.step(DT, { x: 0, y: 0 }); g.step(DT); }
+    assert.equal(g.phase, 'fight', 'round ' + (i + 1) + ' starts');
+    assert.equal(g.round, i + 1);
+    assert.deepEqual(log.filter((e) => e[0] === 'count').slice(before).map((e) => e[1].n), [3, 2, 1]);
+    assert.equal(p.hp, 100);
+    assert.equal(p.gun.mag, 30);
+    assert.equal(g.foes.length, 1);
+    assert.equal(g.foes[0].name, 'Rook');
+    assert.equal(g.foes[0].hp, 100);
+    assert.ok(Math.hypot(p.x - g.foes[0].x, p.z - g.foes[0].z) > 12, 'at opposite ends');
+    p.cool = 0; p.fire(level(p));
+    if (how === 'won') g.hurtFoe(g.foes[0], 500, { by: 'me' }); else p.hurt(500, 0, 0);
+    p.step(DT, { x: 0, y: 0 }); g.step(DT);
+    assert.equal(g.ends[i], how);
+    if (i < 4) { assert.equal(g.phase, 'rest'); assert.equal(p.fire(level(p)), false, 'nobody shoots between rounds'); }
+  });
+  assert.equal(g.phase, 'over');
+  assert.equal(count('match'), 1);
+  assert.equal(count('round'), 5);
+  assert.equal(g.won, 3); assert.equal(g.lost, 2);
+  run(8);
+  assert.equal(count('go'), 5, 'no sixth round');
+  assert.equal(count('drop'), 0, 'and never a rocket launcher');
+});
+
+test('a duel with an older app is still a single round', () => {
+  const { g, p, count, run } = setup({ mode: 'duel' });
+  g.spawn('human', { x: 0, z: -9 }, { name: 'Rook' });
+  run(5);
+  g.hurtFoe(g.foes[0], 500, { by: 'me' });
+  run(1);
+  assert.equal(g.phase, 'over');
+  assert.equal(count('match'), 1);
+  assert.ok(p.alive);
+});
+
+test('two phones: the quicker one waits at 3, and going down together is a draw', () => {
+  const { g, p, run, log } = setup({ mode: 'duel', rounds: 5 });
+  g.spawn('human', { x: 0, z: -9 }, { id: 'rival', remote: true, name: 'Ann' });
+  g.wait = true;
+  run(6);
+  assert.equal(g.phase, 'rest');
+  assert.ok(!log.some((e) => e[0] === 'count' && e[1].n < 3));
+  g.wait = false;
+  run(3.2);
+  assert.equal(g.phase, 'fight');
+  p.hurt(500, 0, 0);
+  run(0.1);
+  assert.equal(g.lost, 1);
+  g.drawn(1);
+  assert.equal(g.lost, 0); assert.equal(g.won, 0);
+  run(3);
+  assert.equal(g.round, 2);
+  assert.equal(g.foes.length, 1);
+  assert.equal(g.foes[0].id, 'rival');
+  assert.ok(p.alive && p.hp === 100);
+});
+
 test('names are tidied', () => {
   assert.equal(CS.cleanName('  Ada<script>  '), 'Adascript');
   assert.equal(CS.cleanName('\u202eabc\u0000'), 'abc');
@@ -292,7 +545,7 @@ test('saved progress: odd things are put right', () => {
   const s = CS.tidySave({ best: { wave: 4, score: 1200 }, total: { kills: 'x', duels: -3, games: 2.4 }, got: ['A', 'A', 5], look: 99, loadout: { primary: 'spoon' }, when: 'now' });
   assert.deepEqual(s.best, { wave: 4, score: 1200, at: 4 });
   assert.deepEqual(s.total, { kills: 0, duels: 0, games: 2 });
-  assert.deepEqual(s.got, ['A']);
+  assert.deepEqual(s.got, ['A', 'uzi3'], 'wave 4 was reached, so that mission is done');
   assert.equal(s.look, 0);
   assert.equal(s.loadout.primary, none.loadout.primary);
   assert.equal(s.when, 0);
@@ -304,8 +557,112 @@ test('the same account on two phones keeps the best of both', () => {
   for (const m of [CS.mergeSaves(a, b), CS.mergeSaves(b, a)]) {
     assert.deepEqual(m.best, { wave: 9, score: 4000, at: 6 });
     assert.deepEqual(m.total, { kills: 50, duels: 3, games: 9 });
-    assert.deepEqual([...m.got].sort(), ['First Blood', 'Survivor']);
+    assert.deepEqual([...m.got].sort(), ['First Blood', 'Survivor', 'crossbow3', 'uzi3']);
     assert.equal(m.look, 5);
   }
   assert.deepEqual(CS.mergeSaves(a, {}).best, a.best);
+});
+
+/* ---------- missions and guns you unlock ---------- */
+
+test('a gun you have not unlocked is nowhere to be found', () => {
+  const { p } = setup({ load: { primary: 'lmg', secondary: 'uzi' } });
+  assert.equal(p.guns[0].id, 'rifle');
+  assert.equal(p.guns[1].id, 'pistol');
+  for (const id of CS.EARNED) { assert.ok(!p.arsenal.includes(id)); p.swap(id); assert.notEqual(p.gun.id, id); }
+});
+
+test('unlocked guns can be carried, picked and fired', () => {
+  for (const id of CS.EARNED) {
+    const slot = CS.SLOTS.findIndex((s) => s.picks.includes(id)), { g, p, run } = setup({ load: { [CS.SLOTS[slot].id]: id, earned: [id] } });
+    p.equip(slot);
+    run(0.4);
+    assert.equal(p.gun.id, id);
+    const f = put(g, 'zombie', 0, -5);
+    assert.ok(p.fire(level(p)), id + ' fires');
+    assert.ok(f.hp < f.max, id + ' does damage');
+    p.gun.mag = 0;
+    assert.ok(p.reloading > 0 || p.reload(), id + ' reloads');
+    run(4);
+    assert.equal(p.gun.mag, p.gun.def.mag, id + ' is full again');
+  }
+});
+
+test('a gun you unlock while playing is there at once, in its place in the row', () => {
+  const { p } = setup();
+  p.own('uzi');
+  assert.deepEqual(p.arsenal, ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'uzi', 'katana', 'knife']);
+  p.swap('uzi');
+  assert.equal(p.gun.id, 'uzi');
+});
+
+test('an empty Uzi hands over to the pistol, which never runs dry', () => {
+  const { p, run } = setup({ load: { secondary: 'uzi', earned: ['uzi'] } });
+  for (const g of [p.guns[0], p.guns[1]]) g.mag = g.spare = 0;
+  p.cool = 0;
+  p.fire(level(p));
+  run(0.5);
+  assert.equal(p.gun.id, 'pistol');
+  assert.ok(p.fire(level(p)));
+});
+
+test('ammo crates help every gun a fair amount', () => {
+  const { p } = setup({ load: { primary: 'lmg', earned: CS.EARNED } });
+  for (const g of Object.values(p.bag)) g.spare = Math.min(g.spare, 0);
+  p.gain('ammo');
+  assert.equal(p.bag.lmg.spare, 100);
+  assert.equal(p.bag.crossbow.spare, 10);
+  assert.equal(p.bag.rifle.spare, 60);
+  assert.equal(p.bag.sniper.spare, 10);
+});
+
+test('missions: finishing all of them unlocks the gun, and it stays unlocked', () => {
+  const save = (more) => CS.tidySave({ total: { kills: 75 }, tally: { heads: 24 }, best: { wave: 4 }, loadout: { secondary: 'uzi' }, ...more });
+  const near = save();
+  assert.deepEqual(CS.progressOf('uzi', near).map((m) => m.done), [true, false, true]);
+  assert.equal(CS.progressOf('uzi', near)[1].at, 24);
+  assert.deepEqual(CS.earnedGuns(near), []);
+  assert.equal(near.loadout.secondary, 'pistol', 'a locked gun cannot be chosen');
+  const got = save({ tally: { heads: 25 } });
+  assert.deepEqual(CS.earnedGuns(got), ['uzi']);
+  assert.equal(got.loadout.secondary, 'uzi');
+  /* An older version of the app forgets the counting, but keeps the list of awards. */
+  const { tally, ...older } = got;
+  older.total = { kills: 0, duels: 0, games: 0 }; older.best = { wave: 0, score: 0, at: 0 };
+  assert.deepEqual(CS.earnedGuns(CS.tidySave(older)), ['uzi']);
+});
+
+test('missions: ten awards unlock the gold revolver', () => {
+  const names = CS.AWARDS.map(([n]) => n);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(!CS.earnedGuns(CS.tidySave({ got: names.slice(0, 9) })).includes('gold'));
+  assert.ok(CS.earnedGuns(CS.tidySave({ got: names.slice(0, 10) })).includes('gold'));
+  assert.equal(CS.awardsIn([...names.slice(0, 3), 'uzi1', 'crossbow2']), 3, 'missions are not counted as awards');
+});
+
+test('missions: every one can be counted, and everything fits in a saved account', () => {
+  const known = [...CS.TALLY, 'kills', 'duels', 'games', 'wave', 'awards'];
+  for (const [id, list] of Object.entries(CS.MISSIONS)) { assert.ok(CS.WEAPONS[id].earn); for (const m of list) { assert.ok(known.includes(m.k), m.k); assert.ok(m.n > 0 && m.text); } }
+  assert.deepEqual(Object.keys(CS.MISSIONS), CS.EARNED);
+  const all = CS.tidySave({ best: { wave: 1000, score: 1e7 }, total: { kills: 1e7, duels: 1e7, games: 1e7 }, tally: Object.fromEntries(CS.TALLY.map((k) => [k, 1e7])), got: CS.AWARDS.map(([n]) => n), loadout: { primary: 'crossbow', secondary: 'raygun' }, when: Date.now() });
+  assert.deepEqual(CS.earnedGuns(all), CS.EARNED);
+  /* The database takes 3000 letters, and older versions of the app keep the first 40 awards. */
+  assert.ok(JSON.stringify(all).length < 1500);
+  assert.ok(all.got.length <= 40);
+});
+
+test('missions: two phones on one account keep the most of each count', () => {
+  const m = CS.mergeSaves({ tally: { heads: 9, drones: 2 }, got: ['uzi1'] }, { tally: { heads: 4, drones: 7 }, got: ['Survivor'] });
+  assert.equal(m.tally.heads, 9);
+  assert.equal(m.tally.drones, 7);
+  assert.ok(m.got.includes('uzi1') && m.got.includes('Survivor'));
+});
+
+test('only what you beat from on top of something counts as up high', () => {
+  const { p } = setup();
+  assert.ok(!p.high);
+  p.y = 1; p.grounded = false;
+  assert.ok(!p.high, 'an ordinary jump does not count');
+  p.grounded = true;
+  assert.ok(p.high);
 });

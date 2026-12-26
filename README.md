@@ -1,6 +1,6 @@
 # Camera Shooter
 
-A first-person wave shooter in a foggy wasteland, at a snowed-in railway station, or in your own room through the camera.
+A first-person wave shooter in a foggy wasteland, at a snowed-in railway station, in a desert town, or in your own room through the camera.
 It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 | Folder | What is in it |
@@ -10,6 +10,21 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 | `android/` | The Android app: a full-screen window around `web/`. |
 | `online/database.rules.json` | The safety rules for friends, accounts and the leaderboard. |
 | `test/` | Tests for the game's rules and the online rules. |
+
+## What is in the game
+
+- **Waves:** alone or with friends, an upgrade after every wave and a boss every fifth one. A rocket launcher turns up in waves 2 and 4.
+- **Duels:** five rounds against a friend or a bot, with 3, 2, 1 before each. Whoever wins more rounds wins. No rocket launcher here.
+- **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you.
+- **Missions:** finish the missions of a gun and you keep it: Uzi, crossbow, machine gun and ray gun. Ten awards unlock the gold revolver.
+
+| | Phone | Computer |
+|---|---|---|
+| Sprint | running person (tap on, tap off) | hold Left Shift |
+| Jump | arrow pointing up | Space |
+| Next weapon | the two arrows, or pick one from the row | E |
+
+The missions, awards and every weapon's numbers are in `web/js/data.js`.
 
 ## Put it online
 

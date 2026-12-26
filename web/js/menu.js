@@ -14,7 +14,7 @@
     speed: 'M3 4h9l1 8 6.500 2.600a2.500 2.500 0 0 1 1.500 2.300V20H3zm2.500 11.500V18h13v-1.100L13 14.600z',
     medal: 'M12 9a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zm0 3 1.100 2.300 2.500.3-1.800 1.700.5 2.500-2.300-1.200-2.300 1.200.5-2.500-1.800-1.700 2.500-.3zM5 2h4.500l2 5a9 9 0 0 0-3.300.9zm14 0h-4.500l-1.600 4 .9 1.200c.7.100 1.400.400 2 .700z',
   };
-  const AWARDS = [['First Blood', 'Beat your first enemy'], ['Headhunter', '10 headshots in one game'], ['Survivor', 'Reach wave 5'], ['Slayer', '50 kills in one game'], ['Squad Up', 'Play with a friend']];
+  const LOCK = 'M12 2a5 5 0 0 0-5 5v3H5v12h14V10h-2V7a5 5 0 0 0-5-5zm-2.500 8V7a2.500 2.500 0 0 1 5 0v3zM12 13a2 2 0 0 1 1 3.700V19h-2v-2.300A2 2 0 0 1 12 13z';
 
   CS.Menu = class Menu {
     constructor(app) {
@@ -24,6 +24,7 @@
       const { set } = app;
 
       for (const b of document.querySelectorAll('[data-to]')) b.addEventListener('click', () => { app.sound.wake(); this.tap(); this.open(b.dataset.to); });
+      $('next').addEventListener('click', (e) => { app.sound.wake(); this.tap(); this.open(e.currentTarget.dataset.go); });
       for (const b of document.querySelectorAll('.back')) b.addEventListener('click', () => { this.tap(); this.back(); });
       const click = (id, fn) => $(id).addEventListener('click', () => { app.sound.wake(); this.tap(); fn(); });
       click('play', () => app.play());
@@ -132,7 +133,7 @@
     record() { const { best } = this.app.set; $('record').textContent = best.wave ? `Best run: wave ${best.wave}, ${best.score.toLocaleString('en')} points.` : CS.MAPS[this.app.place].line; }
 
     rack() {
-      const { set, pics } = this.app, box = $('rack');
+      const { set, pics } = this.app, box = $('rack'), save = this.app.progress(), mine = CS.earnedGuns(save);
       box.textContent = '';
       for (const s of CS.SLOTS) {
         const row = make('div', { className: 'slot' });
@@ -140,6 +141,17 @@
         row.setAttribute('aria-label', s.name);
         for (const id of s.picks) {
           const w = CS.WEAPONS[id], b = make('button', {}, make('img', { src: pics[id], alt: '' }), make('b', { textContent: w.name }), make('span', { textContent: w.blurb }));
+          if (w.earn && !mine.includes(id)) {
+            /* Not yours yet: it takes you to its missions instead. */
+            const list = CS.progressOf(id, save);
+            b.className = 'locked';
+            b.prepend(icon(LOCK));
+            b.lastChild.textContent = list.length > 1 ? `${list.filter((m) => m.done).length} of ${list.length} missions` : `${list[0].at} of ${list[0].n} awards`;
+            b.setAttribute('aria-label', `${w.name}, locked. See its missions`);
+            b.addEventListener('click', () => { this.app.sound.wake(); this.tap(); this.open('awards'); $('gun-' + id).scrollIntoView({ block: 'center' }); });
+            row.append(b);
+            continue;
+          }
           b.setAttribute('role', 'radio');
           b.dataset.v = id;
           row.append(b);
@@ -157,9 +169,19 @@
     }
 
     awards() {
-      const { set, got } = this.app, ul = $('awardlist'), dl = $('stats');
-      ul.textContent = dl.textContent = '';
-      for (const [name, how] of AWARDS) ul.append(make('li', { className: got.includes(name) ? 'got' : '' }, icon(ICON.medal), make('b', { textContent: name }), make('span', { textContent: how })));
+      const { set, got, pics } = this.app, guns = $('guns'), ul = $('awardlist'), dl = $('stats'), save = this.app.progress();
+      guns.textContent = ul.textContent = dl.textContent = '';
+      for (const id of CS.EARNED) {
+        const w = CS.WEAPONS[id], list = CS.progressOf(id, save), left = list.filter((m) => !m.done).length, jobs = make('ul');
+        for (const m of list) {
+          const bar = make('i');
+          bar.style.transform = `scaleX(${Math.min(1, m.at / m.n)})`;
+          jobs.append(make('li', { className: m.done ? 'done' : '' }, make('span', { textContent: m.text }), make('b', { textContent: m.done ? 'Done' : m.n > 1 ? `${m.at.toLocaleString('en')} / ${m.n}` : 'Not yet' }), make('div', {}, bar)));
+        }
+        guns.append(make('li', { id: 'gun-' + id, className: left ? '' : 'got' }, make('img', { src: pics[id], alt: '' }), make('div', {}, make('h3', { textContent: w.name }), make('span', { textContent: left ? w.blurb : 'Unlocked. Choose it in Weapons.' })), jobs));
+      }
+      $('awardhead').textContent = `Awards: ${CS.awardsIn(got)} of ${CS.AWARDS.length}`;
+      for (const [name, how] of CS.AWARDS) ul.append(make('li', { className: got.includes(name) ? 'got' : '' }, icon(ICON.medal), make('b', { textContent: name }), make('span', { textContent: how })));
       for (const [k, v] of [['Best wave', set.best.wave], ['Best score', set.best.score], ['Kills', set.total.kills], ['Duels won', set.total.duels]]) dl.append(this.fact(k, v));
     }
     /* ---------- accounts and the leaderboard ---------- */
@@ -183,7 +205,7 @@
       if (fresh && !$('user').value && !CS.nameFault(typed)) $('user').value = typed;
       $('myname').textContent = a.name;
       dl.textContent = '';
-      for (const [k, v] of [['Best score', set.best.score], ['Best wave', set.best.wave], ['Awards', got.length]]) dl.append(this.fact(k, v));
+      for (const [k, v] of [['Best score', set.best.score], ['Best wave', set.best.wave], ['Awards', CS.awardsIn(got)]]) dl.append(this.fact(k, v));
     }
     async leaders() {
       const { account: a, set } = this.app, ol = $('board'), note = $('boardnote'), go = (this.asks = (this.asks || 0) + 1);
@@ -227,7 +249,21 @@
       const dl = $('result');
       dl.textContent = '';
       for (const [k, v] of facts) dl.append(this.fact(k, v));
+      this.next();
       this.show('over');
+    }
+
+    /* Under the score: the gun you just unlocked, or the one you are closest to. */
+    next() {
+      const { app } = this, b = $('next'), save = app.progress(), news = app.unlocked || [], fresh = news[news.length - 1];
+      const far = (list) => list.reduce((k, m) => k + Math.min(1, m.at / m.n), 0) / list.length;
+      const all = CS.EARNED.map((id) => ({ id, list: CS.progressOf(id, save) })).filter((g) => g.list.some((m) => !m.done)).sort((x, y) => far(y.list) - far(x.list)), id = fresh || (all[0] && all[0].id);
+      b.hidden = !id;
+      if (!id) return;
+      const w = CS.WEAPONS[id], todo = fresh ? null : all[0].list.filter((m) => !m.done).sort((x, y) => y.at / y.n - x.at / x.n)[0];
+      b.textContent = '';
+      b.append(make('img', { src: app.pics[id], alt: '' }), make('b', { textContent: fresh ? 'You unlocked: ' + news.map((n) => CS.WEAPONS[n].name).join(', ') : 'Next gun: ' + w.name }), make('span', { textContent: fresh ? 'Choose it in Weapons.' : `${todo.text}${todo.n > 1 ? `, ${todo.at.toLocaleString('en')} so far` : ''}.` }));
+      b.dataset.go = fresh ? 'arms' : 'awards';
     }
 
     /* ---------- friends ---------- */

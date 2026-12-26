@@ -184,7 +184,7 @@
     clearOn(solid) { this.solid.forEach((s, i) => { if (s && s === solid) { this.mesh.setMatrixAt(i, this.zero); this.solid[i] = null; } }); this.mesh.instanceMatrix.needsUpdate = true; }
   }
 
-  const METAL = new Set(['bus', 'car', 'van', 'barrel', 'wagon', 'container', 'lamp']);
+  const METAL = new Set(['bus', 'car', 'van', 'barrel', 'wagon', 'container', 'lamp']), DUSTY = new Set(['house', 'adobe', 'well', 'blocks', 'pillar', 'sandbags']);
   const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02] };
 
   CS.Fx = class Fx {
@@ -261,11 +261,23 @@
     }
     shell(x, y, z, right, onland) { this.shells.add({ x, y, z, vx: right[0] * rand(1.4, 2.4) + rand(-0.3, 0.3), vy: rand(1.4, 2.4), vz: right[1] * rand(1.4, 2.4) + rand(-0.3, 0.3), rz: 1.57, onland }); }
 
+    /* The ray gun: one bright line from end to end that burns out. */
+    beam(from, to, color = [0.7, 2.8, 1.3]) {
+      const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(...d);
+      if (len < 0.3) return;
+      const line = (size, a, life, c) => this.lit.add({ x: from[0] + d[0] / 2, y: from[1] + d[1] / 2, z: from[2] + d[2] / 2, lx: d[0], ly: d[1], lz: d[2], size, life, r: c[0], g: c[1], b: c[2], a, cell: CELL.line, spin: 0, fade: 1.5 });
+      line(0.09, 0.5, 0.24, color);
+      line(0.026, 1, 0.15, [2.4, 3, 2.6]);
+      this.dot(to[0], to[1], to[2], 0.3, color, 1, 'flash');
+    }
+
     /* A bullet meets the world. */
     impact(at, wall) {
       const n = wall.n, s = wall.solid, k = s ? s.kind : 'ground', soft = k === 'ground' || k === 'snowbank', [x, y, z] = at;
       if (METAL.has(k)) { this.spark(x, y, z, n, 9, [3.4, 2, 0.8], 5.5); this.puff(x, y, z, n, 1, [0.3, 0.28, 0.25], 0.1, 0.25); this.glow(x, y, z, 0.35, [1.6, 0.9, 0.35], 0.8); }
-      else if (k === 'crate' || k === 'tree' || k === 'logs' || k === 'pine') { this.puff(x, y, z, n, 3, [0.33, 0.26, 0.18], 0.13, 0.42); this.chips(x, y, z, n, 2, 0.02); }
+      else if (k === 'crate' || k === 'tree' || k === 'logs' || k === 'pine' || k === 'stall' || k === 'palm' || k === 'cactus') { this.puff(x, y, z, n, 3, [0.33, 0.26, 0.18], 0.13, 0.42); this.chips(x, y, z, n, 2, 0.02); }
+      else if (DUSTY.has(k)) { this.puff(x, y, z, n, 4, [0.45, 0.33, 0.21], 0.16, 0.42); if (k !== 'sandbags') this.chips(x, y, z, n, 2, 0.02); }
+      else if (k === 'tyres') this.puff(x, y, z, n, 2, [0.1, 0.1, 0.1], 0.1, 0.3);
       else { this.puff(x, y, z, n, 3, soft ? this.soil : [0.4, 0.38, 0.35], soft ? 0.2 : 0.15, 0.42, soft ? 1.6 : 0.4); if (k !== 'snowbank') this.spark(x, y, z, n, 3, [2, 1.3, 0.6], 4); }
       if (!(this.world && this.world.real && !s)) this.holes.add(x, y, z, n, k === 'ground' ? 0.13 : 0.085, this.white, s);
     }
@@ -284,6 +296,7 @@
     splatter(foe) {
       const c = GOO[foe.kind];
       if (!c || (this.world && this.world.real)) return;
+      if ((foe.y || 0) > 0.3) return;
       this.splats.add(foe.x, 0.004, foe.z, [0, 1, 0], foe.kind === 'boss' ? 4.4 : foe.kind === 'brute' ? 2.2 : rand(1, 1.5), this.tone.setRGB(c[0] * 0.55, c[1] * 0.55, c[2] * 0.55));
     }
     /* Ash and embers as a body burns away. */
@@ -302,19 +315,40 @@
       for (let i = 0; i < 15 * this.many; i++) { const a = rand(0, 6.28), v = rand(1, 5.5) * big; this.lit.add({ x, y: y + rand(0.1, 0.5), z, vx: Math.sin(a) * v, vy: rand(1, 6) * big, vz: Math.cos(a) * v, life: rand(0.25, 0.62), size: rand(0.5, 1.1) * big, grow: 2.6 * big, drag: 4.5, r: 2.7, g: rand(0.75, 1.2), b: 0.17, a: 0.85, turn: rand(-0.4, 0.4), cell: CELL.smoke, fade: 1.6 }); }
       for (let i = 0; i < 20 * this.many; i++) { const a = rand(0, 6.28), v = rand(0.6, 4) * big, g = rand(0.035, 0.12); this.dull.add({ x, y: y + rand(0.1, 0.6), z, vx: Math.sin(a) * v, vy: rand(0.6, 3.6) * big, vz: Math.cos(a) * v, life: rand(1.1, 2.6), size: rand(0.5, 1) * big, grow: 1.1 * big, drag: 2.3, r: g * 1.1, g, b: g * 0.92, a: 0.62, turn: rand(-0.12, 0.12), cell: CELL.smoke, fade: 2 }); }
       this.spark(x, y + 0.3, z, [0, 0.6, 0], 34, [3.6, 1.8, 0.5], 11 * big);
-      if (!(this.world && this.world.real)) this.splats.add(x, 0.005, z, [0, 1, 0], 3.2 * big, this.tone.setRGB(0.008, 0.007, 0.006));
+      if (!(this.world && this.world.real) && y < 1.2) this.splats.add(x, 0.005, z, [0, 1, 0], 3.2 * big, this.tone.setRGB(0.008, 0.007, 0.006));
       this.chips(x, 0.2, z, [0, 1, 0], Math.round(12 * this.many), 0.09);
     }
     dirt(x, z, power = 1) {
       this.puff(x, 0.1, z, [0, 0.8, 0], 5 * power, this.soil, 0.42 * power, 0.5, 1.2);
       this.chips(x, 0.1, z, [0, 1, 0], Math.round(5 * power), 0.05);
     }
-    slam(x, z, radius) {
-      for (let i = 0; i < 18 * this.many; i++) { const a = (i / 18) * 6.28 + rand(-0.2, 0.2), v = radius * 2.3; this.dull.add({ x: x + Math.sin(a) * 0.6, y: 0.15, z: z + Math.cos(a) * 0.6, vx: Math.sin(a) * v, vy: rand(0.2, 1.1), vz: Math.cos(a) * v, life: rand(0.6, 1.2), size: 0.5, grow: 1.3, drag: 3.2, r: this.soil[0] * 1.1, g: this.soil[1] * 1.1, b: this.soil[2] * 1.1, a: 0.55, cell: CELL.smoke, fade: 1.6 }); }
-      this.chips(x, 0.1, z, [0, 1, 0], Math.round(9 * this.many), 0.08);
+    slam(x, z, radius, up = 0) {
+      for (let i = 0; i < 18 * this.many; i++) { const a = (i / 18) * 6.28 + rand(-0.2, 0.2), v = radius * 2.3; this.dull.add({ x: x + Math.sin(a) * 0.6, y: up + 0.15, z: z + Math.cos(a) * 0.6, vx: Math.sin(a) * v, vy: rand(0.2, 1.1), vz: Math.cos(a) * v, life: rand(0.6, 1.2), size: 0.5, grow: 1.3, drag: 3.2, r: this.soil[0] * 1.1, g: this.soil[1] * 1.1, b: this.soil[2] * 1.1, a: 0.55, cell: CELL.smoke, fade: 1.6 }); }
+      this.chips(x, up + 0.1, z, [0, 1, 0], Math.round(9 * this.many), 0.08);
       this.shakeAt(x, z, radius * 0.24);
     }
     shakeAt(x, z, power) { const e = this.eye || { x: 0, z: 0 }; this.shake = Math.max(this.shake, clamp(power * (1 - Math.hypot(x - e.x, z - e.z) / 24), 0, 1.4)); }
+    /* Fire and smoke behind somebody who fires a rocket. */
+    backblast(x, y, z, d) {
+      for (let i = 0; i < 7 * this.many; i++) this.dull.add({ x, y, z, vx: -d[0] * rand(1, 5) + rand(-0.6, 0.6), vy: rand(-0.2, 0.8), vz: -d[2] * rand(1, 5) + rand(-0.6, 0.6), life: rand(0.6, 1.4), size: rand(0.2, 0.4), grow: 0.9, drag: 3, r: 0.42, g: 0.4, b: 0.37, a: 0.4, cell: CELL.smoke, spin: Math.random() });
+      this.spark(x, y, z, [-d[0], 0.2, -d[2]], 10, [3.2, 1.6, 0.5], 6);
+    }
+    rockets(list, dt) {
+      for (const r of list) {
+        const m = this.thing(r, 'missile'), v = Math.hypot(r.vx, r.vy, r.vz) || 1, d = [r.vx / v, r.vy / v, r.vz / v];
+        m.position.set(r.x, r.y, r.z);
+        m.rotation.order = 'YXZ';
+        m.rotation.set(Math.asin(clamp(d[1], -1, 1)), Math.atan2(-d[0], -d[2]), this.time * 9);
+        const tail = [r.x - d[0] * 0.2, r.y - d[1] * 0.2, r.z - d[2] * 0.2];
+        this.glow(tail[0], tail[1], tail[2], 1.5, [2.2, 1.05, 0.35], 0.9);
+        this.glow(tail[0], tail[1], tail[2], 0.4, [3.4, 2.6, 1.5], 1);
+        /* The trail is laid along the way it came, so it has no gaps at any speed. */
+        const step = 0.45, far = v * dt;
+        for (let q = r.trail || 0; q < far; q += step) this.dull.add({ x: tail[0] - d[0] * q, y: tail[1] - d[1] * q, z: tail[2] - d[2] * q, vx: rand(-0.25, 0.25), vy: rand(0, 0.4), vz: rand(-0.25, 0.25), life: rand(0.7, 1.5), size: rand(0.16, 0.26), grow: 0.5, drag: 1.5, r: 0.5, g: 0.48, b: 0.45, a: 0.42, cell: CELL.smoke, spin: Math.random() });
+        this.gunLight.position.set(tail[0], tail[1], tail[2]);
+        this.flash = Math.max(this.flash || 0, 1);
+      }
+    }
     healed(x, z) { for (let i = 0; i < 9; i++) this.lit.add({ x: x + rand(-0.5, 0.5), y: rand(0.7, 1.4), z: z + rand(-0.5, 0.5), vy: rand(0.4, 1.1), life: rand(0.5, 1), size: rand(0.05, 0.1), r: 0.35, g: 1.3, b: 0.55, a: 0.9, spin: 0, cell: CELL.cross }); }
 
     /* ---------- things in flight and on the ground ---------- */
@@ -326,6 +360,8 @@
       if (kind === 'health') { k.box(0.42, 0.28, 0.2, { color: '#b9b5a6', rough: 0.5, wear: 0.12, bevel: 0.035 }); for (const s of [1, -1]) { k.box(0.17, 0.055, 0.02, { at: [0, 0, s * 0.098], color: '#a32018', rough: 0.4, bevel: 0.004 }); k.box(0.055, 0.17, 0.02, { at: [0, 0, s * 0.098], color: '#a32018', rough: 0.4, bevel: 0.004 }); } k.tube([[-0.08, 0.13, 0], [-0.07, 0.19, 0], [0.07, 0.19, 0], [0.08, 0.13, 0]], 0.012, { color: '#2a2a28', seg: 6 }); }
       if (kind === 'ammo') { k.box(0.38, 0.25, 0.19, { color: '#4b5236', rough: 0.55, metal: 0.4, wear: 0.4, bevel: 0.014 }); k.box(0.4, 0.05, 0.21, { at: [0, 0.13, 0], color: '#41472f', rough: 0.55, metal: 0.4, wear: 0.4, bevel: 0.012 }); for (let i = 0; i < 5; i++) { k.can(0.016, 0.016, 0.1, { at: [-0.12 + i * 0.06, 0.19, 0], color: '#b98a3e', metal: 0.95, rough: 0.3, seg: 8 }); k.loft([[0, 0.014, 0.014], [0.045, 0.003, 0.003]], { at: [-0.12 + i * 0.06, 0.24, 0], color: '#8a4a2a', metal: 0.9, rough: 0.35, seg: 8 }); } k.box(0.2, 0.06, 0.01, { at: [0, 0.01, 0.097], color: '#c7a64a', rough: 0.6, bevel: 0.002 }); }
       if (kind === 'utility') { k.box(0.3, 0.3, 0.17, { color: '#5b5140', rough: 0.95, bevel: 0.05 }); k.box(0.32, 0.12, 0.19, { at: [0, 0.11, 0], color: '#4a4233', rough: 0.95, bevel: 0.03 }); k.box(0.05, 0.08, 0.02, { at: [0, 0.04, 0.095], color: '#9b8d62', metal: 0.8, rough: 0.4, bevel: 0.006 }); k.tube([[-0.13, 0.15, 0], [-0.1, 0.27, 0], [0.1, 0.27, 0], [0.13, 0.15, 0]], 0.016, { color: '#3a3327', seg: 6 }); }
+      if (kind === 'missile') CS.makeRocket(k);
+      if (kind === 'rocket') { CS.makeLauncher(k); k.place({ at: [0, 0.07, -0.41] }, () => CS.makeRocket(k, false)); }
       return (this.models[kind] = k.geometry());
     }
     thing(key, kind) {
@@ -346,14 +382,16 @@
       }
     }
     drops(list) {
-      const HUE = { health: [0.25, 1, 0.4], ammo: [1.1, 0.8, 0.25], utility: [0.35, 0.7, 1.3] };
+      const HUE = { health: [0.25, 1, 0.4], ammo: [1.1, 0.8, 0.25], utility: [0.35, 0.7, 1.3], rocket: [1.7, 0.72, 0.16] };
       for (const d of list) {
-        const m = this.thing(d, d.type), low = d.life < 5 && Math.sin(d.life * 11) < -0.2, k = Math.min(1, (25 - d.life) * 4);
+        const m = this.thing(d, d.type), low = d.life < 5 && Math.sin(d.life * 11) < -0.2, k = Math.min(1, d.age * 4), big = d.type === 'rocket';
         m.visible = !low;
-        m.position.set(d.x, 0.42 + Math.sin(this.time * 2.2 + d.x) * 0.05, d.z);
+        m.position.set(d.x, (big ? 0.7 : 0.42) + Math.sin(this.time * 2.2 + d.x) * 0.05, d.z);
         m.rotation.y = this.time * 1.1 + d.z;
-        m.scale.setScalar(k);
+        m.scale.setScalar(k * (big ? 1.7 : 1));
         const c = HUE[d.type];
+        /* Easy to spot from the other side of the map. */
+        if (big) { m.rotation.x = 0.35; this.glow(d.x, 0.75, d.z, 2.1, c, 0.4); this.lit.add({ x: d.x, y: 4.2, z: d.z, lx: 0, ly: 8.4, lz: 0, size: 0.6, r: c[0], g: c[1], b: c[2], a: 0.2, life: 0, cell: CELL.line, spin: 0 }); if (Math.random() < 0.3) this.lit.add({ x: d.x + rand(-0.6, 0.6), y: rand(0.1, 0.6), z: d.z + rand(-0.6, 0.6), vy: rand(0.5, 1.3), life: rand(0.6, 1.2), size: 0.03, r: 2.4, g: 1.2, b: 0.3, a: 0.9, cell: CELL.dot, spin: 0 }); continue; }
         if (!low) { this.glow(d.x, 0.45, d.z, 1.1, c, 0.32); this.lit.add({ x: d.x, y: 1.1, z: d.z, lx: 0, ly: 2.1, lz: 0, size: 0.24, r: c[0], g: c[1], b: c[2], a: 0.13, life: 0, cell: CELL.line, spin: 0 }); }
       }
     }
@@ -363,12 +401,12 @@
       for (let i = 1; i < 17; i++) { const t = (((i + (this.time * 3) % 1) / 17) * time); this.dot(o[0] + ((to[0] - o[0]) / time) * t, o[1] + vy * t - 6 * t * t, o[2] + ((to[2] - o[2]) / time) * t, 0.05, [1.5, 0.75, 0.28], 0.35 + 0.5 * (i / 17)); }
       const m = this.spot || (this.spot = this.makeSpot());
       m.visible = true;
-      m.position.set(to[0], 0.03, to[2]);
+      m.position.set(to[0], (this.floor ? this.floor(to[0], to[2], to[1]) : 0) + 0.03, to[2]);
       m.scale.setScalar(radius * (0.97 + Math.sin(this.time * 8) * 0.03));
     }
     makeSpot() { const m = new T.Mesh(new T.RingGeometry(0.94, 1, 40), new T.MeshBasicMaterial({ color: '#ff9a4a', transparent: true, opacity: 0.65, depthWrite: false, fog: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 24; this.group.add(m); return m; }
     /* Warns where a slam is about to land. */
-    warn(foe, radius, k) { for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; this.dot(foe.x + Math.sin(a) * radius * k, 0.05, foe.z + Math.cos(a) * radius * k, 0.09, [2, 0.35, 0.12], 0.5 * k); } }
+    warn(foe, radius, k) { for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; this.dot(foe.x + Math.sin(a) * radius * k, (foe.y || 0) + 0.05, foe.z + Math.cos(a) * radius * k, 0.09, [2, 0.35, 0.12], 0.5 * k); } }
 
     /* Call last, once everything for this frame has been added. */
     update(dt, eye) {

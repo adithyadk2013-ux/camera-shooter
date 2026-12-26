@@ -44,7 +44,7 @@
   function guard(k) { k.tube([[0, 0.004, -0.018], [0, -0.03, -0.024], [0, -0.034, -0.052], [0, -0.004, -0.064]], 0.0036, { ...GUNMETAL, seg: 5 }); k.tube([[0, 0.004, -0.036], [0, -0.014, -0.034], [0, -0.024, -0.04]], 0.003, { ...GUNMETAL, seg: 5 }); }
   const pipe = (k, r, z0, z1, y, look = GUNMETAL, r1 = r) => k.can(r, r1, Math.abs(z1 - z0), { at: [0, y, (z0 + z1) / 2], rot: [-Math.PI / 2, 0, 0], seg: 12, ...look });
 
-  /* ================= the nine weapons ================= */
+  /* ================= the weapons ================= */
 
   const BUILD = {
     rifle() {
@@ -155,9 +155,9 @@
       return { body, mag, slide, left, at: [0.085, -0.118, -0.44], turn: [0.01, 0.02, 0], muzzle: [0, 0.043, -0.18], eject: [0.02, 0.055, -0.05], magAt: [0.01, -0.05, 0.03], kick: 0.035, climb: 0.13, slip: 0.034 };
     },
 
-    revolver() {
+    /* The gold one is the same gun in better clothes. */
+    revolver(STEEL = { color: '#8d9294', rough: 0.24, metal: 0.95, wear: 0.12 }, HANDLE = WOOD) {
       const body = new CS.Sculpt(), slide = new CS.Sculpt(), left = new CS.Sculpt(), mag = new CS.Sculpt();
-      const STEEL = { color: '#8d9294', rough: 0.24, metal: 0.95, wear: 0.12 };
       body.slab([[-0.09, 0.066], [0.018, 0.066], [0.028, 0.05], [0.03, 0.02], [0.012, 0.0], [-0.066, 0.0], [-0.09, 0.012]], 0.026, { rot: [0, -Math.PI / 2, 0], bevel: 0.005, ...STEEL });
       pipe(body, 0.0118, -0.085, -0.265, 0.049, STEEL);
       body.box(0.013, 0.014, 0.18, { at: [0, 0.065, -0.17], bevel: 0.003, ...STEEL });
@@ -165,7 +165,7 @@
       for (let i = 0; i < 4; i++) body.box(0.0135, 0.005, 0.016, { at: [0, 0.064, -0.1 - i * 0.036], bevel: 0.001, color: '#101112', rough: 0.8 });
       body.box(0.004, 0.013, 0.014, { at: [0, 0.078, -0.252], bevel: 0.001, color: '#c33a1a', rough: 0.5, glow: 0.3 });
       body.box(0.02, 0.008, 0.012, { at: [0, 0.071, 0.01], bevel: 0.002, ...BLACK });
-      body.slab([[-0.012, 0.012], [0.024, 0.014], [0.034, -0.012], [0.03, -0.04], [0.052, -0.098], [0.016, -0.11], [-0.002, -0.05]], 0.036, { rot: [0, -Math.PI / 2, 0], bevel: 0.012, ...WOOD });
+      body.slab([[-0.012, 0.012], [0.024, 0.014], [0.034, -0.012], [0.03, -0.04], [0.052, -0.098], [0.016, -0.11], [-0.002, -0.05]], 0.036, { rot: [0, -Math.PI / 2, 0], bevel: 0.012, ...HANDLE });
       guard(body);
       /* Drum. */
       slide.loft([[-0.026, 0.0215, 0.0215], [-0.022, 0.0235, 0.0235], [0.022, 0.0235, 0.0235], [0.026, 0.0215, 0.0215]], { rot: [Math.PI / 2, 0, 0], seg: 18, crisp: true, ...STEEL });
@@ -202,6 +202,164 @@
       fist(body, 1, { thick: 0.015 });
       return { body, blade: [0.05, 0.22], melee: true, wrists: [[0.027, -0.012, 0.05]], at: [0.17, -0.2, -0.4], lie: [-0.42, 0.66, -0.62] };
     },
+  };
+
+  /* The rocket launcher: tube, sights and grips. It is also what lies on the ground until you find it. */
+  const TUBE = { color: '#4c5436', rough: 0.6, metal: 0.35, wear: 0.16 }, HOT = { color: '#c2571a', rough: 0.45, metal: 0.2, wear: 0.05 }, TUBE_Y = 0.07;
+  CS.makeLauncher = (k) => {
+    const ring = (z0, z1, r, look) => pipe(k, r, z0, z1, TUBE_Y, look);
+    k.loft([[0, 0.043, 0.043], [0.66, 0.043, 0.043]], { at: [0, TUBE_Y, 0.2], rot: [-Math.PI / 2, 0, 0], seg: 20, open: true, ...TUBE });
+    k.loft([[0, 0.036, 0.036], [0.66, 0.036, 0.036]], { at: [0, TUBE_Y, -0.46], rot: [Math.PI / 2, 0, 0], seg: 16, open: true, color: '#0b0b0a', rough: 0.95 });
+    /* The bell at the back, where the fire comes out. */
+    k.loft([[0, 0.044, 0.044], [0.05, 0.05, 0.05], [0.12, 0.068, 0.068]], { at: [0, TUBE_Y, 0.19], rot: [Math.PI / 2, 0, 0], seg: 20, open: true, ...GUNMETAL });
+    k.loft([[0, 0.064, 0.064], [0.11, 0.036, 0.036]], { at: [0, TUBE_Y, 0.308], rot: [-Math.PI / 2, 0, 0], seg: 20, open: true, color: '#14100c', rough: 0.95 });
+    ring(-0.44, -0.475, 0.049, GUNMETAL);
+    ring(-0.385, -0.405, 0.0455, HOT);
+    ring(-0.3, -0.31, 0.0455, HOT);
+    ring(0.17, 0.205, 0.0485, GUNMETAL);
+    k.loft([[0, 0.05, 0.05], [0.2, 0.05, 0.05]], { at: [0, TUBE_Y, 0.02], rot: [-Math.PI / 2, 0, 0], seg: 18, color: '#5d4a33', rough: 0.95 });
+    for (let i = 0; i < 6; i++) ring(-0.005 - i * 0.032, -0.012 - i * 0.032, 0.0515, { color: '#483822', rough: 1 });
+    k.box(0.034, 0.03, 0.12, { at: [0, 0.018, -0.015], bevel: 0.006, ...GUNMETAL });
+    /* Sights, folded out to the left, and a strap. */
+    k.box(0.03, 0.02, 0.07, { at: [-0.045, TUBE_Y + 0.032, -0.09], bevel: 0.004, ...BLACK });
+    k.box(0.006, 0.055, 0.045, { at: [-0.052, TUBE_Y + 0.066, -0.1], bevel: 0.002, ...BLACK });
+    for (const [y, z] of [[0.04, 0], [0.092, 0]]) k.box(0.034, 0.006, 0.006, { at: [-0.068, TUBE_Y + y, -0.1 + z], bevel: 0.001, ...BLACK });
+    k.box(0.006, 0.056, 0.006, { at: [-0.085, TUBE_Y + 0.066, -0.1], bevel: 0.001, ...BLACK });
+    k.box(0.004, 0.03, 0.006, { at: [0, TUBE_Y + 0.056, -0.42], bevel: 0.001, ...GUNMETAL });
+    k.tube([[0.02, TUBE_Y - 0.046, 0.16], [0.03, -0.06, 0.02], [0.03, -0.045, -0.2], [0.012, TUBE_Y - 0.046, -0.36]], 0.006, { ...TAPE, seg: 5 });
+    k.box(0.05, 0.002, 0.075, { at: [0.0425, TUBE_Y, -0.24], rot: [0, 0, Math.PI / 2], bevel: 0.0005, color: '#c9b13a', rough: 0.7 });
+  };
+  /* One rocket, nose towards -z. Its middle is 0. */
+  CS.makeRocket = (k, fins = true) => {
+    const lay = { rot: [-Math.PI / 2, 0, 0], seg: 16 };
+    k.loft([[0, 0.031, 0.031], [0.2, 0.031, 0.031]], { at: [0, 0, 0.12], ...lay, color: '#6b7046', rough: 0.55, metal: 0.3, wear: 0.1 });
+    k.loft([[0, 0.031, 0.031], [0.03, 0.046, 0.046], [0.09, 0.05, 0.05], [0.16, 0.036, 0.036], [0.21, 0.012, 0.012], [0.225, 0.009, 0.009]], { at: [0, 0, -0.08], ...lay, color: '#50592f', rough: 0.5, metal: 0.35, wear: 0.1 });
+    k.loft([[0, 0.0475, 0.0475], [0.018, 0.0505, 0.0505]], { at: [0, 0, -0.118], ...lay, open: true, ...HOT });
+    k.can(0.007, 0.004, 0.03, { at: [0, 0, -0.315], rot: [-Math.PI / 2, 0, 0], seg: 8, ...SILVER });
+    k.can(0.022, 0.028, 0.03, { at: [0, 0, 0.135], rot: [-Math.PI / 2, 0, 0], seg: 12, ...BLACK });
+    if (fins) for (let i = 0; i < 4; i++) k.place({ rot: [0, 0, (i * Math.PI) / 2 + 0.785] }, () => k.slab([[0.05, 0.03], [0.14, 0.03], [0.15, 0.085], [0.1, 0.085]], 0.004, { rot: [0, -Math.PI / 2, 0], bevel: 0.001, ...GUNMETAL }));
+  };
+  /* ---------- the ones you unlock ---------- */
+  BUILD.gold = () => BUILD.revolver({ color: '#d9a021', rough: 0.2, metal: 0.95, wear: 0.05 }, { color: '#efe7d2', rough: 0.35 });
+
+  BUILD.uzi = () => {
+    const body = new CS.Sculpt(), mag = new CS.Sculpt(), slide = new CS.Sculpt(), left = new CS.Sculpt();
+    body.box(0.04, 0.05, 0.25, { at: [0, 0.036, -0.055], bevel: 0.006, ...GUNMETAL, wear: 0.25 });
+    body.box(0.034, 0.012, 0.24, { at: [0, 0.066, -0.055], bevel: 0.004, ...GUNMETAL, dim: 1.12 });
+    for (const s of [1, -1]) { for (let i = 0; i < 4; i++) body.box(0.003, 0.005, 0.15, { at: [s * 0.0205, 0.022 + i * 0.0095, -0.09], bevel: 0.001, ...BLACK }); body.box(0.006, 0.03, 0.016, { at: [s * 0.013, 0.083, 0.045], bevel: 0.002, ...BLACK }); body.box(0.005, 0.026, 0.012, { at: [s * 0.011, 0.082, -0.165], bevel: 0.002, ...BLACK }); }
+    body.box(0.0035, 0.02, 0.005, { at: [0, 0.08, -0.165], bevel: 0.001, ...SILVER });
+    body.box(0.003, 0.02, 0.05, { at: [0.021, 0.045, -0.045], bevel: 0.001, color: '#0c0d0d', rough: 0.85 });
+    pipe(body, 0.016, -0.178, -0.206, 0.04, BLACK);
+    pipe(body, 0.0088, -0.2, -0.262, 0.04, GUNMETAL);
+    /* The magazine goes up through the handle. */
+    body.box(0.034, 0.1, 0.05, { at: [0, -0.034, 0.016], rot: [-0.12, 0, 0], bevel: 0.009, ...POLY });
+    for (let i = 0; i < 5; i++) body.box(0.0355, 0.004, 0.04, { at: [0, -0.02 - i * 0.012, 0.0155 + i * 0.0014], rot: [-0.12, 0, 0], bevel: 0.001, ...BLACK });
+    guard(body);
+    /* Folded metal stock. */
+    for (const s of [1, -1]) body.box(0.004, 0.013, 0.2, { at: [s * 0.0225, 0.004, -0.02], bevel: 0.001, ...GUNMETAL, dim: 0.85 });
+    body.box(0.05, 0.04, 0.007, { at: [0, 0.008, 0.083], bevel: 0.003, ...GUNMETAL, dim: 0.85 });
+    mag.box(0.024, 0.19, 0.036, { at: [0, -0.11, 0.0255], rot: [-0.12, 0, 0], bevel: 0.004, ...GUNMETAL, wear: 0.3 });
+    mag.box(0.03, 0.012, 0.043, { at: [0, -0.205, 0.037], rot: [-0.12, 0, 0], bevel: 0.004, ...BLACK });
+    slide.can(0.009, 0.011, 0.018, { at: [0, 0.081, -0.085], seg: 10, ...BLACK });
+    rightHand(body, true, 0.02);
+    left.place({ at: [-0.012, -0.055, 0.004], rot: [-0.14, -0.35, 0] }, () => fist(left, -1, { thick: 0.03 }));
+    arm(left, [-0.045, -0.072, 0.035], [-0.2, -0.24, 0.32]);
+    return { body, mag, slide, left, at: [0.09, -0.125, -0.42], turn: [0.012, 0.03, 0], muzzle: [0, 0.04, -0.275], eject: [0.03, 0.05, -0.045], magAt: [0.01, -0.06, 0.03], kick: 0.016, climb: 0.04, slip: 0.035 };
+  };
+
+  BUILD.lmg = () => {
+    const body = new CS.Sculpt(), mag = new CS.Sculpt(), slide = new CS.Sculpt(), left = new CS.Sculpt(), OLIVE = { color: '#565b3c', rough: 0.7, metal: 0.25, wear: 0.15 };
+    body.box(0.056, 0.074, 0.3, { at: [0, 0.03, -0.09], bevel: 0.008, ...GUNMETAL, wear: 0.2 });
+    body.box(0.06, 0.016, 0.17, { at: [0, 0.074, -0.1], rot: [0.02, 0, 0], bevel: 0.005, ...GUNMETAL, dim: 1.15 });
+    grip(body, POLY); guard(body);
+    /* Barrel in a jacket full of holes, legs folded underneath. */
+    pipe(body, 0.0225, -0.235, -0.46, 0.04, GUNMETAL);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { const a = (j / 5) * Math.PI * 1.3 - Math.PI * 0.65; body.ball([0.006, 0.006, 0.0095], { at: [Math.sin(a) * 0.0205, 0.04 + Math.cos(a) * 0.0205, -0.265 - i * 0.042], color: '#0b0c0c', rough: 0.95, seg: 7, rows: 5 }); }
+    pipe(body, 0.0115, -0.45, -0.6, 0.04, GUNMETAL);
+    pipe(body, 0.0175, -0.585, -0.645, 0.04, BLACK, 0.014);
+    body.box(0.006, 0.05, 0.012, { at: [0, 0.075, -0.45], bevel: 0.002, ...GUNMETAL });
+    for (const s of [1, -1]) body.tube([[s * 0.012, 0.014, -0.45], [s * 0.022, -0.002, -0.3], [s * 0.024, -0.004, -0.22]], 0.0058, { ...GUNMETAL, seg: 6 });
+    /* Carrying handle. */
+    body.tube([[0.012, 0.075, -0.2], [0.02, 0.118, -0.19], [0.02, 0.121, -0.1], [0.012, 0.08, -0.08]], 0.0062, { ...BLACK, seg: 7 });
+    for (const s of [1, -1]) body.box(0.005, 0.03, 0.014, { at: [s * 0.012, 0.094, 0.03], bevel: 0.002, ...BLACK });
+    body.slab([[0.05, 0.05], [0.24, 0.045], [0.25, -0.055], [0.2, -0.06], [0.14, -0.015], [0.05, -0.002]], 0.04, { rot: [0, -Math.PI / 2, 0], bevel: 0.01, ...OLIVE });
+    /* A box of bullets, and the belt climbing out of it. */
+    mag.box(0.082, 0.1, 0.105, { at: [-0.012, -0.066, -0.13], bevel: 0.008, ...OLIVE });
+    mag.box(0.085, 0.014, 0.108, { at: [-0.012, -0.02, -0.13], bevel: 0.004, ...OLIVE, dim: 0.8 });
+    mag.box(0.03, 0.03, 0.003, { at: [-0.012, -0.066, -0.184], bevel: 0.001, color: '#d8c64a', rough: 0.8 });
+    for (let i = 0; i < 6; i++) { const k = i / 5; mag.can(0.0062, 0.0062, 0.05, { at: [-0.06 + k * 0.032, -0.014 + k * 0.062, -0.13], rot: [Math.PI / 2, 0, 0], ...BRASS, seg: 8 }); mag.can(0.0045, 0.0014, 0.02, { at: [-0.06 + k * 0.032, -0.014 + k * 0.062, -0.163], rot: [-Math.PI / 2, 0, 0], color: '#a5552a', rough: 0.4, metal: 0.8, seg: 7 }); }
+    slide.box(0.03, 0.011, 0.02, { at: [0.036, 0.046, -0.08], bevel: 0.004, ...SILVER });
+    rightHand(body);
+    leftUnder([0, 0.002, -0.3], [-0.2, -0.22, 0.32], 0.026)(left);
+    return { body, mag, slide, left, at: [0.12, -0.16, -0.36], turn: [0.012, 0.035, 0], muzzle: [0, 0.04, -0.66], eject: [0.03, 0.04, -0.07], magAt: [-0.03, -0.1, 0.17], kick: 0.024, climb: 0.03 };
+  };
+
+  BUILD.crossbow = () => {
+    const body = new CS.Sculpt(), mag = new CS.Sculpt(), slide = new CS.Sculpt(), left = new CS.Sculpt(), LIMB = { color: '#2b2f31', rough: 0.45, metal: 0.4, wear: 0.05 }, RED = { color: '#b02a1c', rough: 0.55 };
+    body.box(0.036, 0.04, 0.42, { at: [0, 0.018, -0.2], bevel: 0.01, ...WOOD });
+    body.box(0.03, 0.01, 0.4, { at: [0, 0.041, -0.2], bevel: 0.003, ...GUNMETAL });
+    body.slab([[-0.02, 0.036], [0.06, 0.036], [0.25, 0.03], [0.25, -0.05], [0.13, -0.03], [0.05, -0.052], [0.018, -0.05], [0.01, -0.01]], 0.036, { rot: [0, -Math.PI / 2, 0], bevel: 0.011, ...WOOD });
+    grip(body, WOOD); guard(body);
+    /* The bow, bent back, with a wheel at each end and the string pulled to the trigger. */
+    body.box(0.05, 0.036, 0.034, { at: [0, 0.028, -0.4], bevel: 0.006, ...GUNMETAL });
+    for (const s of [1, -1]) {
+      body.tube([[s * 0.02, 0.03, -0.405], [s * 0.09, 0.03, -0.412], [s * 0.155, 0.03, -0.385], [s * 0.205, 0.03, -0.325]], [0.0115, 0.0105, 0.0085, 0.006], { ...LIMB, seg: 8 });
+      body.tube([[s * 0.075, 0.03, -0.4125], [s * 0.095, 0.03, -0.4115]], 0.0125, { ...RED, seg: 8 });
+      body.can(0.017, 0.017, 0.008, { at: [s * 0.207, 0.03, -0.318], seg: 14, ...SILVER });
+      body.tube([[s * 0.2, 0.034, -0.306], [s * 0.1, 0.045, -0.18], [s * 0.004, 0.053, -0.062]], 0.0019, { color: '#e4ddc8', rough: 0.8, seg: 5 });
+    }
+    body.box(0.022, 0.024, 0.03, { at: [0, 0.055, -0.045], bevel: 0.004, ...GUNMETAL });
+    /* Foot loop and a small sight. */
+    body.tube([[0.022, 0.02, -0.415], [0.03, -0.012, -0.455], [0, -0.022, -0.475], [-0.03, -0.012, -0.455], [-0.022, 0.02, -0.415]], 0.0048, { ...GUNMETAL, seg: 6 });
+    for (const s of [1, -1]) body.box(0.004, 0.032, 0.02, { at: [s * 0.014, 0.084, -0.03], bevel: 0.001, ...BLACK });
+    body.box(0.032, 0.004, 0.02, { at: [0, 0.101, -0.03], bevel: 0.001, ...BLACK });
+    body.ball(0.0018, { at: [0, 0.084, -0.034], color: '#ff2a12', glow: 5, seg: 6, rows: 4 });
+    /* The bolt. */
+    pipe(mag, 0.0042, -0.075, -0.44, 0.053, { color: '#c9b48a', rough: 0.6 });
+    mag.can(0.0085, 0.0008, 0.034, { at: [0, 0.053, -0.456], rot: [-Math.PI / 2, 0, 0], seg: 4, ...SILVER });
+    for (let i = 0; i < 3; i++) mag.place({ at: [0, 0.053, 0], rot: [0, 0, (i * Math.PI * 2) / 3] }, () => mag.box(0.0016, 0.013, 0.05, { at: [0, 0.009, -0.11], bevel: 0.0005, ...RED }));
+    slide.box(0.004, 0.012, 0.012, { at: [0, 0.071, -0.04], bevel: 0.001, ...SILVER });
+    rightHand(body);
+    leftUnder([0, -0.004, -0.25], [-0.2, -0.22, 0.32], 0.022)(left);
+    return { body, mag, slide, left, at: [0.12, -0.15, -0.36], turn: [0.016, 0.035, 0], muzzle: [0, 0.053, -0.47], magAt: [0, 0.03, -0.2], kick: 0.04, climb: 0.07, tube: true, quiet: true };
+  };
+
+  const RAY = '#66ff9a';
+  BUILD.raygun = () => {
+    const body = new CS.Sculpt(), mag = new CS.Sculpt(), slide = new CS.Sculpt(), left = new CS.Sculpt(), SHELL = { color: '#c23b22', rough: 0.3, metal: 0.45, wear: 0.06 }, LIGHT = { color: RAY, glow: 2.6, rough: 0.4 };
+    const lay = (y, z) => ({ at: [0, y, z], rot: [-Math.PI / 2, 0, 0], seg: 20 });
+    /* A fat round body with a fin, like something out of an old comic. */
+    body.loft([[0, 0.013, 0.013], [0.012, 0.021, 0.021], [0.05, 0.027, 0.027], [0.1, 0.029, 0.029], [0.15, 0.023, 0.023], [0.175, 0.015, 0.015]], { ...lay(0.046, 0.045), ...SHELL });
+    /* A dial at the back, facing you. */
+    body.can(0.0165, 0.0165, 0.008, { at: [0, 0.046, 0.046], rot: [Math.PI / 2, 0, 0], seg: 18, ...SILVER });
+    body.can(0.0115, 0.0115, 0.004, { at: [0, 0.046, 0.0515], rot: [Math.PI / 2, 0, 0], seg: 16, ...LIGHT, glow: 1.5 });
+    body.box(0.0018, 0.009, 0.002, { at: [0.002, 0.049, 0.0542], rot: [0, 0, -0.5], bevel: 0.0004, color: '#0d1210', rough: 0.6 });
+    for (const z of [-0.02, -0.075]) body.loft([[0, 0.0305, 0.0305], [0.007, 0.0305, 0.0305]], { ...lay(0.046, z), ...SILVER });
+    body.slab([[0.045, 0.02], [-0.02, 0.028], [-0.03, 0.0], [0.03, 0.0]], 0.006, { rot: [0, -Math.PI / 2, 0], at: [0, 0.071, -0.02], bevel: 0.002, ...SILVER });
+    grip(body, { color: '#2e2c33', rough: 0.7 }); guard(body);
+    pipe(body, 0.0095, -0.12, -0.235, 0.046, SILVER);
+    for (let i = 0; i < 4; i++) { pipe(body, 0.024 - i * 0.0035, -0.14 - i * 0.024, -0.146 - i * 0.024, 0.046, SILVER); pipe(body, 0.0135, -0.149 - i * 0.024, -0.16 - i * 0.024, 0.046, LIGHT); }
+    body.ball(0.0135, { at: [0, 0.046, -0.243], ...LIGHT, glow: 3.4, seg: 14, rows: 10 });
+    for (const s of [1, -1]) { body.can(0.017, 0.017, 0.006, { at: [s * 0.028, 0.046, -0.047], rot: [0, 0, Math.PI / 2], seg: 16, ...SILVER }); body.can(0.011, 0.011, 0.009, { at: [s * 0.0285, 0.046, -0.045], rot: [0, 0, Math.PI / 2], seg: 14, ...LIGHT }); }
+    /* A glass battery that you swap. */
+    mag.can(0.0115, 0.0115, 0.056, { at: [0, 0.005, -0.082], seg: 14, ...LIGHT, glow: 1.6 });
+    mag.can(0.014, 0.014, 0.01, { at: [0, -0.026, -0.082], seg: 14, ...SILVER });
+    slide.box(0.008, 0.01, 0.014, { at: [0, 0.076, 0.02], bevel: 0.002, ...SILVER });
+    rightHand(body, true, 0.018);
+    left.place({ at: [-0.012, -0.062, 0.012], rot: [-0.3, -0.35, 0] }, () => fist(left, -1, { thick: 0.028 }));
+    arm(left, [-0.045, -0.078, 0.04], [-0.2, -0.24, 0.32]);
+    return { body, mag, slide, left, at: [0.1, -0.142, -0.42], turn: [0.045, 0.1, 0], muzzle: [0, 0.046, -0.26], magAt: [0, -0.04, -0.06], kick: 0.03, climb: 0.1, slip: 0.012, glow: RAY };
+  };
+
+  BUILD.rocket = () => {
+    const body = new CS.Sculpt(), mag = new CS.Sculpt(), slide = new CS.Sculpt(), left = new CS.Sculpt();
+    CS.makeLauncher(body);
+    grip(body, WOOD); guard(body);
+    mag.place({ at: [0, TUBE_Y, -0.41] }, () => CS.makeRocket(mag, false));
+    slide.box(0.012, 0.024, 0.016, { at: [0, 0.03, 0.055], rot: [-0.5, 0, 0], bevel: 0.003, ...GUNMETAL });
+    rightHand(body);
+    leftUnder([0, 0.012, -0.24], [-0.2, -0.26, 0.2], 0.042)(left);
+    return { body, mag, slide, left, at: [0.185, -0.195, -0.43], turn: [0.03, 0.045, 0], muzzle: [0, TUBE_Y, -0.62], magAt: [0, 0.01, -0.34], kick: 0.1, climb: 0.2, tube: true };
   };
 
   CS.makeGrenade = (k) => {
@@ -270,12 +428,13 @@
       for (const part of kit ? ['item'] : ['body', 'mag', 'slide']) if (b[part] && b[part].geometry) { const m = new T.Mesh(b[part].geometry(), stuff); if (part === 'slide' && b.drum) m.position.set(...b.drum); root.add(m); }
       const turn = new T.Group();
       turn.add(root);
-      root.rotation.y = kit ? 0.5 : b.melee ? 0.12 : Math.PI / 2 + 0.2;
+      root.rotation.y = kit ? 0.5 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : 0.2);
+      if (id === 'crossbow') root.rotation.x = 0.35;
       turn.rotation.z = kit ? (id === 'medkit' ? -0.9 : -0.2) : b.melee ? 1.4 : 0.06;
       scene.add(turn);
       turn.updateMatrixWorld(true);
       const box = new T.Box3().setFromObject(turn), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
-      const far = Math.max(size.x / (W / H), size.y) / (2 * Math.tan((10 * Math.PI) / 180)) * 0.98 + size.z * 0.35;
+      const far = Math.max(size.x / (W / H), size.y) / (2 * Math.tan((10 * Math.PI) / 180)) * 0.98 + size.z * (id === 'crossbow' ? 0.05 : 0.35);
       cam.position.set(mid.x, mid.y, mid.z + far);
       cam.lookAt(mid);
       renderer.clear();
@@ -382,7 +541,9 @@
       this.flick = 0;
       this.drumTurn += Math.PI / 3;
       this.flash.rotation.z = Math.random() * 6.3;
-      this.flashSize = (id === 'shotgun' ? 0.34 : id === 'sniper' ? 0.36 : id === 'revolver' ? 0.27 : 0.2) * (0.8 + Math.random() * 0.45);
+      this.flashSize = (s.quiet ? 0 : { rocket: 0.5, shotgun: 0.34, sniper: 0.36, revolver: 0.27, gold: 0.3, lmg: 0.26, uzi: 0.15 }[id] || 0.2) * (0.8 + Math.random() * 0.45);
+      this.flash.material.color.set(s.glow || '#ffffff');
+      this.pop.color.set(s.glow || '#ffb765');
     }
     slashed(id) { this.swing = 0; this.swingN = (this.swingN + 1) % SWINGS[id].length; this.trail.list = []; }
     used(kind) { this.useT = 0; this.useKind = kind; }
@@ -414,6 +575,9 @@
       const go = clamp(s.speed / 3.5, 0, 1), step = s.walked * 2.1, bobX = Math.sin(step) * 0.009 * go, bobY = -Math.abs(Math.cos(step)) * 0.011 * go, calm = Math.sin(t * 1.6) * 0.0022;
       const up = seg(this.raise, 0, 1), low = (1 - up) * 0.26 + (p.alive ? 0 : 0.35), narrow = clamp(s.aspect / 1.25, tall ? 0.34 : 0.62, 1);
       const root = g.root;
+      /* Sprinting lowers the weapon a little, and it trails behind you in the air. */
+      this.rush = damp(this.rush || 0, s.rush || 0, 9, dt);
+      this.fly = damp(this.fly || 0, clamp((s.fly || 0) * 0.006, -0.05, 0.045), 9, dt);
       this.hold = damp(this.hold, s.holding ? 1 : 0, 12, dt);
       this.useT += dt;
       const busy = Math.max(this.hold, this.useT < 0.7 ? 1 - seg(this.useT, 0.45, 0.7) : 0);
@@ -427,11 +591,18 @@
         let x = spec.at[0] * narrow, y = spec.at[1], z = spec.at[2] - (tall ? 0.07 : 0), rx = spec.turn[0], ry = spec.turn[1] * narrow, rz = 0;
         const P = g.parts, base = (m) => m && m.position.set(0, 0, 0);
         base(P.mag); base(P.left); if (!spec.drum) base(P.slide);
-        if (P.mag) { P.mag.visible = !spec.shellByShell; P.mag.rotation.set(0, 0, 0); }
+        if (P.mag) { P.mag.visible = !spec.shellByShell && !(spec.tube && p.gun.mag <= 0); P.mag.rotation.set(0, 0, 0); }
         if (P.left) P.left.visible = busy < 0.5 || Boolean(reload);
         this.flick += dt;
 
-        if (reload && spec.shellByShell) {
+        if (reload && spec.tube) {
+          /* Tip the tube up and push the next rocket in from the front. */
+          const tip = bump(reload, 0, 0.16, 0.8, 0.98), come = 1 - seg(reload, 0.18, 0.46), push = 1 - seg(reload, 0.5, 0.7), reach = seg(reload, 0.04, 0.16) * (1 - seg(reload, 0.76, 0.92));
+          rx += 0.34 * tip; rz += 0.24 * tip; y -= 0.03 * tip; x -= 0.05 * tip * narrow; z += 0.04 * tip;
+          P.mag.visible = reload > 0.16;
+          P.mag.position.set(-0.07 * come, -0.34 * come, -0.24 * push + 0.12 * come);
+          P.left.position.set((spec.magAt[0] - 0.07 * come) * reach, (spec.magAt[1] - 0.34 * come) * reach, (spec.magAt[2] - 0.24 * push + 0.12 * come) * reach);
+        } else if (reload && spec.shellByShell) {
           /* One shell at a time, thumbed in from below. */
           const c = Math.sin(reload * Math.PI);
           rz += 0.42 * Math.min(1, p.reloadFor > 0 ? 1 : 0) * 1; rx += 0.16; y += 0.03; x -= 0.03 * narrow;
@@ -473,13 +644,15 @@
         z += this.kick; rx += this.climb;
         /* Tuck the gun in while the other hand is busy. */
         x += 0.03 * busy * narrow; y -= 0.05 * busy; rz -= 0.22 * busy; rx -= 0.12 * busy;
-        root.position.set(x + bobX - this.swayX * 0.35, y + bobY + calm - low + this.swayY * 0.3, z);
+        const run = this.rush * (1 - busy) * (reload ? 0.3 : 1);
+        rx -= 0.16 * run; ry += 0.3 * run; y -= 0.03 * run; rx += this.fly * 0.8;
+        root.position.set(x + bobX * (1 + run) - this.swayX * 0.35, y + bobY * (1 + run) + calm - low + this.swayY * 0.3 - this.fly * 0.5, z);
         root.rotation.set(rx - low * 1.9 + this.swayY * 0.9, ry + this.swayX * 1.1, rz + this.swayX * 0.7 + bobX * 1.6);
       }
 
       /* Muzzle flash. */
       this.pop1 = Math.max(0, this.pop1 - dt * 17);
-      this.flash.visible = this.pop1 > 0 && !p.scoped && Boolean(spec.muzzle);
+      this.flash.visible = this.pop1 > 0 && !p.scoped && Boolean(spec.muzzle) && !spec.quiet;
       if (this.flash.visible) {
         root.updateMatrixWorld();
         this.flash.position.set(spec.muzzle[0], spec.muzzle[1], spec.muzzle[2] - 0.02).applyMatrix4(root.matrix);
@@ -487,7 +660,7 @@
         this.flash.material.opacity = Math.min(1, this.pop1 * 1.6);
         this.pop.position.copy(this.flash.position);
       }
-      this.pop.intensity = this.pop1 * 0.9;
+      this.pop.intensity = spec.quiet ? 0 : this.pop1 * 0.9;
       this.poseKit(p, dt, { narrow, tall });
       this.scene.updateMatrixWorld();
     }

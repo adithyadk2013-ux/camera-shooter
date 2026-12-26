@@ -5,7 +5,7 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 } };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {} };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
@@ -28,7 +28,7 @@
       this.dress();
     }
     /* What belongs to the player, not the phone. A guest's is kept with the settings, an account's by itself. */
-    progress() { const { best, total, look, loadout } = this.set; return JSON.parse(JSON.stringify({ best, total, look, loadout, got: this.got })); }
+    progress() { const { best, total, tally, look, loadout } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, look, loadout, got: this.got })); }
     wearing(p) {
       const { got, when, ...rest } = CS.tidySave(p);
       Object.assign(this.set, rest);
@@ -142,8 +142,44 @@
     slots() {
       const box = $('slots');
       box.textContent = '';
-      for (let i = 0; i < 3; i++) { const b = document.createElement('button'), img = document.createElement('img'), k = document.createElement('kbd'); k.textContent = i + 1; img.alt = ''; b.append(img, k); b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.act('slot', i); }); box.append(b); }
+      const tap = (key, inside, fn) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = key; b.append(inside, k); b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (e.pointerType !== 'mouse') this.input.touchy(true); fn(); }); return b; };
+      const pic = () => { const img = document.createElement('img'); img.alt = ''; return img; };
+      const swap = document.createElement('span');
+      swap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11.500l-3-3L14 3.500 19.500 9 14 14.500 12.500 13l3-3H4zM20 16H8.500l3 3L10 20.500 4.500 15 10 9.500l1.500 1.500-3 3H20z"/></svg>';
+      const change = tap('E', swap, () => this.act('browse'));
+      change.id = 'change';
+      change.setAttribute('aria-label', 'Change weapon');
+      change.setAttribute('aria-expanded', 'false');
+      box.append(change);
+      /* The last one is only there while you carry the rocket launcher. */
+      for (let i = 0; i < 4; i++) { const b = tap(i + 1, pic(), () => this.act('slot', i)); b.dataset.slot = i; b.hidden = i === 3; box.append(b); }
       $('kit').querySelector('b').id = 'kitn';
+      const strip = $('strip');
+      strip.textContent = '';
+      for (const id of CS.CYCLE) {
+        const w = CS.WEAPONS[id];
+        const b = document.createElement('button'), img = pic(), n = document.createElement('span');
+        img.src = this.pics[id]; n.textContent = w.short || w.name; b.setAttribute('aria-label', w.name); b.dataset.id = id; b.append(img, n);
+        b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.act('pick', id); });
+        strip.append(b);
+      }
+    }
+    /* What you are carrying, on the buttons. */
+    hands() {
+      const { me, pics } = this;
+      if (!me) return;
+      for (const b of $('slots').querySelectorAll('[data-slot]')) { const i = +b.dataset.slot, g = me.guns[i]; b.hidden = !g; if (!g) continue; b.querySelector('img').src = pics[g.id]; b.setAttribute('aria-label', g.def.name); b.setAttribute('aria-pressed', i === me.slot); }
+      const all = me.arsenal;
+      $('strip').classList.toggle('many', all.length > 8);
+      for (const b of $('strip').children) { b.hidden = !all.includes(b.dataset.id); b.setAttribute('aria-pressed', b.dataset.id === me.gun.id); }
+    }
+    /* The row of all your weapons, over the running game. It goes away by itself. */
+    strip(open, time = 1.7) {
+      this.stripFor = open ? time : 0;
+      if (this.stripOn === open) return;
+      this.stripOn = open;
+      $('strip').hidden = !open;
+      $('change').setAttribute('aria-expanded', open);
     }
 
     /* ================= the scene behind the menu ================= */
@@ -205,7 +241,7 @@
       this.busy = true;
       try { await this.ready(false); await this.start({ mode: 'duel', world: this.place, bot: CS.cleanName(text, 'Rook') }); } finally { this.busy = false; }
     }
-    async duel({ rival, gid, side, world }) { this.menu.asked(null); await this.ready(false); await this.start({ mode: 'duel', world, net: 'duel', rival, gid, side }); }
+    async duel({ rival, gid, side, world, rounds }) { this.menu.asked(null); await this.ready(false); await this.start({ mode: 'duel', world, net: 'duel', rival, gid, side, rounds }); }
     async together() {
       if (this.busy) return;
       this.busy = true;
@@ -231,20 +267,22 @@
       document.body.classList.toggle('real', real);
       if (this.view.kind !== opt.world) { await this.build(opt.world); this.view.warm(); }
 
-      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level });
-      const load = { ...this.set.loadout };
+      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS });
+      const load = { ...this.set.loadout, earned: CS.earnedGuns(this.progress()) };
       if (opt.mode === 'duel') load.utility = 'grenade';
       const me = new CS.Player(game, load, this.net.myId || 'me', this.name);
       if (opt.net === 'coop') { const n = this.net.people.size; me.x += opt.guest ? 1.4 + (n % 3) : 0; }
-      if (opt.mode === 'duel') { const far = opt.side ? -1 : 1; me.x = far * 1.6; me.z = far > 0 ? 7.6 : -9.2; me.yaw = far > 0 ? 0 : Math.PI; me.kit.count = 2; }
+      if (opt.mode === 'duel') { me.side = opt.side || 0; me.refill(CS.DUEL_SPOTS[me.side]); }
       game.slide(me, 0.36);
       game.players.push(me);
       this.game = game; this.me = me;
       this.idle = false;
       this.demo = this.walkers = null;
       this.ended = null;
-      this.heads = 0;
       this.offer = null;
+      /* Counted for this game only, and what you unlocked in it. */
+      this.run = { high: 0, blades: 0 };
+      this.unlocked = [];
       this.input.clear();
       this.input.gyro.fresh = true; this.input.gyro.off = 0;
       this.hud.reset();
@@ -254,10 +292,11 @@
       this.view.zoom = 1;
       game.on((type, d) => { if (this.game === game && this['on_' + type]) this['on_' + type](d); });
       if (opt.net) this.net.enter(game, opt);
-      if (opt.bot) game.spawn('human', { x: -1.2, z: -9.4 }, { name: opt.bot, look: (this.set.look + 3) % 8 });
-      if (opt.mode === 'duel') this.hud.banner(opt.bot || (this.net.people.get(opt.rival) || {}).name || 'Duel', 'Get ready', 2.6);
+      if (opt.bot) game.spawn('human', CS.DUEL_SPOTS[2], { name: opt.bot, look: (this.set.look + 3) % 8 });
+      if (opt.mode === 'duel') this.hud.banner(opt.bot || (this.net.people.get(opt.rival) || {}).name || 'Duel', game.rounds > 1 ? game.rounds + ' rounds. Get ready' : 'Get ready', 1.5);
       /* What is in your hands, on the buttons. */
-      [...$('slots').children].forEach((b, i) => { b.querySelector('img').src = this.pics[me.guns[i].id]; b.setAttribute('aria-label', me.guns[i].def.name); });
+      this.hands();
+      this.strip(false);
       $('kit').querySelector('img').src = this.pics[me.kit.id];
       this.hud.shown = {};
       this.hints();
@@ -270,7 +309,7 @@
     hints() {
       if (this.set.total.games > 3) return;
       const t = this.input.isTouch;
-      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire.` : 'WASD to walk, mouse to look, click to fire, R to reload, G for your utility.';
+      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire. Jump onto cars, crates and roofs.` : 'WASD to walk, Left Shift to sprint, Space to jump onto things, mouse to look, click to fire, E to change weapon, R to reload, G for your utility.';
       clearTimeout(this.hintT);
       this.hintT = setTimeout(() => { $('hint').textContent = ''; }, 9000);
     }
@@ -357,7 +396,11 @@
         case 'reload': me.reload(); break;
         case 'slot': me.equip(data); break;
         case 'last': me.equip(me.last === undefined ? 1 : me.last); break;
-        case 'wheel': me.equip((me.slot + data + 3) % 3); break;
+        case 'wheel': if (this.stripOn) { me.browse(data); this.strip(true); } else me.equip((me.slot + data + me.guns.length) % me.guns.length); break;
+        /* One weapon further each time. The row of all of them shows for a moment, and you can also pick from it. */
+        case 'browse': me.browse(1); this.strip(true, this.input.isTouch ? 3 : 1.7); break;
+        case 'pick': me.swap(data); this.strip(false); break;
+        case 'jump': me.jump(); break;
         case 'scope': if (me.gun.def.zoom) { const on = data === undefined ? !me.scoped : data; me.aim(on); } break;
         case 'about': if (me.alive && !this.view.world.real) this.input.spin(); break;
         case 'step': if (me.alive) { me.stride(data); this.sound.play(this.view.world.steps[me.steps % 2], { vol: 0.3 }); } break;
@@ -376,8 +419,57 @@
       this.save();
       this.hud.tip('Award: ' + name, 3.6);
       this.sound.play('award', { vol: 0.8 });
+      this.missions();
+    }
+    /* Count something for the missions. */
+    tally(k, n = 1, most = false) { const t = this.set.tally, was = t[k] || 0; t[k] = most ? Math.max(was, n) : was + n; }
+    /* Did that finish one? The wave you are in counts right away, not only once the game is over. */
+    missions() {
+      const { got, set, game } = this, wave = !this.idle && game && game.mode === 'survival' ? game.wave : 0, now = { ...set, got, best: { ...set.best, wave: Math.max(set.best.wave, wave) } };
+      for (const id of CS.EARNED) {
+        const list = CS.progressOf(id, now), news = list.filter((m) => m.done && !got.includes(m.tag)), done = list.filter((m) => m.done).length;
+        if (!news.length) continue;
+        got.push(...news.map((m) => m.tag));
+        this.save();
+        if (done === list.length) { this.unlock(id); continue; }
+        this.hud.tip(`Mission done. ${CS.WEAPONS[id].name}: ${done} of ${list.length}`, 4);
+        this.sound.play('award', { vol: 0.7 });
+      }
+    }
+    /* A new gun, ready to use in the very same game. */
+    unlock(id) {
+      const { name } = CS.WEAPONS[id], { me } = this, all = CS.earnedGuns(this.progress());
+      if (this.unlocked) this.unlocked.push(id);
+      if (this.idle || !me) this.menu.toast('New gun unlocked: ' + name);
+      else {
+        if (!this.ended) { me.own(id); this.hands(); }
+        this.hud.banner(name, this.ended ? 'New gun, yours to keep' : this.input.isTouch ? 'New gun, yours to keep. Tap the arrows to change to it.' : 'New gun, yours to keep. Press E to change to it.', 4.5);
+      }
+      this.sound.play('award', { vol: 1 });
+      this.award('New Toy');
+      if (['uzi', 'crossbow', 'lmg', 'raygun'].every((g) => all.includes(g))) this.award('Collector');
     }
     buzz(ms) { if (this.set.buzz && this.input.isTouch) device.buzz(ms); }
+
+    on_equip() { this.hands(); }
+    on_spent() { this.hands(); this.hud.tip('That was the last rocket'); }
+    /* 3, 2, 1. */
+    on_count({ n }) {
+      const { game, opt } = this, duel = opt.mode === 'duel';
+      if (duel) this.hud.banner(String(n), game.rounds > 1 ? `Round ${game.round} of ${game.rounds}` : 'Get ready', 1.05);
+      else this.hud.banner(String(n), 'Wave ' + (game.wave + 1), 1.05);
+      this.sound.play('beep', { vol: 0.6, vary: 0 });
+    }
+    get rivalName() { return this.opt.bot || (this.net.foe && this.net.foe.name) || 'Your rival'; }
+    on_round({ how, last }) {
+      const { game } = this;
+      if (this.opt.mode !== 'duel' || last) return;
+      this.hud.banner(how === 'won' ? 'You win this round' : `${this.rivalName} wins this round`, `You ${game.won}, ${this.rivalName} ${game.lost}`, 2.2);
+      this.sound.play(how === 'won' ? 'clear' : 'out', { vol: 0.9 });
+    }
+    on_draw({ round }) { if (round === this.game.round && this.game.phase !== 'over') this.hud.banner('Draw', 'You got each other. Nobody gets a point.', 2); }
+    on_fresh() { this.hands(); this.view.lift = this.view.veer = this.view.tiltV = this.view.fall = 0; this.view.sweep(); this.input.gyro.fresh = true; }
+    on_match() { const { game } = this; this.finish({ won: game.won > game.lost, draw: game.won === game.lost }); }
 
     on_wave({ wave, boss }) {
       if (this.offer) this.takePerk(this.offer[Math.floor(Math.random() * this.offer.length)].id);
@@ -386,11 +478,14 @@
       if (!this.view.world.real) this.view.world.setMood(CS.moodFor(wave));
       this.me.waveHurt = 0;
       if (wave >= 5) this.award('Survivor');
+      if (wave >= 10) this.award('Night Shift');
+      this.missions();
     }
     on_cleared({ wave }) {
       const me = this.me, clean = me.alive && me.waveHurt === 0;
       me.resupply(wave);
-      if (clean) { me.score += 250; this.hud.tip('Not a scratch: +250'); }
+      if (clean) { me.score += 250; this.hud.tip('Not a scratch: +250'); if (wave >= 3) this.award('Not a Scratch'); }
+      this.save();
       this.hud.banner('Clear', '', 1.5);
       this.sound.play('clear', { vol: 0.8 });
       const pool = CS.PERKS.filter((p) => me.perks.filter((q) => q === p.id).length < (p.id === 'reload' || p.id === 'speed' ? 3 : 5)), list = [];
@@ -415,7 +510,9 @@
     on_go() { this.hud.banner('Fight', '', 1.3); this.sound.play('wave', { vol: 0.8, rate: 1.3 }); }
     on_kill({ foe, info }) {
       const me = this.me;
-      if (foe.kind === 'human') { this.set.total.duels++; this.finish({ won: true, name: foe.name }); return; }
+      if (foe.kind === 'human') return;
+      /* You beat the big one together. */
+      if (foe.kind === 'boss' && !this.ended) { this.tally('boss'); this.award('Boss Down'); this.missions(); }
       if (info.by !== me.id) return;
       const head = info.part === 'head' || info.part === 'eye', points = me.credit(foe, info);
       this.sound.play('dead', { vol: 0.6 });
@@ -424,10 +521,17 @@
       this.set.total.kills++;
       if (me.heads >= 10) this.award('Headhunter');
       if (me.kills >= 50) this.award('Slayer');
+      if (me.streak >= 20) this.award('Unstoppable');
+      if (head) this.tally('heads');
+      if (foe.kind === 'drone') this.tally('drones');
+      if (info.weapon === 'sniper') this.tally('sniper');
+      if (CS.WEAPONS[info.weapon] && CS.WEAPONS[info.weapon].reach) { this.tally('blades'); if (++this.run.blades >= 15) this.award('Blade Master'); }
+      if (me.high) { this.tally('high'); if (++this.run.high >= 10) this.award('Roof Party'); }
+      this.missions();
       if (me.streak % 10 === 0 || me.streak === 5) this.hud.tip(me.streak + ' kill streak');
       if (foe.kind === 'boss') this.hud.tip('Scrap Titan down', 3.5);
     }
-    on_multikill({ kills }) { this.hud.tip(kills + ' in one blast'); }
+    on_multikill({ kills }) { this.hud.tip(kills + ' in one blast'); this.tally('blast', kills, true); if (kills >= 5) this.award('Big Bang'); this.missions(); }
     on_ouch({ dmg }) { this.buzz(clamp(dmg * 4, 20, 140)); if (this.overlay === 'perks' && this.net.mode) this.menu.toast('You are being hit'); }
     on_down() { this.buzz([90, 50, 160]); if (this.game.players.some((p) => !p.me && p.alive)) this.hud.banner('Down', 'You are back when the wave is cleared', 4); }
     on_shot({ weapon, by }) { if (by === this.me.id) this.buzz(weapon === 'rifle' ? 12 : weapon === 'pistol' ? 18 : 32); }
@@ -435,7 +539,13 @@
     on_nokit() { this.hud.tip(this.me.kit.id === 'grenade' ? 'No grenades left' : 'No medkits left'); }
     on_full() { this.hud.tip('Health is already full'); }
     on_heal() { this.hud.tip('+' + this.me.kit.def.heal + ' health'); }
-    on_take({ drop, mine }) { if (mine) { this.hud.tip(drop.type === 'health' ? '+30 health' : drop.type === 'ammo' ? 'Ammo' : this.me.kit.id === 'grenade' ? '+1 grenade' : '+1 medkit'); this.buzz(15); } }
+    on_drop({ drop }) { if (drop.type === 'rocket') { this.hud.tip('A rocket launcher is here. Follow the arrow.', 4.5); this.sound.play('award', { vol: 0.5, rate: 0.8 }); } }
+    on_take({ drop, mine }) {
+      if (drop.type === 'rocket') { this.hands(); this.hud.tip(mine ? 'Rocket launcher: 3 rockets' : 'Your friend took the rocket launcher', 3.2); if (mine) { this.sound.play('award', { vol: 0.7 }); this.buzz(40); } return; }
+      if (mine) { this.hud.tip(drop.type === 'health' ? '+30 health' : drop.type === 'ammo' ? 'Ammo' : this.me.kit.id === 'grenade' ? '+1 grenade' : '+1 medkit'); this.buzz(15); }
+    }
+    on_launch({ by }) { if (by === this.me.id) this.buzz(60); }
+    on_spring() { this.buzz(20); }
     on_host() { this.hud.tip('The host left. The game goes on.', 3); }
     on_over() { this.finish({ won: false }); }
     joined(name) { this.hud.tip(name + ' joined', 3); this.award('Squad Up'); }
@@ -444,12 +554,17 @@
     finish(r) {
       if (this.ended || !this.game) return;
       this.ended = r;
-      const { game, me, set } = this, duel = this.opt.mode === 'duel', rival = r.name || this.opt.bot || (this.net.foe && this.net.foe.name) || 'Your rival';
+      const { game, me, set } = this, duel = this.opt.mode === 'duel', rival = this.rivalName;
       if (duel) game.phase = 'over';
+      if (duel && r.won) set.total.duels++;
+      this.strip(false);
       if (duel && this.net.mode) this.award('Squad Up');
+      if (duel && r.won) { this.award('Duelist'); if (!r.left && game.rounds > 1 && !game.lost) this.award('Flawless'); }
+      if (set.total.games >= 20) this.award('Regular');
       const best = !duel && (game.wave > set.best.wave || (game.wave === set.best.wave && me.score > set.best.score));
       this.lastRun = { wave: game.wave || 1, score: me.score, guest: !duel && !this.account.key };
       if (!duel) this.credit(this.lastRun);
+      this.missions();
       this.save();
       this.offer = null;
       if (r.won) this.sound.play('award', { vol: 1 });
@@ -457,7 +572,9 @@
       const show = () => {
         if (this.game !== game) return;
         this.cover('over');
-        if (duel) this.menu.result({ head: r.won ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : r.won ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : `${rival} got you.`, facts: [['Shots', me.shots], ['Aim', aim]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
+        /* On two phones the last round can turn into a draw a moment later. */
+        const { won, lost } = game, even = !r.left && won === lost, up = r.left || won > lost;
+        if (duel) this.menu.result({ head: even ? 'A draw' : up ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : game.rounds > 1 ? `Rounds: you ${won}, ${rival} ${lost}.` : up ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : even ? 'You got each other.' : `${rival} got you.`, facts: [['Shots', me.shots], ['Aim', aim]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
         else this.menu.result({ head: best && game.wave > 1 ? 'New best run' : `Wave ${game.wave || 1} got you`, line: best && game.wave > 1 ? `You reached wave ${game.wave}.` : `Your best is wave ${set.best.wave}, ${set.best.score.toLocaleString('en')} points.`, facts: [['Score', me.score], ['Kills', me.kills], ['Headshots', me.heads], ['Aim', aim]], canShare: true });
       };
       setTimeout(show, r.won ? 1700 : 2100);
@@ -502,7 +619,8 @@
       if (view.world.real) this.lookRound(dt);
       view.render(me.alive);
       if (this.overlay === 'perks') { $('perkclock').textContent = this.net.mode ? `Next wave in ${Math.max(0, Math.ceil(game.clock))}` : ''; if (still) return; }
-      const line = this.opt.mode === 'duel' ? (game.phase === 'rest' ? 'Starts in ' + Math.ceil(game.clock) : 'Duel') : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
+      const line = this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
+      if (this.stripOn && (this.stripFor -= dt) <= 0) this.strip(false);
       this.hud.update({ me, game, view, dt, line, locked: this.locked });
     }
 

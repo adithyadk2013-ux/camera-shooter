@@ -5,7 +5,7 @@
    Whatever arrives from other people is checked here before the game uses it.                     */
 (function () {
   const CS = window.CS, { clamp, damp, wrap } = CS;
-  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility'], PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
+  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
   const BEAT = 1 / 12, QUIET = 4, GRACE = 5, KEEP = 2.5, GLIMPSE = 0.6;
   const num = (v, lo, hi, or = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, lo, hi) : or; };
   const int = (v, lo, hi, or = 0) => Math.round(num(v, lo, hi, or));
@@ -56,6 +56,7 @@
       this.claims = new Map();
       this.dealt = 0;
       this.felt = 0;
+      this.mask = 0;
       this.shots = 0;
       game.host = !opt.guest;
       for (const p of this.people.values()) p.inGame = false;
@@ -74,16 +75,20 @@
     challenge(id, world = this.app.place) { this.sent = { to: id, id: Math.random().toString(36).slice(2, 10), at: this.time, world }; this.sentAt = -9; }
     reply(ask, yes) {
       this.done.add(ask.id);
-      this.answer = { id: ask.id, yes: yes ? 1 : 0, at: this.time, world: ask.world };
+      this.answer = { id: ask.id, yes: yes ? 1 : 0, at: this.time, world: ask.world, rounds: ask.rounds };
       this.asking = null;
       this.sentAt = -9;
-      if (yes) this.app.duel({ rival: ask.from, gid: ask.id, side: 1, world: ask.world });
+      if (yes) this.app.duel({ rival: ask.from, gid: ask.id, side: 1, world: ask.world, rounds: ask.rounds });
     }
 
     /* ---------- what happens on this phone ---------- */
     say(life, ...what) { this.out.push({ t: this.time, life, d: [++this.seq, ...what] }); if (this.out.length > 40) this.out.shift(); }
     local(type, d) {
       const me = this.app.me, coop = this.mode === 'coop';
+      /* Damage is counted round by round, so a late message never hurts anybody in the next one. */
+      if (type === 'fresh') { this.dealt = this.felt = 0; this.out = this.out.filter((e) => e.d[1] !== 'g'); }
+      if (type === 'round' && d.how === 'lost') this.mask |= 1 << d.round;
+      if (type === 'spawn' && d.foe.id === 'rival') this.foe = d.foe;
       if (type === 'claim') {
         if (!coop) { if (d.foe.id === 'rival' && d.info.weapon !== 'barrel') this.dealt += d.dmg; return; }
         /* Many bullets into the same enemy travel as one claim. */
@@ -97,6 +102,8 @@
       if (type === 'shot' && me && d.by === me.id) { const e = d.lines[0].end; this.say(GLIMPSE, 's', CS.WEAPON_IDS.indexOf(d.weapon), cm(e[0]), cm(e[1]), cm(e[2]), d.lines[0].hit ? 1 : 0); }
       if (type === 'slash' && me && d.by === me.id) this.say(GLIMPSE, 'w');
       if (type === 'throw' && me && d.by === me.id) { const n = d.nade; this.say(KEEP, 'g', cm(n.x), cm(n.y), cm(n.z), cm(n.vx), cm(n.vy), cm(n.vz), cm(n.fuse), cm(n.radius)); }
+      if (type === 'launch' && me && d.by === me.id) { const r = d.rocket; this.say(KEEP, 'r', cm(r.x), cm(r.y), cm(r.z), cm(r.vx), cm(r.vy), cm(r.vz), cm(r.radius)); }
+      if (type === 'jump' && me) this.say(GLIMPSE, 'j');
       if (type === 'barrel' && d.mine) { this.say(KEEP, 'x', d.solid.id); this.burstAt.set(d.solid.id, this.time); }
       if (type === 'take' && d.mine) { this.say(KEEP, 't', d.drop.id); this.took.set(d.drop.id, this.time); }
       if (type === 'bolt' && d.fresh && this.game.host) { const b = d.bolt; this.say(KEEP, 'b', b.kind === 'rock' ? 1 : 0, cm(b.x), cm(b.y), cm(b.z), cm(b.vx), cm(b.vy), cm(b.vz), b.dmg); }
@@ -109,24 +116,25 @@
       /* Which map: `o` is its place in CS.PLACES, left out for the first one. A duel uses the map
          the answer names, so someone whose app only knows the first map is never sent elsewhere. */
       const o = (world) => { const n = CS.PLACES.indexOf(world); return n > 0 ? { o: n } : {}; };
-      if (this.sent) s.c = { to: this.sent.to, id: this.sent.id, ...o(this.sent.world) };
-      if (this.answer) s.a = { id: this.answer.id, yes: this.answer.yes, ...o(this.answer.world) };
+      /* `r` is how many rounds. An app from before there were rounds says nothing about them, so a duel with it is one round. */
+      if (this.sent) s.c = { to: this.sent.to, id: this.sent.id, r: CS.DUEL_ROUNDS, ...o(this.sent.world) };
+      if (this.answer) s.a = { id: this.answer.id, yes: this.answer.yes, ...(this.answer.rounds > 1 ? { r: this.answer.rounds } : {}), ...o(this.answer.world) };
       if (!this.mode && app.playing) s.s = 'solo';
       if (!this.mode || !me || !game) return s;
       s.g = this.gid;
       /* Apps from before there were two maps do not know the word coop2, so they keep out. */
       if (this.mode === 'coop' && game.world !== 'arena') { s.s = 'coop2'; Object.assign(s, o(game.world)); }
-      s.p = [cm(me.x), cm(me.z), Math.round(me.yaw * 1000), Math.round(me.pitch * 1000), Math.ceil(me.hp), me.maxHp, me.alive ? 1 : 0, CS.WEAPON_IDS.indexOf(me.gun.id), me.score];
+      s.p = [cm(me.x), cm(me.z), Math.round(me.yaw * 1000), Math.round(me.pitch * 1000), Math.ceil(me.hp), me.maxHp, me.alive ? 1 : 0, CS.WEAPON_IDS.indexOf(me.gun.id), me.score, cm(me.y)];
       this.out = this.out.filter((e) => this.time - e.t < e.life);
       if (this.out.length) s.e = this.out.map((e) => e.d);
-      if (this.mode === 'duel') { s.m = Math.round(this.dealt); return s; }
+      if (this.mode === 'duel') { s.m = Math.round(this.dealt); if (game.rounds > 1) s.r = [game.round, this.mask]; return s; }
       if (!game.host) return s;
       s.h = this.epoch;
       let mask = 0, bit = 0;
       for (const q of game.solids) if (q.blast) { if (!q.gone) mask |= 1 << bit; bit++; }
       s.w = [game.wave, PHASES.indexOf(game.phase), Math.round(game.clock * 10), game.left, mask, game.level];
-      s.f = game.foes.filter((f) => !f.dead).slice(0, 30).map((f) => { const a = [f.id, CS.ENEMY_IDS.indexOf(f.kind), cm(f.x), cm(f.z), Math.round(wrap(f.yaw) * 100), Math.ceil(f.hp), f.max, STATES.indexOf(f.state), cm(f.t), f.n, f.look]; if (f.fly) a.push(cm(f.fly)); return a; });
-      if (game.drops.length) s.d = game.drops.slice(0, 12).map((d) => [d.id, DROPS.indexOf(d.type), cm(d.x), cm(d.z), Math.round(d.life)]);
+      s.f = game.foes.filter((f) => !f.dead).slice(0, 30).map((f) => { const a = [f.id, CS.ENEMY_IDS.indexOf(f.kind), cm(f.x), cm(f.z), Math.round(wrap(f.yaw) * 100), Math.ceil(f.hp), f.max, STATES.indexOf(f.state), cm(f.t), f.n, f.look]; if (f.fly) a.push(cm(f.fly)); else if (f.up > 0.02) a.push(cm(f.up)); return a; });
+      if (game.drops.length) s.d = game.drops.slice(0, 12).map((d) => [d.id, DROPS.indexOf(d.type), cm(d.x), cm(d.z), Math.round(Math.min(d.life, 25))]);
       const heard = {};
       for (const p of this.people.values()) if (p.inGame) heard[p.id] = p.seq;
       s.k = heard;
@@ -189,20 +197,28 @@
     hear(p, s) {
       /* Challenges and answers. */
       const c = s.c;
-      if (c && c.to === this.myId && typeof c.id === 'string' && c.id.length < 20 && !this.done.has(c.id)) { if ((!this.mode || this.app.ended) && (!this.asking || this.asking.id !== c.id)) { this.asking = { from: p.id, id: c.id, name: p.name, world: placeOf(c.o) || 'arena' }; this.app.menu.asked(this.asking); } } else if (this.asking && this.asking.from === p.id && (!c || c.id !== this.asking.id)) { this.asking = null; this.app.menu.asked(null); }
-      if (this.sent && s.a && s.a.id === this.sent.id) { const id = this.sent.id; this.sent = null; if (s.a.yes) this.app.duel({ rival: p.id, gid: id, side: 0, world: placeOf(s.a.o) || 'arena' }); else this.app.menu.duelNote(p.name + ' said not now.'); }
+      if (c && c.to === this.myId && typeof c.id === 'string' && c.id.length < 20 && !this.done.has(c.id)) { if ((!this.mode || this.app.ended) && (!this.asking || this.asking.id !== c.id)) { this.asking = { from: p.id, id: c.id, name: p.name, world: placeOf(c.o) || 'arena', rounds: c.r === CS.DUEL_ROUNDS ? c.r : 1 }; this.app.menu.asked(this.asking); } } else if (this.asking && this.asking.from === p.id && (!c || c.id !== this.asking.id)) { this.asking = null; this.app.menu.asked(null); }
+      if (this.sent && s.a && s.a.id === this.sent.id) { const id = this.sent.id; this.sent = null; if (s.a.yes) this.app.duel({ rival: p.id, gid: id, side: 0, world: placeOf(s.a.o) || 'arena', rounds: s.a.r === CS.DUEL_ROUNDS ? s.a.r : 1 }); else this.app.menu.duelNote(p.name + ' said not now.'); }
 
       if (!this.mode || s.g !== this.gid || s.s !== this.mode || (this.mode === 'duel' && p.id !== this.rival)) { if (p.inGame) this.gone(p); return; }
-      const v = list(s.p, 9), half = this.game.half || 60;
-      p.at = { x: num(v[0] / 100, -half, half), z: num(v[1] / 100, -half, half), yaw: num(v[2] / 1000, -7, 7), pitch: num(v[3] / 1000, -1.5, 1.5) };
-      p.hp = num(v[4], 0, 400); p.maxHp = num(v[5], 1, 400, 100); p.alive = Boolean(v[6]); p.weapon = CS.WEAPON_IDS[int(v[7], 0, 8)]; p.score = num(v[8], 0, 1e7);
+      const v = list(s.p, 10), half = this.game.half || 60;
+      p.at = { x: num(v[0] / 100, -half, half), y: num(v[9] / 100, 0, 12), z: num(v[1] / 100, -half, half), yaw: num(v[2] / 1000, -7, 7), pitch: num(v[3] / 1000, -1.5, 1.5) };
+      p.hp = num(v[4], 0, 400); p.maxHp = num(v[5], 1, 400, 100); p.alive = Boolean(v[6]); p.weapon = CS.WEAPON_IDS[int(v[7], 0, CS.WEAPON_IDS.length - 1)]; p.score = num(v[8], 0, 1e7);
       if (!p.inGame) this.arrive(p);
       for (const e of list(s.e, 60)) if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] > p.seq) { p.seq = e[0]; this.event(p, e); }
       if (this.mode === 'coop' && !this.game.host && p === this.host('coop', this.gid)) { this.heardHost = this.time; this.picture(s); }
       if (this.mode === 'duel') {
-        const all = num(s.m, 0, 1e5), more = Math.min(400, all - this.felt), f = this.foe;
-        if (more > 0) { this.felt = all; this.app.me.hurt(more, f ? f.x : p.at.x, f ? f.z : p.at.z); }
-        if (f) { f.hp = Math.min(f.max, p.hp); f.max = p.maxHp; if (!p.alive && !f.dead && p.hp <= 0) this.game.kill(f, { by: this.app.me.id, dir: [Math.sin(f.yaw + Math.PI), 0, Math.cos(f.yaw + Math.PI)] }); }
+        const game = this.game, many = game.rounds > 1, r = many ? list(s.r, 2) : [1, 0], f = this.foe;
+        p.round = int(r[0], 1, 99, 1); p.mask = int(r[1], 0, 1 << 20);
+        /* Only blows from the round you are both in, and only once it has started here. */
+        const all = num(s.m, 0, 1e5), more = Math.min(400, all - this.felt), same = p.round === game.round;
+        if (more > 0 && same && game.phase === 'fight') { this.felt = all; this.app.me.hurt(more, f ? f.x : p.at.x, f ? f.z : p.at.z); }
+        const down = many ? Boolean(p.mask & (1 << game.round)) : !p.alive && p.hp <= 0;
+        if (f && !f.dead) {
+          if (same) { f.max = p.maxHp; f.hp = Math.min(f.max, p.hp); }
+          if (down && game.phase === 'fight') game.kill(f, { by: this.app.me.id, dir: [Math.sin(f.yaw + Math.PI), 0, Math.cos(f.yaw + Math.PI)] });
+        }
+        if (many) for (let n = 1; n <= game.rounds; n++) if (p.mask & (1 << n)) game.drawn(n);
       }
     }
 
@@ -210,10 +226,10 @@
       p.inGame = true;
       const game = this.game;
       if (this.mode === 'duel') {
-        this.foe = game.foes.find((f) => f.id === 'rival') || game.spawn('human', { x: p.at.x, z: p.at.z }, { id: 'rival', remote: true, look: p.look, name: p.name, hp: p.hp, max: p.maxHp });
+        this.foe = game.foes.find((f) => f.id === 'rival') || (game.phase === 'over' ? this.foe : game.spawn('human', { x: p.at.x, z: p.at.z }, { id: 'rival', remote: true, look: p.look, name: p.name, hp: p.hp, max: p.maxHp }));
         return;
       }
-      p.body = { id: p.id, me: false, name: p.name, look: p.look, x: p.at.x, z: p.at.z, yaw: p.at.yaw, pitch: 0, hp: p.hp, maxHp: p.maxHp, alive: p.alive };
+      p.body = { id: p.id, me: false, name: p.name, look: p.look, x: p.at.x, y: p.at.y, z: p.at.z, yaw: p.at.yaw, pitch: 0, hp: p.hp, maxHp: p.maxHp, alive: p.alive };
       game.players.push(p.body);
       this.app.joined(p.name);
     }
@@ -237,12 +253,14 @@
           break;
         }
         case 's': {
-          const id = CS.WEAPON_IDS[int(a[0], 0, 8)], yaw = at.yaw + (this.mode === 'duel' ? Math.PI : 0), from = [at.x - Math.sin(yaw) * 0.55, 1.4, at.z - Math.cos(yaw) * 0.55];
+          const id = CS.WEAPON_IDS[int(a[0], 0, CS.WEAPON_IDS.length - 1)], yaw = at.yaw + (this.mode === 'duel' ? Math.PI : 0), from = [at.x - Math.sin(yaw) * 0.55, (at.y || 0) + 1.4, at.z - Math.cos(yaw) * 0.55];
           game.emit('foeshot', { foe: this.foe, from, to: [a[1] / 100, a[2] / 100, a[3] / 100], hit: Boolean(a[4]), weapon: id, friend: this.mode === 'coop' });
           break;
         }
         case 'w': view.sound.play('swish', { x: at.x, z: at.z, vol: 0.7 }); break;
         case 'g': { const n = { x: a[0] / 100, y: a[1] / 100, z: a[2] / 100, vx: a[3] / 100, vy: a[4] / 100, vz: a[5] / 100, fuse: clamp(a[6] / 100, 0.05, 2), radius: clamp(a[7] / 100, 1, 8), dmg: 0, spin: 0, mine: false }; if (game.nades.length < 12) game.nades.push(n); game.emit('throw', { nade: n, by: p.id }); break; }
+        case 'r': if (this.mode === 'coop' && game.rockets.length < 8) game.addRocket([a[0] / 100, a[1] / 100, a[2] / 100], [a[3], a[4], a[5]].map((q) => clamp(q / 100 / CS.WEAPONS.rocket.launch, -1, 1)), { mine: false, by: p.id, dmg: 0, radius: clamp(a[6] / 100, 1, 9) }); break;
+        case 'j': view.sound.play('hop', { x: at.x, z: at.z, vol: 0.5 }); break;
         case 'x': { const s = game.solids[int(a[0], 0, 999)]; if (s && s.blast && !s.gone) { this.burstAt.set(s.id, this.time); game.burst(s, null); } break; }
         case 't': { const d = game.drops.find((q) => q.id === a[0]); this.took.set(a[0], this.time); if (d) { d.life = 0; game.emit('take', { drop: d, mine: false }); } break; }
         case 'b': if (!game.host && game.bolts.length < 40) game.addBolt({ id: 'n' + e[0], kind: a[0] ? 'rock' : 'plasma', x: a[1] / 100, y: a[2] / 100, z: a[3] / 100, vx: clamp(a[4] / 100, -30, 30), vy: clamp(a[5] / 100, -30, 30), vz: clamp(a[6] / 100, -30, 30), dmg: clamp(a[7], 1, 60) }, false); break;
@@ -265,7 +283,7 @@
         let f = game.foes.find((q) => q.id === id);
         if (!f) { if (kind === 'human') continue; f = game.spawn(kind, { x, z }, { id, look: int(a[10], 0, 999), yaw, quiet: state !== 'rise' }); f.state = state; f.t = t; f.n = n; if (state !== 'rise') f.done = true; }
         f.tx = x; f.tz = z; f.tyaw = yaw;
-        if (a[11] !== undefined) f.tfly = num(a[11] / 100, 0, 12);
+        if (CS.ENEMIES[kind].flies) { if (a[11] !== undefined) f.tfly = num(a[11] / 100, 0, 12); } else f.tup = num(a[11] / 100, 0, 12);
         f.max = num(a[6], 1, 1e5, 100);
         const mine = (this.claims.get(id) || []).filter((c) => c.seq > heard);
         if (mine.length) this.claims.set(id, mine); else this.claims.delete(id);
@@ -279,8 +297,8 @@
         const id = int(a[0], 0, 1e9);
         have.add(id);
         if (this.took.has(id) || game.drops.some((d) => d.id === id)) continue;
-        game.addDrop({ id, type: DROPS[int(a[1], 0, 2)], x: num(a[2] / 100, -60, 60), z: num(a[3] / 100, -60, 60) });
-        game.drops[game.drops.length - 1].life = num(a[4], 1, 25, 20);
+        game.addDrop({ id, type: DROPS[int(a[1], 0, DROPS.length - 1)], x: num(a[2] / 100, -60, 60), z: num(a[3] / 100, -60, 60) });
+        if (a[1] !== 3) game.drops[game.drops.length - 1].life = num(a[4], 1, 25, 20);
       }
       for (const d of game.drops) if (!have.has(d.id)) d.life = Math.min(d.life, 0.01);
       let bit = 0, back = false;
@@ -311,6 +329,8 @@
     stepDuel() {
       const p = this.people.get(this.rival), here = p && p.inGame && this.time - p.seen < 6;
       if (this.game.phase === 'over') return;
+      /* Rounds start together: whoever is ahead waits at 3 until the other is there too. */
+      this.game.wait = this.game.rounds > 1 && !(here && p.round >= this.game.round);
       if (here || this.time - this.began < 7) return;
       this.app.finish({ won: true, left: true });
     }
@@ -324,10 +344,10 @@
         const b = p.body, q = p.at;
         if (b) {
           const far = Math.hypot(q.x - b.x, q.z - b.z) > 4;
-          b.x = far ? q.x : damp(b.x, q.x, 11, dt); b.z = far ? q.z : damp(b.z, q.z, 11, dt);
+          b.x = far ? q.x : damp(b.x, q.x, 11, dt); b.z = far ? q.z : damp(b.z, q.z, 11, dt); b.y = damp(b.y, q.y, 14, dt);
           b.yaw += wrap(q.yaw - b.yaw) * (1 - Math.exp(-14 * dt)); b.pitch = damp(b.pitch, q.pitch, 12, dt);
           b.hp = p.hp; b.maxHp = p.maxHp; b.alive = p.alive; b.score = p.score;
-        } else if (this.foe) { this.foe.tx = q.x; this.foe.tz = q.z; this.foe.tyaw = q.yaw + Math.PI; this.foe.pitch = q.pitch; if (this.foe.state === 'rise') { this.foe.x = q.x; this.foe.z = q.z; } }
+        } else if (this.foe) { this.foe.tx = q.x; this.foe.tz = q.z; this.foe.tup = q.y; this.foe.tyaw = q.yaw + Math.PI; this.foe.pitch = q.pitch; if (this.foe.state === 'rise') { this.foe.x = q.x; this.foe.z = q.z; this.foe.up = q.y; } }
       }
     }
   };

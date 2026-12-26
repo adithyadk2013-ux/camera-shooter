@@ -13,7 +13,7 @@
   /* ---------- moods: three waves each, blended slowly ----------
      Colours are linear light. fog: colour, thickness, ground mist, how low it lies, patches. */
   const C = (r, g, b) => new T.Color().setRGB(r, g, b, T.LinearSRGBColorSpace);
-  const BASE = { snow: 0, aurora: 0, lamp: 0, moon: 0 };
+  const BASE = { snow: 0, sand: 0, aurora: 0, lamp: 0, moon: 0 };
   const ROAD = {
     day: { fog: C(0.36, 0.395, 0.385), thick: 0.017, low: 0.036, lie: 0.55, drift: 0.8, glow: C(0.68, 0.67, 0.6), sky: C(0.17, 0.2, 0.21), sunAt: [0.45, 0.62, -0.64], sun: C(1, 0.94, 0.82), power: 2.9, top: C(0.56, 0.64, 0.68), under: C(0.2, 0.175, 0.135), fill: 1.0, env: 0.5, wet: 0.25, torch: 0, rain: 0, motes: 0.5 },
     dusk: { fog: C(0.2, 0.125, 0.09), thick: 0.019, low: 0.036, lie: 0.55, drift: 0.85, glow: C(0.78, 0.36, 0.14), sky: C(0.055, 0.05, 0.075), sunAt: [-0.42, 0.2, -0.88], sun: C(1, 0.52, 0.22), power: 3.3, top: C(0.35, 0.33, 0.5), under: C(0.2, 0.12, 0.08), fill: 1.05, env: 0.4, wet: 0.4, torch: 0, rain: 0, motes: 1 },
@@ -24,7 +24,13 @@
     dusk: { fog: C(0.23, 0.155, 0.2), thick: 0.013, low: 0.028, lie: 0.5, drift: 0.8, glow: C(0.95, 0.4, 0.25), sky: C(0.075, 0.075, 0.17), sunAt: [-0.4, 0.2, -0.88], sun: C(1, 0.52, 0.3), power: 2.7, top: C(0.3, 0.3, 0.52), under: C(0.2, 0.16, 0.22), fill: 0.85, env: 0.4, wet: 0, torch: 0, rain: 0, motes: 0, snow: 0.35, lamp: 0.7 },
     storm: { fog: C(0.022, 0.036, 0.062), thick: 0.016, low: 0.03, lie: 0.5, drift: 0.8, glow: C(0.07, 0.115, 0.17), sky: C(0.004, 0.009, 0.026), sunAt: [-0.42, 0.42, -0.8], sun: C(0.55, 0.72, 1), power: 0.85, top: C(0.13, 0.2, 0.36), under: C(0.06, 0.08, 0.12), fill: 0.75, env: 0.16, wet: 0, torch: 0.8, rain: 0, motes: 0, snow: 1, aurora: 1, lamp: 1, moon: 1 },
   };
-  for (const set of [ROAD, SNOW]) for (const m in set) set[m] = { ...BASE, ...set[m] };
+  /* Bright heat, a red evening, then a sandstorm in the dark. */
+  const SAND = {
+    day: { fog: C(0.62, 0.5, 0.36), thick: 0.008, low: 0.016, lie: 0.5, drift: 0.7, glow: C(1.05, 0.9, 0.66), sky: C(0.11, 0.27, 0.5), sunAt: [0.5, 0.72, -0.5], sun: C(1, 0.93, 0.78), power: 3.5, top: C(0.42, 0.5, 0.62), under: C(0.42, 0.3, 0.18), fill: 0.8, env: 0.45, wet: 0, torch: 0, rain: 0, motes: 0.6, sand: 0.25 },
+    dusk: { fog: C(0.42, 0.19, 0.095), thick: 0.01, low: 0.022, lie: 0.5, drift: 0.8, glow: C(1.15, 0.45, 0.13), sky: C(0.1, 0.07, 0.17), sunAt: [-0.42, 0.2, -0.88], sun: C(1, 0.48, 0.2), power: 3.5, top: C(0.34, 0.28, 0.46), under: C(0.34, 0.17, 0.09), fill: 0.9, env: 0.4, wet: 0, torch: 0, rain: 0, motes: 1, sand: 0.4, lamp: 0.7 },
+    storm: { fog: C(0.085, 0.05, 0.026), thick: 0.024, low: 0.034, lie: 0.4, drift: 1, glow: C(0.22, 0.13, 0.062), sky: C(0.012, 0.012, 0.022), sunAt: [-0.42, 0.42, -0.8], sun: C(0.72, 0.72, 0.9), power: 0.8, top: C(0.21, 0.19, 0.24), under: C(0.12, 0.08, 0.05), fill: 0.75, env: 0.18, wet: 0, torch: 0.8, rain: 0, motes: 0, sand: 1, lamp: 1, moon: 0.8 },
+  };
+  for (const set of [ROAD, SNOW, SAND]) for (const m in set) set[m] = { ...BASE, ...set[m] };
   CS.moodFor = (wave) => ['day', 'dusk', 'storm'][Math.floor((Math.max(1, wave) - 1) / 3) % 3];
 
   /* ================= ground ================= */
@@ -94,6 +100,32 @@
         float warm = 0.0;
         ${lamps.map(([x, z]) => `warm += exp(-0.2 * dot(w - vec2(${x.toFixed(2)}, ${z.toFixed(2)}), w - vec2(${x.toFixed(2)}, ${z.toFixed(2)})));`).join('\n        ')}
         surfLight = diffuseColor.rgb * vec3(1.0, 0.58, 0.24) * min(warm, 1.2) * uLamp * 0.62;
+      }
+    }`;
+
+  /* Blown sand in ripples, with hard cracked clay where the wind has cleaned it, and wheel tracks through the middle. */
+  const sandGround = (lamps) => `
+    {
+      vec2 w = vRest.xz;
+      float big = texture2D(uDetail, w * 0.021).g, mix2 = texture2D(uDetail, w * 0.083 + 0.4).g, fine = texture2D(uDetail, w * 0.9).r, grit = texture2D(uDetail, w * 0.31 + 0.13).r;
+      vec3 g = mix(vec3(0.33, 0.19, 0.085), vec3(0.5, 0.325, 0.16), clamp(fine * 0.45 + big * 0.75, 0.0, 1.0));
+      float clay = smoothstep(0.6, 0.68, big * 0.6 + mix2 * 0.4) * step(length(w), 60.0);
+      float vein = 1.0 - smoothstep(0.006, 0.028, min(abs(texture2D(uDetail, w * 0.16 + 0.2).g - 0.5), 1.2 * abs(texture2D(uDetail, w * 0.29 + 0.6).g - 0.47)));
+      vec3 hard = mix(vec3(0.27, 0.16, 0.085), vec3(0.39, 0.25, 0.14), grit) * (1.0 - 0.5 * vein);
+      g = mix(g, hard, clay);
+      float mid = w.x - sin(w.y * 0.045) * 0.9, rut = (1.0 - smoothstep(0.16, 0.34, abs(abs(mid) - 0.85) + (mix2 - 0.5) * 0.3)) * smoothstep(0.3, 0.55, grit * 0.5 + big * 0.5);
+      g *= 1.0 - 0.3 * rut;
+      /* Wind ripples. */
+      float bend = texture2D(uDetail, w * 0.05 + 0.6).g * 9.0 + mix2 * 3.0, wave = w.x * 7.5 + w.y * 4.2 + bend, soft = (1.0 - clay) * (1.0 - rut) * smoothstep(0.3, 0.6, big * 0.5 + texture2D(uDetail, w * 0.03 + 0.8).g * 0.5);
+      g *= 1.0 + 0.1 * sin(wave) * soft;
+      diffuseColor.rgb = g * vColor.rgb;
+      surfRough = 0.96;
+      surfMetal = 0.0;
+      slope = (slope * mix(0.55, 1.1, clay) + vec3(0.87, 0.0, 0.49) * cos(wave) * 0.26 * soft) * step(0.5, vRestN.y);
+      if (uLamp > 0.01) {
+        float warm = 0.0;
+        ${lamps.map(([x, z]) => `warm += exp(-0.2 * dot(w - vec2(${x.toFixed(2)}, ${z.toFixed(2)}), w - vec2(${x.toFixed(2)}, ${z.toFixed(2)})));`).join('\n        ')}
+        surfLight = diffuseColor.rgb * vec3(1.0, 0.58, 0.24) * min(warm, 1.2) * uLamp * 0.8;
       }
     }`;
 
@@ -282,7 +314,7 @@
   /* Rain, snow and floating dust share one trick: a box of points that wraps
      around you, so there is always some nearby and never any to spare.        */
   function weatherMesh(count, kind) {
-    const rain = kind === 'rain', snow = kind === 'snow';
+    const rain = kind === 'rain', snow = kind === 'snow', sand = kind === 'sand';
     const g = new T.InstancedBufferGeometry(), at = new Float32Array(count * 4), r = CS.random(rain ? 5 : snow ? 8 : 6);
     g.setAttribute('position', new T.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -304,11 +336,12 @@
         }` : `
         attribute vec4 seed; uniform vec3 eye; uniform float uTime; varying float vA; varying vec2 vUv;
         void main() {
-          vec3 span = ${snow ? 'vec2(15.0, 8.0)' : 'vec2(13.0, 5.0)'}.xyx, go = ${snow ? 'vec3(0.75, -0.95 - seed.w * 0.75, 0.3)' : 'vec3(0.32, -0.1 - seed.w * 0.1, 0.12)'};
+          vec3 span = ${snow ? 'vec2(15.0, 8.0)' : 'vec2(13.0, 5.0)'}.xyx, go = ${sand ? 'vec3(6.5 + seed.w * 3.0, -0.35, 2.4)' : snow ? 'vec3(0.75, -0.95 - seed.w * 0.75, 0.3)' : 'vec3(0.32, -0.1 - seed.w * 0.1, 0.12)'};
           vec3 p = mod(seed.xyz * span + go * uTime + ${snow ? '0.28 * sin(uTime * 1.1 + seed.wxy * 20.0)' : '0.35 * sin(uTime * 0.6 + seed.wxy * 20.0)'} - eye, span) - span * 0.5 + eye;
           vec4 v = viewMatrix * vec4(p, 1.0);
           vUv = vec2(position.x, position.y * 2.0 - 1.0);
-          v.xy += vUv * ${snow ? '(0.011 + seed.w * 0.016)' : '(0.006 + seed.w * 0.011)'};
+          ${sand ? 'vec2 run = normalize((viewMatrix * vec4(6.5, -0.35, 2.4, 0.0)).xy + 1e-4); v.xy += run * vUv.x * (0.05 + seed.w * 0.09) + vec2(-run.y, run.x) * vUv.y * 0.004;' : ''}
+          v.xy += vUv * ${sand ? '0.0' : snow ? '(0.011 + seed.w * 0.016)' : '(0.006 + seed.w * 0.011)'};
           vA = (1.0 - ${snow ? 'smoothstep(5.0, 7.4, length(p - eye))) * smoothstep(0.7, 1.6, length(p - eye)) * step(0.0, p.y)' : 'smoothstep(3.5, 6.0, length(p - eye))) * smoothstep(0.4, 1.0, length(p - eye))'};
           gl_Position = projectionMatrix * v;
         }`,
@@ -383,6 +416,14 @@
       bare: (x, z) => Math.abs(x - Math.sin(z * 0.045) * 0.9) < 3.9,
       gaps: () => [{ x: 0, post: 3, wide: 4.5, thin: true }],
       outside: (w, far, r) => w.outsideRoad(far, r),
+    },
+    desert: {
+      moods: SAND, snow: false, soil: [0.5, 0.36, 0.21], steps: ['sand1', 'sand2'], grass: 0.3, falls: ['motes', 'sand'],
+      ground: (map) => sandGround(lampsOf(map).map((l) => [l.x, l.z])),
+      level: (x) => 0.25 + 1.75 * clamp((Math.abs(x) - 4) / 12, 0, 1),
+      bare: (x) => Math.abs(x) < 3 || Math.abs(x * 13.7) % 1 > 0.45,
+      gaps: () => [{ x: 0, post: 3, wide: 4.5, thin: true }],
+      outside: (w, far, r) => w.outsideDesert(far, r),
     },
     station: {
       moods: SNOW, snow: true, soil: [0.5, 0.55, 0.63], steps: ['snow1', 'snow2'], grass: 0.4, falls: ['snow'],
@@ -513,9 +554,29 @@
       this.pylons(far);
       this.poles(far, -10.4, [-46, -33, -19.5, 18.5, 31, 44]);
       this.sign(far, { x: -2.6, z: -17.9, tilt: -0.05, back: '#e4e2d4', ink: '#1f3550', lines: ['LAST STOP', 'ALL TRAINS', 'CANCELLED'] });
-      /* A soft halo around every lamp, and the engine's one good eye. */
+      this.glowLamps([[b - 0.85, 2, -19.7, 4.2]]);
+    }
+
+    outsideDesert(far, r) {
+      for (const [x, z, w, h] of [[-46, -62, 17, 21], [30, -84, 24, 27], [-8, -104, 15, 17], [78, -30, 21, 24], [-86, 8, 22, 19], [62, 58, 20, 22], [-44, 78, 24, 26], [8, 96, 17, 15]]) CS.addMesa(far, x, z, w, h, r);
+      CS.addTower(far, -23.5, -27, r);
+      /* The rest of the town, too far gone to walk through. */
+      for (const p of [{ x: 12, z: -24, rot: 0.3, look: 2 }, { x: 25.5, z: -14, rot: -1.2, look: 0 }, { x: -24, z: -5, rot: 1.4, look: 1 }, { x: 23.5, z: 9, rot: -1.7, look: 3 }, { x: -12, z: 25, rot: 2.9, look: 2 }, { x: 13, z: 26, rot: 3.4, look: 1 }, { x: -13.5, z: -31, rot: 0.15, look: 3 }]) CS.addProp(far, { kind: 'house', size: 1.12, ...p });
+      for (const p of [{ kind: 'adobe', x: 21, z: -4, rot: 0.2 }, { kind: 'adobe', x: -21.5, z: 14, rot: -0.3 }, { kind: 'car', x: 2.4, z: -23, rot: 0.7, color: 'white' }, { kind: 'van', x: -2.6, z: -32, rot: -0.3 }, { kind: 'car', x: -1.6, z: 23.5, rot: 2.5, color: 'blue' }]) CS.addProp(far, p);
+      for (let i = 0; i < 44; i++) {
+        const a = (i / 44) * 6.283 + r() * 0.12, d = 20.5 + r() * r() * 34, x = Math.sin(a) * d * 1.08, z = Math.cos(a) * d * 1.08;
+        if (Math.abs(x) < 4.6 || Math.hypot(x + 23.5, z + 27) < 4) continue;
+        CS.addProp(far, { kind: i % 5 < 3 ? 'palm' : 'cactus', x, z, far: true, rot: r() * 6, size: (i % 5 < 3 ? 1 : 1.3) + r() * 0.5, look: i });
+      }
+      this.poles(far, 5.6, [-46, -33, -19.5, 18.5, 31, 44]);
+      this.sign(far, { x: -6.1, z: -17.7, tilt: 0.05, back: '#7a4a26', ink: '#efe0b8', lines: ['OASIS TOWN', 'NO WATER LEFT', 'TURN BACK'] });
+      this.glowLamps();
+    }
+
+    /* A soft halo around every lamp, and around anything else that shines at night. */
+    glowLamps(more = []) {
       const tex = CS.drawTexture(64, 64, (g, w) => { const q = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.18, 'rgba(255,255,255,0.42)'); q.addColorStop(0.5, 'rgba(255,255,255,0.1)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, w, w); });
-      this.halos = [...lampsOf(this.map).map((l) => [l.x, l.y - 0.05, l.z, 2.5]), [b - 0.85, 2, -19.7, 4.2]].map(([x, y, z, size]) => {
+      this.halos = [...lampsOf(this.map).map((l) => [l.x, l.y - 0.05, l.z, 2.5]), ...more].map(([x, y, z, size]) => {
         const s = new T.Sprite(new T.SpriteMaterial({ map: tex, color: '#ffb45e', blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
         s.position.set(x, y, z);
         s.scale.setScalar(size);
@@ -681,7 +742,7 @@
         u.eye.value.copy(eye);
         u.power.value = power;
         if (kind === 'rain') u.tint.value.setRGB(0.42 + bolt, 0.5 + bolt, 0.56 + bolt);
-        else if (kind === 'motes') u.tint.value.copy(n.glow).multiplyScalar(1.15);
+        else if (kind === 'motes' || kind === 'sand') u.tint.value.copy(n.glow).multiplyScalar(1.15);
         else u.tint.value.copy(n.top).lerp(n.glow, 0.5).multiplyScalar(1.25).addScalar(0.16);
       }
       const sky = this.sky.material.uniforms;

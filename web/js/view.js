@@ -57,6 +57,8 @@
       this.fx.holes.wipe(); this.fx.splats.wipe();
       this.listen(game);
     }
+    /* A new round: the fallen are cleared away. */
+    sweep() { for (const d of this.dead) this.store(d.body); this.dead = []; for (const [, b] of this.bodies) this.store(b); this.bodies.clear(); this.peers.forEach((q) => { q.fallen = 0; }); this.fall = 0; }
 
     resize(w, h, ratio) {
       this.size = { w, h };
@@ -123,7 +125,7 @@
     }
     on_roar({ foe: f }) { this.sound.play('roar', { x: f.x, z: f.z, vol: 1.6, far: 60, echo: true }); this.fx.shakeAt(f.x, f.z, 0.7); }
     on_strike({ foe: f, slam }) {
-      if (slam) { const s = f.kind === 'boss' ? 1.4 : 0.8; this.fx.slam(f.x + Math.sin(f.yaw) * s, f.z + Math.cos(f.yaw) * s, slam); this.sound.play('slam', { x: f.x, z: f.z, vol: 1.2, echo: true, far: 40 }); }
+      if (slam) { const s = f.kind === 'boss' ? 1.4 : 0.8; this.fx.slam(f.x + Math.sin(f.yaw) * s, f.z + Math.cos(f.yaw) * s, slam, Math.max(0, f.y)); this.sound.play('slam', { x: f.x, z: f.z, vol: 1.2, echo: true, far: 40 }); }
       else this.sound.play('swish', { x: f.x, z: f.z, vol: 0.6, rate: 0.8 });
     }
     on_bolt({ bolt: b }) { if (b.kind === 'plasma') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.6 }); else this.sound.play('grunt', { x: b.x, z: b.z, vol: 1.2, rate: 0.7 }); }
@@ -160,9 +162,32 @@
       else if (f.kind === 'boss') { this.sound.play('roar', { vol: 1.3, rate: 0.7, echo: true }); setTimeout(() => { if (this.fx) { this.fx.blast(f.x, 1.4, f.z, 5); this.sound.play('boom', { ...at, vol: 1.8, echo: true }); } }, 900); }
       else if (f.kind !== 'human') this.sound.play(f.kind === 'brute' ? 'grunt' : f.kind === 'runner' ? 'shriek' : pick(['moan1', 'moan2']), { ...at, vol: 0.8, rate: f.kind === 'brute' ? 0.7 : 1.25 });
     }
+    on_launch({ rocket: r, by }) {
+      const mine = r.mine && by === (this.me && this.me.id), v = Math.hypot(r.vx, r.vy, r.vz) || 1, d = [r.vx / v, r.vy / v, r.vz / v];
+      if (!mine) { this.sound.play('rocket', { x: r.x, z: r.z, vol: 1.3, far: 60, echo: true }); this.fx.muzzle(r.x, r.y, r.z, 1.6); this.fx.backblast(r.x - d[0], r.y, r.z - d[2], d); return; }
+      this.arms.fired('rocket');
+      this.sound.play('rocket', { vol: 1.3, echo: true });
+      const def = CS.WEAPONS.rocket;
+      this.kickUp = (this.kickUp || 0) + def.kick;
+      this.fx.shake = Math.max(this.fx.shake, 0.55);
+      this.fx.muzzle(r.x, r.y, r.z, 2);
+      this.fx.backblast(this.eye.x - d[0] * 1.1, this.eye.y - 0.2, this.eye.z - d[2] * 1.1, d);
+    }
+    on_jump({ by }) { if (by === (this.me && this.me.id)) this.sound.play('hop', { vol: 0.35 }); }
+    on_foejump({ foe: f }) { this.sound.play('hop', { x: f.x, z: f.z, vol: 0.5 }); }
+    on_spring({ solid: s }) { this.sound.play('spring', { vol: 0.75, vary: 0.12 }); this.fx.puff(s.x, s.y1, s.z, [0, 0.5, 0], 4, [0.3, 0.27, 0.23], 0.2, 0.3); this.dipV = -1.6; }
+    on_landed({ fast }) {
+      const k = clamp(fast / 10, 0.25, 1.2);
+      this.dipV = -1.9 * k;
+      this.sound.play(this.steps0(), { vol: 0.35 + 0.35 * k, rate: 0.8 });
+      if (fast > 6 && this.me && this.me.y < 0.1 && !this.world.real) this.fx.dirt(this.me.x, this.me.z, 0.5);
+    }
+    /* What your feet sound like where you stand. */
+    steps0(n = 0) { const w = this.world, g = this.me && this.me.y > 0.1; return g ? ['step1', 'step2'][n % 2] : w.now.wet > 0.8 ? 'splash' : w.steps[n % 2]; }
+
     on_drop({ drop: d }) { this.sound.play('step1', { x: d.x, z: d.z, vol: 0.6 }); }
     on_take({ drop: d, mine }) {
-      const c = d.type === 'health' ? [0.4, 1.6, 0.6] : d.type === 'ammo' ? [1.8, 1.3, 0.4] : [0.6, 1.1, 2];
+      const c = d.type === 'health' ? [0.4, 1.6, 0.6] : d.type === 'ammo' ? [1.8, 1.3, 0.4] : d.type === 'rocket' ? [2.6, 1.2, 0.3] : [0.6, 1.1, 2];
       this.fx.spark(d.x, 0.5, d.z, [0, 1, 0], 14, c, 3);
       if (mine) { this.sound.play('take', { vol: 0.8 }); if (d.type === 'health') this.fx.healed(this.eye.x, this.eye.z); }
     }
@@ -172,27 +197,28 @@
       const def = CS.WEAPONS[weapon], mine = by === (this.me && this.me.id);
       if (!mine) return;
       this.arms.fired(weapon);
-      this.sound.play(weapon, { vol: weapon === 'rifle' ? 0.85 : 1.15, vary: 0.07, echo: true, gap: 0.02 });
+      this.sound.play(weapon, { vol: def.auto ? 0.85 : 1.15, vary: 0.07, echo: true, gap: 0.02 });
       this.kickUp = (this.kickUp || 0) + def.kick * (this.me.scoped ? 0.6 : 1);
       this.kickSide = (this.kickSide || 0) + (Math.random() - 0.5) * def.kick * 0.8;
       this.fx.shake = Math.max(this.fx.shake, def.shake * 0.35);
       const m = this.arms.muzzleIn(this.camera, this.v).clone(), from = [m.x, m.y, m.z];
-      this.fx.muzzle(m.x, m.y, m.z, def.pellets ? 1.7 : weapon === 'rifle' ? 0.8 : 1.2);
+      const zap = weapon === 'raygun', bolt = weapon === 'crossbow', quick = def.auto && !zap;
+      if (!bolt) this.fx.muzzle(m.x, m.y, m.z, def.pellets ? 1.7 : quick ? 0.8 : 1.2);
       lines.forEach((l, i) => {
-        if (weapon !== 'rifle' || this.me.gun.mag % 2 || def.pellets) this.fx.tracer(from, l.end, undefined, weapon === 'sniper' ? 0.03 : 0.014, def.pellets ? 0.4 : 0.8);
+        if (zap) this.fx.beam(from, l.end);
+        else if (!quick || this.me.gun.mag % 2) this.fx.tracer(from, l.end, bolt ? [0.9, 0.86, 0.74] : undefined, weapon === 'sniper' ? 0.03 : bolt ? 0.022 : 0.014, def.pellets ? 0.4 : 0.8);
         if (!l.hit && l.wall) { this.fx.impact(l.end, l.wall); if (i < 2) this.sound.play(l.wall.solid && /bus|car|van|barrel/.test(l.wall.solid.kind) ? 'ping' : 'thud', { x: l.end[0], z: l.end[2], vol: 0.35, vary: 0.4 }); }
       });
       const s = Math.sin(this.me.yaw), c = Math.cos(this.me.yaw);
-      if (weapon === 'rifle' || weapon === 'pistol') this.fx.shell(this.eye.x + c * 0.16 - s * 0.35, this.eye.y - 0.12, this.eye.z - s * 0.16 - c * 0.35, [c, -s], Math.random() < 0.5 ? () => this.sound.play('ping', { vol: 0.07, rate: 1.7, vary: 0.4 }) : null);
+      if (['rifle', 'pistol', 'uzi', 'lmg'].includes(weapon)) this.fx.shell(this.eye.x + c * 0.16 - s * 0.35, this.eye.y - 0.12, this.eye.z - s * 0.16 - c * 0.35, [c, -s], Math.random() < 0.5 ? () => this.sound.play('ping', { vol: 0.07, rate: 1.7, vary: 0.4 }) : null);
     }
     on_slash({ weapon, by }) { if (by !== (this.me && this.me.id)) return; this.arms.slashed(weapon); this.sound.play('swish', { vol: 0.75, rate: weapon === 'knife' ? 1.35 : 0.95 }); }
     /* Somebody else's gun: bots, rivals and friends. */
     on_foeshot({ foe: f, from, to, hit, weapon }) {
-      this.fx.tracer(from, to, [2.6, 1.3, 0.6], 0.02, 0.9);
-      this.fx.muzzle(from[0], from[1], from[2], 0.7);
-      this.fx.dot(from[0], from[1], from[2], 0.42, [2.6, 1.7, 0.8], 1, 'flash');
+      if (weapon === 'raygun') this.fx.beam(from, to); else this.fx.tracer(from, to, [2.6, 1.3, 0.6], 0.02, 0.9);
+      if (weapon !== 'crossbow') { this.fx.muzzle(from[0], from[1], from[2], 0.7); this.fx.dot(from[0], from[1], from[2], 0.42, weapon === 'raygun' ? [0.8, 2.8, 1.4] : [2.6, 1.7, 0.8], 1, 'flash'); }
       if (f && f.kick !== undefined) f.kick = 1;
-      this.sound.play(weapon && CS.WEAPONS[weapon] && !CS.WEAPONS[weapon].reach ? weapon : 'pistol', { x: from[0], z: from[2], vol: 0.95, far: 45, echo: true });
+      this.sound.play(weapon && CS.WEAPONS[weapon] && CS.WEAPONS[weapon].mag ? weapon : 'pistol', { x: from[0], z: from[2], vol: 0.95, far: 45, echo: true });
       if (!hit) { const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(...d) || 1, w = this.game.rayWorld(from, d.map((v) => v / l), l + 0.3); if (w) this.fx.impact(to, w); if (this.me && this.me.alive) { const e = this.eye, t = clamp(((e.x - from[0]) * d[0] + (e.z - from[2]) * d[2]) / (l * l), 0, 1), near = Math.hypot(from[0] + d[0] * t - e.x, from[2] + d[2] * t - e.z); if (near < 1.2) this.sound.play('swish', { vol: 0.3, rate: 2.4 }); } }
     }
     on_botheal({ foe: f }) { this.fx.healed(f.x, f.z); this.sound.play('heal', { x: f.x, z: f.z, vol: 0.5 }); }
@@ -200,7 +226,8 @@
     on_reload({ weapon, time }) {
       const def = CS.WEAPONS[weapon], cue = (at, id, v = 0.6) => setTimeout(() => { if (this.me && this.me.gun.id === weapon && this.me.alive) this.sound.play(id, { vol: v }); }, time * at * 1000);
       if (def.shells) return;
-      if (weapon === 'revolver') { cue(0.12, 'rack', 0.45); cue(0.32, 'ping', 0.3); cue(0.58, 'in', 0.5); cue(0.86, 'rack'); return; }
+      if (weapon === 'crossbow') { cue(0.3, 'out', 0.4); cue(0.78, 'in'); return; }
+      if (weapon === 'revolver' || weapon === 'gold') { cue(0.12, 'rack', 0.45); cue(0.32, 'ping', 0.3); cue(0.58, 'in', 0.5); cue(0.86, 'rack'); return; }
       cue(0.17, 'out'); cue(0.56, 'in'); cue(0.78, 'rack');
     }
     on_shell() { this.sound.play('in', { vol: 0.6 }); }
@@ -231,7 +258,10 @@
         const walk = (me.walked || 0) * 2.1, go = clamp(Math.hypot(me.vx, me.vz) / 3.5, 0, 1);
         this.fall = me.alive ? 0 : Math.min(1, (this.fall || 0) + dt * 1.6);
         const f = this.fall * this.fall * (3 - 2 * this.fall);
-        this.eye.set(me.x, lerp(me.eye + (world.real ? 0 : Math.abs(Math.cos(walk)) * 0.03 * go), 0.4, f), me.z);
+        /* Knees bend when you land, and the lens opens a little when you sprint. */
+        for (let left = Math.min(dt, 0.05); left > 1e-4;) { const h = Math.min(left, 0.008); left -= h; this.dipV = (this.dipV || 0) + (-(this.dip || 0) * 170 - (this.dipV || 0) * 19) * h; this.dip = (this.dip || 0) + this.dipV * h; }
+        this.rush = damp(this.rush || 0, me.running && go > 0.6 ? 1 : 0, 7, dt);
+        this.eye.set(me.x, lerp(me.eye + this.dip + (world.real || !me.grounded ? 0 : Math.abs(Math.cos(walk)) * (0.03 + 0.025 * this.rush) * go), me.y + 0.4, f), me.z);
         /* Recoil lifts the view, then most of it settles back by itself. */
         const up = (this.kickUp || 0) * Math.min(1, dt * 22), side = (this.kickSide || 0) * Math.min(1, dt * 22);
         this.kickUp = (this.kickUp || 0) - up; this.kickSide = (this.kickSide || 0) - side;
@@ -246,10 +276,10 @@
         this.sound.ear = { x: me.x, z: me.z, yaw: me.yaw };
         this.zoom = damp(this.zoom, me.scoped ? me.gun.def.zoom || 1 : 1, 18, dt);
         const gait = Math.floor(walk / Math.PI);
-        if (gait !== this.steps && me.alive && go > 0.15) { this.steps = gait; this.sound.play(world.now.wet > 0.8 ? 'splash' : world.steps[gait % 2], { vol: 0.32 * go, vary: 0.2 }); }
+        if (gait !== this.steps && me.alive && me.grounded && go > 0.15) { this.steps = gait; this.sound.play(this.steps0(gait), { vol: (0.32 + 0.14 * this.rush) * go, vary: 0.2 }); }
         if (me.alive && me.hp < 30) { this.beatIn -= dt; if (this.beatIn <= 0) { this.beatIn = 0.62 + (me.hp / 30) * 0.4; this.sound.play('beat', { vol: 0.9, vary: 0 }); } }
       }
-      const fov = (2 * Math.atan(Math.tan((this.fovBase * Math.PI) / 360) / this.zoom) * 180) / Math.PI;
+      const fov = (2 * Math.atan((Math.tan((this.fovBase * Math.PI) / 360) * (1 + (world.real ? 0 : 0.09 * (this.rush || 0)))) / this.zoom) * 180) / Math.PI;
       if (Math.abs(camera.fov - fov) > 0.01 || this.wide !== camera.aspect) { camera.fov = fov; this.wide = camera.aspect; camera.updateProjectionMatrix(); }
       camera.updateMatrixWorld();
 
@@ -268,7 +298,7 @@
         fear = Math.max(fear, 1 - d / 14);
         b.root.visible = f.y > -CS.ENEMIES[f.kind].height;
         if (f.kind !== 'human' && f.y > -0.4) this.eyes(b, f, d);
-        if (f.kind === 'human' && f.y === 0) { const st = Math.floor(f.pace / 0.85); if (st !== f.stepN) { f.stepN = st; this.sound.play(world.steps[st % 2], { x: f.x, z: f.z, vol: 0.5, far: 14 }); } }
+        if (f.kind === 'human' && !f.vy) { const st = Math.floor(f.pace / 0.85); if (st !== f.stepN) { f.stepN = st; this.sound.play(world.steps[st % 2], { x: f.x, z: f.z, vol: 0.5, far: 14 }); } }
         if ((f.kind === 'brute' || f.kind === 'boss') && f.state === 'attack' && f.t < CS.ENEMIES[f.kind].windup) fx.warn(f, CS.ENEMIES[f.kind].slam, clamp(f.t / CS.ENEMIES[f.kind].windup, 0, 1));
         if (f.kind === 'boss' && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
         /* A moan now and then, from whoever feels like it. */
@@ -299,14 +329,17 @@
         q.speed = damp(q.speed, went / Math.max(dt, 1e-4), 10, dt);
         q.fallen = damp(q.fallen || 0, p.alive ? 0 : 1, 6, dt);
         CS.pose(q.body, { kind: 'human', look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0 }, t);
-        q.body.root.position.set(p.x, 0, p.z);
+        q.y = damp(q.y === undefined ? p.y || 0 : q.y, p.y || 0, 24, dt);
+        q.body.root.position.set(p.x, q.y, p.z);
         q.body.root.rotation.y = p.yaw + Math.PI;
         q.body.mesh.rotation.x = -1.45 * q.fallen;
         q.body.mesh.position.y = 0.14 * q.fallen;
       }
       for (const [id, q] of this.peers) if (!game.players.some((p) => p.id === id)) { this.peers.delete(id); this.store(q.body); }
 
+      if (!fx.floor) fx.floor = (x, z, y) => this.game.floorAt(x, z, y);
       fx.nades(game.nades);
+      fx.rockets(game.rockets, dt);
       fx.bolts(game.bolts, dt);
       fx.drops(game.drops);
       if (me && o.holding && me.kit.id === 'grenade' && me.kit.count > 0 && me.alive) { const ray = o.ray, s = Math.sin(me.yaw), c = Math.cos(me.yaw); fx.keepSpot = true; fx.arc([me.x - s * 0.4 - c * 0.2, me.eye - 0.05, me.z - c * 0.4 + s * 0.2], me.nadeSpot(ray), me.kit.def.radius * Math.sqrt(me.mods.blast)); }
@@ -314,7 +347,7 @@
 
       if (me) {
         this.arms.light(world, fx, camera);
-        this.arms.update({ player: me, dt, turnX: o.turnX || 0, turnY: o.turnY || 0, walked: me.walked || 0, speed: Math.hypot(me.vx, me.vz), holding: Boolean(o.holding) && me.kit.count > 0 && me.kit.id === 'grenade', aspect: camera.aspect });
+        this.arms.update({ player: me, dt, turnX: o.turnX || 0, turnY: o.turnY || 0, walked: me.walked || 0, speed: Math.hypot(me.vx, me.vz), rush: this.rush, fly: me.grounded ? 0 : me.vy, holding: Boolean(o.holding) && me.kit.count > 0 && me.kit.id === 'grenade', aspect: camera.aspect });
       }
       this.fear = damp(this.fear || 0, clamp(fear, 0, 1), 1.5, dt);
       this.sound.mood({ wind: world.real ? 0.12 : 0.75, rain: world.real ? 0 : world.now.rain, fear: 0.35 + this.fear * 0.65 });
