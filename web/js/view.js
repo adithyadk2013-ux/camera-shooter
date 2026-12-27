@@ -15,7 +15,7 @@
   };
 
   CS.View = class View {
-    /* opt: { renderer, kind, game, quality, sound, hud, color, paint } */
+    /* opt: { renderer, kind, game, quality, sound, hud, color, paint, parts } */
     constructor(opt) {
       Object.assign(this, opt);
       this.scene = new T.Scene();
@@ -23,7 +23,7 @@
       this.camera.rotation.order = 'YXZ';
       this.world = new CS.World({ scene: this.scene, renderer: this.renderer, kind: this.kind, game: this.game, quality: this.quality });
       this.fx = new CS.Fx({ scene: this.scene, world: this.world, quality: this.quality });
-      this.arms = new CS.Arms(this.color, this.paint);
+      this.arms = new CS.Arms(this.color, this.paint, this.parts);
       this.pool = {};
       this.bodies = new Map();
       this.peers = new Map();
@@ -81,6 +81,7 @@
 
     /* ---------- bodies are reused, never thrown away mid-fight ---------- */
     borrow(kind, look) {
+      if (kind === 'boss') look = Math.max(0, CS.PLACES.indexOf(this.kind));
       const list = this.pool[kind] || (this.pool[kind] = []), want = CS.buildModel(kind, look);
       const i = list.findIndex((b) => b.mesh.geometry === want);
       const b = i >= 0 ? list.splice(i, 1)[0] : new CS.Body(kind, look);
@@ -132,8 +133,13 @@
       if (slam) { const s = f.kind === 'boss' ? 1.4 : 0.8; this.fx.slam(f.x + Math.sin(f.yaw) * s, f.z + Math.cos(f.yaw) * s, slam, Math.max(0, f.y)); this.sound.play('slam', { x: f.x, z: f.z, vol: 1.2, echo: true, far: 40 }); }
       else this.sound.play('swish', { x: f.x, z: f.z, vol: 0.6, rate: 0.8 });
     }
-    on_bolt({ bolt: b }) { if (b.kind === 'plasma') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.6 }); else this.sound.play('grunt', { x: b.x, z: b.z, vol: 1.2, rate: 0.7 }); }
+    on_quake({ foe: f }) { this.fx.slam(f.x, f.z, 4, Math.max(0, f.up)); this.sound.play('slam', { x: f.x, z: f.z, vol: 1.6, rate: 0.7, echo: true, far: 60 }); this.sound.play('crumble', { x: f.x, z: f.z, vol: 1.3, rate: 0.6, far: 50 }); this.fx.shakeAt(f.x, f.z, 1); }
+    on_leap({ foe: f }) { this.fx.dirt(f.x, f.z, 1.6); this.sound.play('hop', { x: f.x, z: f.z, vol: 1.6, rate: 0.5, far: 40 }); this.sound.play('snarl', { x: f.x, z: f.z, vol: 1.3, rate: 0.55, far: 40 }); }
+    on_chilled() { this.sound.play('freeze', { vol: 0.6 }); this.hud.tip('Snow! You are slow for a moment', 1.6); }
+    on_bolt({ bolt: b }) { if (b.kind === 'snow') this.sound.play('swish', { x: b.x, z: b.z, vol: 1.2, rate: 0.6 }); else if (b.kind === 'laser') this.sound.play('raygun', { x: b.x, z: b.z, vol: 0.55, rate: 1.3, gap: 0.07 }); else if (b.kind === 'orb') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.8, rate: 0.55, gap: 0.2 }); else if (b.kind === 'plasma') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.6 }); else this.sound.play('grunt', { x: b.x, z: b.z, vol: 1.2, rate: 0.7 }); }
     on_boltend({ bolt: b, n }) {
+      if (b.kind === 'snow') { this.fx.puff(b.x, Math.max(0.15, b.y), b.z, [0, 1, 0], 9, [0.82, 0.9, 0.97], 0.5, 0.55, 1.4); this.fx.shakeAt(b.x, b.z, 0.35); this.sound.play('snow1', { x: b.x, z: b.z, vol: 1.6, rate: 0.6, far: 30 }); return; }
+      if (b.kind === 'laser' || b.kind === 'orb') { const c = b.kind === 'orb' ? [0.6, 2.6, 0.6] : [3, 0.5, 1.8]; this.fx.spark(b.x, b.y, b.z, n || [0, 0.4, 0], b.kind === 'orb' ? 12 : 5, c, 4); this.fx.glow(b.x, b.y, b.z, b.kind === 'orb' ? 1.4 : 0.6, c.map((v) => v * 0.6), 1); this.sound.play('fizz', { x: b.x, z: b.z, vol: 0.35, rate: b.kind === 'orb' ? 0.8 : 1.6, gap: 0.08 }); return; }
       if (b.kind === 'rock') { this.fx.slam(b.x, b.z, 2.4); this.sound.play('crash', { x: b.x, z: b.z, vol: 1, rate: 0.6, echo: true }); return; }
       this.fx.spark(b.x, b.y, b.z, n || [0, 0.4, 0], 12, [0.7, 2, 3], 4);
       this.fx.glow(b.x, b.y, b.z, 1.4, [0.4, 1.2, 1.8], 1);
@@ -194,7 +200,13 @@
       this.fx.muzzle(r.x, r.y, r.z, 2);
       this.fx.backblast(this.eye.x - d[0] * 1.1, this.eye.y - 0.2, this.eye.z - d[2] * 1.1, d);
     }
-    on_jump({ by }) { if (by === (this.me && this.me.id)) this.sound.play('hop', { vol: 0.35 }); }
+    on_jump({ by, again }) {
+      const { me } = this;
+      if (!me || by !== me.id) return;
+      this.sound.play('hop', again ? { vol: 0.5, rate: 1.4 } : { vol: 0.35 });
+      /* A push of air under your feet. */
+      if (again) { this.fx.puff(me.x, Math.max(0, me.y - 0.1), me.z, [0, -0.6, 0], 5, [0.34, 0.4, 0.42], 0.22, 0.35); this.dipV = (this.dipV || 0) - 0.7; }
+    }
     on_skid({ by }) { if (by !== (this.me && this.me.id)) return; this.sound.play('skid', { vol: 0.75, vary: 0.15 }); this.tiltV = (this.tiltV || 0) + 0.9; }
     on_foeskid({ foe: f }) { this.sound.play('skid', { x: f.x, z: f.z, vol: 0.6, far: 22, vary: 0.2 }); }
     on_foejump({ foe: f }) { this.sound.play('hop', { x: f.x, z: f.z, vol: 0.5 }); }
@@ -217,17 +229,18 @@
 
     /* Your own gun. */
     on_shot({ weapon, ray, lines, by }) {
-      const def = CS.WEAPONS[weapon], mine = by === (this.me && this.me.id);
+      const mine = by === (this.me && this.me.id), def = mine && this.me.gun.id === weapon ? this.me.gun.def : CS.WEAPONS[weapon];
       if (!mine) return;
       this.arms.fired(weapon);
-      this.sound.play(weapon, { vol: def.cone ? 0.6 : def.auto ? 0.85 : 1.15, vary: 0.07, echo: !def.cone, gap: def.cone ? 0.11 : def.spin ? 0.06 : 0.02 });
+      if (def.quiet) this.hushed(weapon); else this.sound.play(weapon, { vol: def.cone ? 0.6 : def.auto ? 0.85 : 1.15, vary: 0.07, echo: !def.cone, gap: def.cone ? 0.11 : def.spin ? 0.06 : 0.02 });
       this.kickUp = (this.kickUp || 0) + def.kick * (this.me.scoped ? 0.6 : 1);
       this.kickSide = (this.kickSide || 0) + (Math.random() - 0.5) * def.kick * 0.8;
       this.fx.shake = Math.max(this.fx.shake, def.shake * 0.35);
       const m = this.arms.muzzleIn(this.camera, this.v).clone(), from = [m.x, m.y, m.z];
       if (def.cone) { this.fx.stream(from, lines[0].end); this.fx.muzzle(m.x, m.y, m.z, 0.5); return; }
       const zap = weapon === 'raygun' || weapon === 'rail', bolt = weapon === 'crossbow', quick = def.auto && !zap;
-      if (!bolt) this.fx.muzzle(m.x, m.y, m.z, def.pellets ? 1.7 : quick ? 0.8 : 1.2);
+      if (def.quiet) this.fx.puff(m.x, m.y, m.z, [0, 0.4, 0], 1, [0.5, 0.5, 0.5], 0.05, 0.3, 0.5);
+      else if (!bolt) this.fx.muzzle(m.x, m.y, m.z, def.pellets ? 1.7 : quick ? 0.8 : 1.2);
       lines.forEach((l, i) => {
         if (weapon === 'rail') { this.fx.beam(from, l.end, [0.7, 1.7, 3.2]); this.fx.beam(from, l.end, [0.5, 1.2, 2.8]); } else if (zap) this.fx.beam(from, l.end);
         else if (!quick || this.me.gun.mag % 2) this.fx.tracer(from, l.end, bolt ? [0.9, 0.86, 0.74] : undefined, weapon === 'sniper' ? 0.03 : bolt ? 0.022 : 0.014, def.pellets ? 0.4 : 0.8);
@@ -236,14 +249,17 @@
       const s = Math.sin(this.me.yaw), c = Math.cos(this.me.yaw);
       if (['rifle', 'pistol', 'uzi', 'lmg', 'arx', 'burst', 'minigun', 'twin'].includes(weapon) && (!def.spin || this.me.gun.mag % 2)) this.fx.shell(this.eye.x + c * 0.16 - s * 0.35, this.eye.y - 0.12, this.eye.z - s * 0.16 - c * 0.35, [c, -s], Math.random() < 0.5 ? () => this.sound.play('ping', { vol: 0.07, rate: 1.7, vary: 0.4 }) : null);
     }
-    on_slash({ weapon, by }) { if (by !== (this.me && this.me.id)) return; this.arms.slashed(weapon); this.sound.play(weapon === 'saber' ? 'hum' : 'swish', { vol: 0.75, rate: { knife: 1.35, axe: 0.8, hammer: 0.65 }[weapon] || 0.95 }); if (weapon === 'hammer') setTimeout(() => { if (this.me && this.me.alive && this.me.gun.id === 'hammer') { this.sound.play('slam', { vol: 0.6 }); this.fx.shake = Math.max(this.fx.shake, 0.3); } }, 300); }
+    /* Through a silencer: a cough, with only a little of the gun left in it. */
+    hushed(weapon, at = {}) { const heavy = CS.WEAPONS[weapon].dmg > 50 || CS.WEAPONS[weapon].pellets; this.sound.play('hush', { ...at, vol: heavy ? 0.95 : 0.7, rate: heavy ? 0.78 : 1.05, vary: 0.14, gap: 0.02 }); this.sound.play(weapon, { ...at, vol: 0.09, gap: 0.05 }); }
+    on_slash({ weapon, by }) { if (by !== (this.me && this.me.id)) return; this.arms.slashed(weapon); this.sound.play(weapon === 'saber' ? 'hum' : 'swish', { vol: 0.75, rate: { knife: 1.35, daggers: 1.5, axe: 0.8, hammer: 0.65 }[weapon] || 0.95 }); if (weapon === 'hammer') setTimeout(() => { if (this.me && this.me.alive && this.me.gun.id === 'hammer') { this.sound.play('slam', { vol: 0.6 }); this.fx.shake = Math.max(this.fx.shake, 0.3); } }, 300); }
     /* Somebody else's gun: bots, rivals and friends. */
-    on_foeshot({ foe: f, from, to, hit, weapon }) {
+    on_foeshot({ foe: f, from, to, hit, weapon, quiet }) {
       if (weapon === 'flame') { this.fx.stream(from, to); this.sound.play('flame', { x: from[0], z: from[2], vol: 0.8, gap: 0.11 }); if (f && f.kick !== undefined) f.kick = 1; return; }
       if (weapon === 'raygun') this.fx.beam(from, to); else if (weapon === 'rail') this.fx.beam(from, to, [0.7, 1.7, 3.2]); else this.fx.tracer(from, to, [2.6, 1.3, 0.6], 0.02, 0.9);
-      if (weapon !== 'crossbow') { this.fx.muzzle(from[0], from[1], from[2], 0.7); this.fx.dot(from[0], from[1], from[2], 0.42, weapon === 'raygun' ? [0.8, 2.8, 1.4] : weapon === 'rail' ? [0.7, 1.7, 3.2] : [2.6, 1.7, 0.8], 1, 'flash'); }
+      if (weapon !== 'crossbow' && !quiet) { this.fx.muzzle(from[0], from[1], from[2], 0.7); this.fx.dot(from[0], from[1], from[2], 0.42, weapon === 'raygun' ? [0.8, 2.8, 1.4] : weapon === 'rail' ? [0.7, 1.7, 3.2] : [2.6, 1.7, 0.8], 1, 'flash'); }
       if (f && f.kick !== undefined) f.kick = 1;
-      this.sound.play(weapon && CS.WEAPONS[weapon] && CS.WEAPONS[weapon].mag ? weapon : 'pistol', { x: from[0], z: from[2], vol: 0.95, far: 45, echo: true });
+      if (quiet) this.hushed(weapon, { x: from[0], z: from[2], far: 16 });
+      else this.sound.play(weapon && CS.WEAPONS[weapon] && CS.WEAPONS[weapon].mag ? weapon : 'pistol', { x: from[0], z: from[2], vol: 0.95, far: 45, echo: true });
       if (!hit) { const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(...d) || 1, w = this.game.rayWorld(from, d.map((v) => v / l), l + 0.3); if (w) this.fx.impact(to, w); if (this.me && this.me.alive) { const e = this.eye, t = clamp(((e.x - from[0]) * d[0] + (e.z - from[2]) * d[2]) / (l * l), 0, 1), near = Math.hypot(from[0] + d[0] * t - e.x, from[2] + d[2] * t - e.z); if (near < 1.2) this.sound.play('swish', { vol: 0.3, rate: 2.4 }); } }
     }
     on_botheal({ foe: f }) { this.fx.healed(f.x, f.z); this.sound.play('heal', { x: f.x, z: f.z, vol: 0.5 }); }
@@ -382,7 +398,13 @@
         if (f.kind !== 'human' && f.y > -0.4) this.eyes(b, f, d);
         if (f.kind === 'human' && !f.vy) { const st = Math.floor(f.pace / 0.85); if (st !== f.stepN) { f.stepN = st; this.sound.play(world.steps[st % 2], { x: f.x, z: f.z, vol: 0.5, far: 14 }); } }
         if ((f.kind === 'brute' || f.kind === 'boss') && f.state === 'attack' && f.t < CS.ENEMIES[f.kind].windup) fx.warn(f, CS.ENEMIES[f.kind].slam, clamp(f.t / CS.ENEMIES[f.kind].windup, 0, 1));
-        if (f.kind === 'boss' && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
+        if (f.kind === 'boss' && f.state === 'throw') {
+          f.trick = game.trickOf(f);
+          const q = CS.TRICKS[f.trick];
+          if (f.trick === 'leap' && f.t > q.at && f.t < q.till) fx.warn({ x: f.hop ? f.hop.tx : f.x, y: f.up, z: f.hop ? f.hop.tz : f.z }, q.slam, clamp((f.t - q.at) / (q.till - q.at), 0, 1));
+          if (f.trick === 'quake' && f.t < q.at) fx.warn(f, 2.4, clamp(f.t / q.at, 0, 1));
+        }
+        if (f.kind === 'boss' && !['neon', 'moon', 'station'].includes(this.kind) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
         /* A moan now and then, from whoever feels like it. */
         if (f.state === 'move' && f.kind !== 'human' && f.kind !== 'drone' && (f.moan = (f.moan === undefined ? rand(0, 6) : f.moan) - dt) < 0) { f.moan = rand(3.5, 9); this.sound.play(f.kind === 'runner' ? 'snarl' : f.kind === 'zombie' ? pick(['moan1', 'moan2', 'moan3']) : 'grunt', { x: f.x, z: f.z, vol: f.kind === 'boss' ? 1.1 : 0.75, vary: 0.3, rate: f.kind === 'boss' ? 0.6 : 1, gap: 0.25 }); }
       }
@@ -424,9 +446,11 @@
       fx.nades(game.nades);
       fx.rockets(game.rockets, dt);
       fx.bolts(game.bolts, dt);
+      if (dt) fx.rings(game.rings);
       fx.mines(game.mines);
       if (dt) fx.fires(game.fires);
       fx.drops(game.drops);
+      if (game.flags || fx.poles) fx.flags(game, dt);
       /* Aiming something you throw: see where it goes. Aiming a gun: a small mark for where a throw would land. */
       if (me && me.alive && me.kit.count > 0 && (o.holding ? me.sets : me.scoped && me.lobs && !me.gun.def.glass)) { fx.keepSpot = o.holding ? 2 : 1; fx.eye = this.eye; fx.aimAt(me.preview(o.ray), !o.holding); }
       fx.update(dt, this.eye);
@@ -441,14 +465,16 @@
 
     /* Eyes that glow through the fog, but only when they look your way. */
     eyes(b, f, d) {
-      const bone = b.bones.head || b.bones.eye, c = f.kind === 'drone' ? [0.25, 1, 1.5] : f.kind === 'zombie' ? [1.5, 0.95, 0.25] : [1.7, 0.4, 0.12];
+      const big = f.kind === 'boss' ? CS.GLOWS[this.kind] || CS.GLOWS.arena : null, bone = b.bones.head || b.bones.eye, c = big ? big.eyes : f.kind === 'drone' ? [0.25, 1, 1.5] : f.kind === 'zombie' ? [1.5, 0.95, 0.25] : [1.7, 0.4, 0.12];
       b.root.updateMatrixWorld(true);
       this.w.set(0, f.kind === 'drone' ? 0 : 0.12, f.kind === 'drone' ? 0.1 : 0.14).applyMatrix4(bone.matrixWorld);
       const look = ((this.eye.x - f.x) * Math.sin(f.yaw) + (this.eye.z - f.z) * Math.cos(f.yaw)) / (d || 1);
       if (look < 0.1) return;
       const k = clamp(look * 1.3, 0, 1) * clamp(d / 4, 0.25, 1), night = this.world.real ? 0.4 : this.world.mood === 'day' ? 0.35 : 0.75;
       this.fx.glow(this.w.x, this.w.y, this.w.z, (f.kind === 'boss' ? 1.3 : f.kind === 'brute' ? 0.62 : 0.4) * (0.7 + night * 0.6), c, k * night * 0.5);
-      if (f.kind === 'boss') { this.w.set(0, 0.42, 0.5).applyMatrix4(b.bones.spine.matrixWorld); this.fx.glow(this.w.x, this.w.y, this.w.z, 2.6, [1.7, 0.6, 0.12], k * 0.5); }
+      if (f.kind === 'boss') { this.w.set(0, 0.42, 0.5).applyMatrix4(b.bones.spine.matrixWorld); this.fx.glow(this.w.x, this.w.y, this.w.z, 2.6, big.core, k * 0.5); }
+      /* Charging up: the eye lights, or the ground around it glows. */
+      if (big && f.state === 'throw') { const trick = this.game.trickOf(f), q = CS.TRICKS[trick], h = clamp(f.t / q.at, 0, 1); if (f.t < q.at && (trick === 'laser' || trick === 'curse')) this.fx.glow(this.w.x, this.w.y + (trick === 'laser' ? 0.9 : 0), this.w.z, 0.6 + h * 2.6, trick === 'laser' ? [2.6, 0.4, 1.6] : [0.5, 2.2, 0.5], h); }
       if (f.kind === 'drone' && f.state === 'charge') this.fx.glow(this.w.x, this.w.y, this.w.z, 0.5 + f.t * 1.5, [0.5, 1.8, 2.5], clamp(f.t, 0, 1));
     }
 

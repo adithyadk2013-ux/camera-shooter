@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '2.5';
+  CS.VERSION = '2.6';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -74,13 +74,42 @@
     icebomb: { slot: 'utility', shop: true, name: 'Freeze bomb', dmg: 12, radius: 5, freeze: 4.5, rate: 0.7, count: 3, max: 5, throws: 'ice', blurb: 'Nobody near it moves for 4 seconds' },
     mine: { slot: 'utility', shop: true, name: 'Mine', dmg: 280, radius: 4.4, rate: 0.6, count: 3, max: 5, blurb: 'Put it down and walk away' },
     shield: { slot: 'utility', shop: true, name: 'Shield', holds: 120, lasts: 14, rate: 0.8, count: 2, max: 3, blurb: 'Stops the next 120 damage' },
+    /* hops: how many more times you can jump in mid air while these are your blade. Earned with missions. */
+    daggers: { slot: 'melee', earn: true, vs: 0.75, name: 'Daggers', dmg: 64, rate: 0.26, reach: 2.5, arc: 0.8, hops: 1, assist: 0, kick: 0, shake: 0.07, blurb: 'Jump again in mid air' },
   };
   CS.WEAPON_IDS = Object.keys(CS.WEAPONS); /* Their order travels between phones, so only add at the end. */
   CS.EARNED = CS.WEAPON_IDS.filter((id) => CS.WEAPONS[id].earn);
   /* Not there from the start: unlocked with missions, or bought. */
   CS.locked = (id) => Boolean(CS.WEAPONS[id].earn || CS.WEAPONS[id].shop);
+  /* ---------- parts for your guns ----------
+     Bought with coins, one gun at a time, step by step.
+     scope  you look through glass, much closer and steadier     quiet  no flash, a soft sound and little kick
+     mag    more bullets before you reload                       power  more damage, in waves only              */
+  CS.PARTS = [
+    { id: 'scope', name: 'Scope', price: [400], text: ['Aim much closer, and steadier'] },
+    { id: 'quiet', name: 'Silencer', price: [300], text: ['Quiet, no flash, and half the kick. Robots and bots notice you later'] },
+    { id: 'mag', name: 'Bigger magazine', price: [350, 900], text: ['50% more bullets before you reload', 'Twice the bullets before you reload'] },
+    { id: 'power', name: 'More damage', price: [500, 1200, 2500], text: ['10% more damage in waves', '20% more damage in waves', '35% more damage in waves'] },
+  ];
+  /* Only ever add at the end: what each gun wears is saved by its place in this list. */
+  CS.TUNED = ['rifle', 'shotgun', 'sniper', 'crossbow', 'lmg', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx', 'pistol', 'revolver', 'uzi', 'raygun', 'gold', 'twin', 'flare'];
+  const NOT = { scope: ['flame'], quiet: ['crossbow', 'double', 'flame', 'rail', 'minigun', 'raygun', 'flare'], mag: ['double', 'flare'], power: [] };
+  /* Whether this part goes on this gun. */
+  CS.takes = (id, part) => CS.TUNED.includes(id) && !NOT[part].includes(id);
+  CS.POWER = [1, 1.1, 1.2, 1.35];
+  /* The numbers of a gun with its parts on. fair: against people everybody's bullets hurt the same. */
+  CS.tuned = (id, on = {}, fair = false) => {
+    const w = CS.WEAPONS[id], d = { ...w };
+    if (on.scope) { d.zoom = w.glass ? 4.6 : Math.round(Math.max(2.1, w.zoom * 1.7) * 100) / 100; if (!w.glass) d.fitted = true; d.glass = true; if (d.scoped === undefined) d.scoped = w.pellets ? w.spread * 0.55 : w.spread * 0.2; }
+    if (on.quiet) { d.quiet = true; d.kick = w.kick * 0.5; d.shake = w.shake * 0.5; d.bloom = w.bloom * 0.6; }
+    if (on.mag) d.mag = Math.ceil(w.mag * (1 + on.mag * 0.5));
+    if (on.power && !fair) { d.dmg = w.dmg * CS.POWER[on.power]; if (w.burn) d.burn = [w.burn[0] * CS.POWER[on.power], w.burn[1]]; }
+    return d;
+  };
   CS.ROCKET_WAVES = [2, 4];
   CS.DUEL_ROUNDS = 5;
+  /* Rooms with a code everybody knows: that is where Quick match looks for people. */
+  CS.OPEN_ROOMS = ['QUCKA2', 'QUCKB3', 'QUCKC4', 'QUCKD5', 'QUCKE6', 'QUCKF7', 'QUCKG8', 'QUCKH9'];
   /* From the last shot of a round to the start of the next: time to watch the other one, then 3, 2, 1. */
   CS.DUEL_PAUSE = 6.9;
   /* Where the two of you stand when a round starts. A bot takes the last one. */
@@ -88,7 +117,7 @@
   CS.SLOTS = [
     { id: 'primary', name: 'Primary', picks: ['rifle', 'shotgun', 'sniper', 'crossbow', 'lmg', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx'] },
     { id: 'secondary', name: 'Secondary', picks: ['pistol', 'revolver', 'uzi', 'raygun', 'gold', 'twin', 'flare'] },
-    { id: 'melee', name: 'Melee', picks: ['katana', 'knife', 'bat', 'axe', 'hammer', 'saber'] },
+    { id: 'melee', name: 'Melee', picks: ['katana', 'knife', 'daggers', 'bat', 'axe', 'hammer', 'saber'] },
     { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield'] },
   ];
 
@@ -137,6 +166,22 @@
     },
   };
   CS.ENEMY_IDS = Object.keys(CS.ENEMIES);
+
+  /* ---------- the big one of each map ----------
+     They are all the same size and just as tough, and travel between phones as "boss". Which one it is
+     follows from the map. Each has its own trick, for when you keep your distance:
+       rocks  throws a rock     snow   throws three snowballs that make you slow      curse  sends out a fan of glowing orbs
+       laser  fires a row of fast bolts        leap   jumps right on top of you       quake  a ring runs over the ground: jump over it
+     In between they all throw rocks. minions is what comes when it calls for help.                                            */
+  CS.BOSSES = {
+    arena: { name: 'Scrap Titan', trick: 'rocks', minions: 'runner', line: 'The Scrap Titan is coming. Hit the glowing core.' },
+    station: { name: 'Yeti', trick: 'snow', minions: 'runner', speed: 1.1, line: 'The Yeti is coming. Its snowballs make you slow.' },
+    desert: { name: 'Mummy King', trick: 'curse', minions: 'zombie', line: 'The Mummy King is awake. Slip between his orbs.' },
+    neon: { name: 'Mega Robot', trick: 'laser', minions: 'drone', speed: 0.9, line: 'The Mega Robot is here. Take cover when its eye lights up.' },
+    moon: { name: 'Moon Beast', trick: 'leap', minions: 'runner', speed: 1.05, line: 'The Moon Beast is hungry. Run when it jumps.' },
+    jungle: { name: 'Stone Guardian', trick: 'quake', minions: 'brute', speed: 0.85, line: 'The Stone Guardian is awake. Jump over the ring.' },
+  };
+  CS.bossOf = (world) => CS.BOSSES[world] || CS.BOSSES.arena;
 
   CS.LEVELS = [
     { id: 'easy', name: 'Easy', dmg: 0.55, count: 0.8, speed: 0.9, bot: 0.55 },

@@ -61,4 +61,70 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     await no(null, 'GET', 'rooms/ABC234/p');
     await yes(guest, 'GET', 'rooms/ABC234/p');
   });
+  /* The rules as they are in this repository have no passwords in them. */
+  const { execFileSync } = require('child_process'), { createHash } = require('crypto'), key = (p) => createHash('sha256').update('camera-shooter:' + p).digest('hex');
+  const zoe = token('u-zoe', 'zoe' + AT), max = token('u-max', 'max' + AT), A = { k: key('open sesame'), t: NOW }, S = (n, p = 'the boss') => ({ n, k: key(p), t: NOW }), gift = (by) => ({ by, t: NOW });
+  await t.test('without passwords in the rules nobody is an admin', async () => {
+    for (const k of ['ADMIN-KEY', '', key(''), key('ADMIN-KEY'), null]) await no(ann, 'PUT', 'staff/admins/ann_7', { k, t: NOW });
+    for (const k of ['SUPER-KEY', '', key('SUPER-KEY')]) await no(ann, 'PUT', 'staff/owner', { n: 'ann_7', k, t: NOW });
+    await no(ann, 'PUT', 'gifts/ben/arx', gift('ann_7'));
+  });
+  const mine = JSON.parse(execFileSync('node', [path.join(__dirname, '../tools/rules.js'), 'open sesame', 'the boss'], { encoding: 'utf8' }));
+  assert.equal(await call('owner', 'PUT', '.settings/rules', mine), 200);
+  await t.test('an admin needs the password, and an account', async () => {
+    await no(ann, 'PUT', 'gifts/ben/arx', gift('ann_7'));
+    await no(ann, 'PUT', 'staff/admins/ann_7', { k: key('wrong'), t: NOW });
+    for (const who of [null, guest, odd, ben]) await no(who, 'PUT', 'staff/admins/ann_7', A);
+    await yes(ann, 'PUT', 'staff/admins/ann_7', A);
+    await yes(ann, 'PUT', 'gifts/ben/arx', gift('ann_7')); await yes(ann, 'PUT', 'gifts/zoe/uzi', gift('ann_7'));
+    await no(ann, 'PUT', 'gifts/ben/uzi', gift('zoe')); await no(ann, 'PUT', 'gifts/ben/UZI!', gift('ann_7')); await no(ann, 'PUT', 'gifts/ben/uzi', { by: 'ann_7', t: 5 }); await no(ann, 'PUT', 'gifts/ben/uzi', { ...gift('ann_7'), more: 1 });
+    await yes(ann, 'GET', 'gifts'); await yes(ann, 'GET', 'people');
+    for (const who of [ben, guest, null, odd]) { await no(who, 'PUT', 'gifts/ben/rail', gift('ben')); await no(who, 'DELETE', 'gifts/zoe/uzi'); await no(who, 'GET', 'gifts'); await no(who, 'GET', 'people'); await no(who, 'GET', 'staff'); await no(who, 'GET', 'staff/admins'); }
+  });
+  await t.test('you see your own gifts, and nobody else\'s', async () => {
+    await yes(ben, 'GET', 'gifts/ben'); await no(ben, 'GET', 'gifts/zoe'); await no(guest, 'GET', 'gifts/ben'); await no(null, 'GET', 'gifts/ben');
+    await yes(ann, 'DELETE', 'gifts/zoe/uzi');
+  });
+  await t.test('there is one super admin: the first who knows the password', async () => {
+    await no(zoe, 'PUT', 'staff/owner', S('zoe', 'wrong')); await no(guest, 'PUT', 'staff/owner', S('zoe')); await no(zoe, 'PUT', 'staff/owner', S('max'));
+    /* An account called null is nobody special while there is no super admin yet. */
+    await no(token('u-null', 'null' + AT), 'PUT', 'staff/on', false);
+    await yes(zoe, 'PUT', 'staff/owner', S('zoe')); await yes(zoe, 'PUT', 'staff/owner', S('zoe'));
+    await no(max, 'PUT', 'staff/owner', S('max')); await no(ann, 'PUT', 'staff/owner', S('ann_7')); await no(max, 'DELETE', 'staff/owner');
+    await no(max, 'GET', 'staff/owner'); await no(ann, 'GET', 'staff/owner'); await no(ann, 'GET', 'staff/admins'); await no(ann, 'GET', 'staff/barred');
+    await yes(zoe, 'GET', 'staff/admins'); await yes(zoe, 'GET', 'staff/barred');
+  });
+  await t.test('only the super admin takes access away and gives it back', async () => {
+    await no(ann, 'PUT', 'staff/barred/ann_7', true); await no(max, 'PUT', 'staff/barred/ann_7', true);
+    await yes(zoe, 'PUT', 'staff/barred/ann_7', true); await yes(ann, 'GET', 'staff/barred/ann_7');
+    await no(ann, 'PUT', 'gifts/ben/rail', gift('ann_7')); await no(ann, 'GET', 'gifts'); await no(ann, 'PUT', 'staff/admins/ann_7', A);
+    await no(ann, 'DELETE', 'staff/barred/ann_7'); await no(ann, 'DELETE', 'staff/admins/ann_7'); await no(ann, 'DELETE', 'staff');
+    await yes(zoe, 'DELETE', 'staff/barred/ann_7'); await yes(ann, 'PUT', 'gifts/ben/rail', gift('ann_7'));
+  });
+  await t.test('the switch turns the admin bar off for everybody else', async () => {
+    await no(ann, 'PUT', 'staff/on', false); await yes(zoe, 'PUT', 'staff/on', false); await yes(guest, 'GET', 'staff/on');
+    await no(ann, 'PUT', 'gifts/ben/uzi', gift('ann_7')); await yes(zoe, 'PUT', 'gifts/ben/uzi', gift('zoe')); await no(ann, 'PUT', 'staff/on', true);
+    await yes(zoe, 'PUT', 'staff/on', true); await yes(ann, 'PUT', 'gifts/ben/uzi', gift('ann_7'));
+  });
+  await t.test('the list of players has everybody under their own name', async () => {
+    await yes(ben, 'PUT', 'people/ben', { n: 'Ben', t: NOW }); await no(ben, 'PUT', 'people/ben', { n: 'Zoe', t: NOW }); await no(ben, 'PUT', 'people/zoe', { n: 'Zoe', t: NOW });
+    await no(guest, 'PUT', 'people/guest12', { n: 'Guest12', t: NOW }); await no(ben, 'DELETE', 'people/ben'); await no(ben, 'PUT', 'people/ben', { n: 'Ben', t: NOW, x: 1 });
+  });
+  await t.test('only the super admin bans, and a banned account is out', async () => {
+    const at = 'rooms/ABC234/p/u-ben', room = { d: '{}', t: NOW };
+    await yes(ben, 'PUT', 'board/ben', row('Ben', 700)); await yes(ben, 'PUT', at, { ...room, n: 'Ben' }); await yes(ben, 'PUT', 'staff/admins/ben', A);
+    for (const who of [ann, ben, max, guest, null]) { await no(who, 'PUT', 'bans/ben', true); await no(who, 'GET', 'bans'); }
+    await no(ann, 'DELETE', 'board/ben'); await no(ben, 'DELETE', 'board/ben');
+    await yes(zoe, 'PATCH', '', { 'bans/ben': true, 'board/ben': null });
+    assert.equal(await (await fetch(`http://${HOST}/board/ben.json?ns=${DB}`)).json(), null);
+    await yes(ben, 'GET', 'bans/ben'); await no(ann, 'GET', 'bans/ben'); await yes(zoe, 'GET', 'bans');
+    await no(ben, 'PUT', at, { ...room, n: 'Ben' }); await no(ben, 'PUT', at, room); await no(ben, 'PUT', 'board/ben', row('Ben', 900));
+    await no(ben, 'PUT', 'gifts/ann_7/rail', gift('ben')); await no(ben, 'PUT', 'staff/admins/ben', A); await no(ben, 'DELETE', 'bans/ben');
+    /* Everybody else plays on, and the place in the room can still be given up. What the account did is kept. */
+    await yes(guest, 'PUT', 'rooms/ABC234/p/u-guest', room); await yes(ann, 'PUT', 'rooms/ABC234/p/u-ann', { ...room, n: 'Ann_7' }); await yes(ben, 'DELETE', at);
+    await yes(ben, 'PUT', 'saves/u-ben', { d: '{}', t: NOW }); await yes(ben, 'GET', 'saves/u-ben');
+    await yes(zoe, 'DELETE', 'bans/ben'); await yes(ben, 'PUT', at, { ...room, n: 'Ben' }); await yes(ben, 'PUT', 'board/ben', row('Ben', 700));
+    await no(zoe, 'PUT', 'bans/zoe', true); await no(zoe, 'PUT', 'bans/x', true); await no(zoe, 'PUT', 'bans/ben', 'yes');
+  });
+  await t.test('nothing else opened up', async () => { for (const who of [ann, zoe]) { await no(who, 'GET', ''); await no(who, 'GET', 'saves'); await no(who, 'GET', 'saves/u-ben'); await no(who, 'PUT', 'board/ben', row('Ben', 900)); } });
 });

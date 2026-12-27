@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Camera Shooter 2</title>
-<meta name="claude:search" content="A first-person 3D wave survival shooter set in a foggy wasteland, at a snowed-in railway station, in a desert town, in a neon city at night, on the moon, at a jungle temple, or over your own camera view. Fight zombies, runners, drones, brutes and a giant boss with 31 weapons and gadgets, finish 292 missions, earn coins, buy guns, gear, paint and jackets in the shop, unlock the ARX, sprint, jump onto cars and roofs, pick an upgrade after each wave, team up with friends or duel them over five rounds. Works with touch, tilting the phone, or mouse and keyboard. Looks like a camcorder viewfinder. Also called: zombie shooter, FPS, AR shooting game.">
+<meta name="claude:search" content="A first-person 3D shooter set in a foggy wasteland, at a snowed-in railway station, in a desert town, in a neon city at night, on the moon, at a jungle temple, or over your own camera view. Survive waves of zombies, runners, drones and brutes with a different boss on each map, play team fights and capture the flag two against two or three against three, find players with Quick match, or duel a friend. 32 weapons and gadgets, scopes, silencers and other gun upgrades, 337 missions and three new ones every day, coins and a shop, the ARX, daggers with a double jump, sprint, slide, climbing onto cars and roofs, your own keys and buttons, and game controllers. Works on phones and computers.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c9cdc8">
-<meta name="description" content="Survive the waves in a foggy wasteland, at a snowed-in station, in a desert town, a neon city, on the moon, in the jungle, or in your own room through the camera.">
+<meta name="description" content="Team battles, duels and waves in a foggy wasteland, at a snowed-in station, in a desert town, a neon city, on the moon, in the jungle, or in your own room through the camera.">
 <!-- web only -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -41,7 +41,7 @@
 
   <div id="stick" class="touch"><i></i></div>
   <button id="fire" class="touch" aria-label="Fire"><i></i></button>
-  <button id="kit" class="round" aria-label="Utility"><img alt=""><b></b><kbd>G</kbd></button>
+  <button id="kit" class="round" aria-label="Utility"><img alt=""><b></b><kbd data-key="kit"></kbd></button>
   <button id="reload" class="round touch" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 7.7 5.8l-2 .6A6 6 0 1 1 12 6v3l5-4-5-4z"/></svg></button>
   <button id="scope" class="round touch" aria-label="Aim" hidden><svg viewBox="0 0 24 24"><path d="M11 2h2v3.1A7 7 0 0 1 18.9 11H22v2h-3.1A7 7 0 0 1 13 18.9V22h-2v-3.1A7 7 0 0 1 5.1 13H2v-2h3.1A7 7 0 0 1 11 5.1zm1 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm-1.2 3.8h2.4v2.4h-2.4z"/></svg></button>
   <button id="slide" class="round touch" aria-label="Slide"><svg viewBox="0 0 24 24"><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.600 9.300L10.200 15.200L20.500 16.600M10.200 15.200L15.300 11.500L17 15.500M7.500 10.800L3.200 14.600"/><path d="M3 20.700H21" stroke-width="2.200"/></g><circle cx="5.700" cy="5.200" r="2.500"/></svg></button>
@@ -63,6 +63,8 @@
       <p id="record">Something is walking out of the fog. Hold the road.</p>
       <div class="go">
         <button id="play" class="main">Play</button>
+        <button id="quick">Quick match</button>
+        <button data-to="teams">Teams</button>
         <button data-to="duel">Duel</button>
         <button data-to="friends">Friends</button>
         <button data-to="shop" id="toshop">Shop <span id="purse"></span></button>
@@ -71,7 +73,7 @@
     </div>
     <nav class="corner">
       <button data-to="leaders" id="toleaders" hidden>Leaderboard</button>
-      <button data-to="awards">Missions</button>
+      <button data-to="awards">Missions<em id="daydots" role="img"></em></button>
       <button data-to="settings">Settings</button>
       <button id="install" hidden>Install<span> app</span></button>
     </nav>
@@ -89,12 +91,16 @@
     <header><h2>Shop</h2><b id="shopcoins"></b><button class="back">Done</button></header>
     <div class="pick tabs" id="shoptabs" role="radiogroup" aria-label="What to look at"></div>
     <p class="note" id="shopnote"></p>
+    <div id="bench" hidden>
+      <div id="benchrow" role="radiogroup" aria-label="Your guns"></div>
+      <div id="benchgun"><img id="benchpic" alt=""><div><h3 id="benchname"></h3><dl id="benchfacts"></dl></div></div>
+    </div>
     <ul id="goods"></ul>
     <p class="note">Coins come from playing: 1 for every enemy, 30 for every duel you win, and a lot more for missions and awards. There is nothing to buy with real money.</p>
   </section>
 
   <section id="arms" class="screen sheet" hidden>
-    <header><h2>Weapons</h2><button class="back">Done</button></header>
+    <header><h2>Weapons</h2><button id="tobench">Upgrade</button><button class="back">Done</button></header>
     <div id="rack"></div>
     <div class="field"><span>Jacket colour</span><div id="jackets" role="radiogroup" aria-label="Jacket colour"></div></div>
     <div class="field"><span>Weapon paint</span><div class="pick" id="paints" role="radiogroup" aria-label="Weapon paint"></div></div>
@@ -110,6 +116,24 @@
     <p class="note" id="duelnote" aria-live="polite"></p>
   </section>
 
+  <section id="teams" class="screen sheet small" hidden>
+    <header><h2>Team battle</h2><button class="back">Back</button></header>
+    <div id="battleon" hidden><p id="battleline"></p><div class="go"><button id="joinfriend" class="main"></button><button id="joinrival"></button></div></div>
+    <div class="field"><span>Kind</span><div class="pick" id="teamkind" role="radiogroup" aria-label="Kind of battle"></div></div>
+    <p class="note" id="teamnote"></p>
+    <div class="field"><span>Players</span><div class="pick" id="teamsize" role="radiogroup" aria-label="Players"></div></div>
+    <div class="field"><span>Map</span><div class="pick places" role="radiogroup" aria-label="Map"></div></div>
+    <div class="field"><span>Bot skill</span><div class="pick levels" role="radiogroup" aria-label="Bot skill"></div></div>
+    <button id="battle" class="main">Start battle</button>
+    <p class="note" id="battlenote"></p>
+  </section>
+
+  <section id="seek" class="screen sheet small" hidden>
+    <header><h2>Quick match</h2><button class="back">Cancel</button></header>
+    <p><i class="wait"></i>Looking for players</p>
+    <p class="note">You join a team battle with whoever is online. If nobody is there you start with bots, and people take their places as they come. Others only see your name.</p>
+  </section>
+
   <section id="friends" class="screen sheet small" hidden>
     <header><h2>Friends</h2><button class="back">Back</button></header>
     <div id="nolink"><p>You are offline, so there is nobody to play with yet. Waves and bot duels work without a connection.</p></div>
@@ -122,7 +146,7 @@
       <p class="note" id="roomnote" aria-live="polite"></p>
       <div class="go" id="invites"><button id="copy">Copy invite link</button><a id="whatsapp" class="btn" target="_blank" rel="noopener">Invite on WhatsApp</a><claude-share hidden><button>Give friends access</button></claude-share></div>
       <div class="field" id="where"><span>Map</span><div class="pick places" role="radiogroup" aria-label="Map"></div></div>
-      <button id="together" class="main">Play waves together</button>
+      <div class="go"><button id="together" class="main">Play waves together</button><button id="tobattle" data-to="teams">Team battle</button></div>
     </div>
   </section>
 
@@ -139,9 +163,62 @@
     <label class="field"><span>Left-handed buttons</span><input id="s-lefty" type="checkbox"></label>
     <div class="field"><span>Graphics</span><div class="pick" id="s-quality" role="radiogroup" aria-label="Graphics"><button role="radio" data-v="auto">Auto</button><button role="radio" data-v="low">Low</button><button role="radio" data-v="medium">Medium</button><button role="radio" data-v="high">High</button></div></div>
     <p class="note" id="sensornote"></p>
-    <div class="keys"><h3>Keyboard and mouse</h3><p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move, hold <kbd>Left Shift</kbd> to sprint, <kbd>Space</kbd> jump, <kbd class="slidekey">C</kbd> slide while you walk or run, mouse to look, click to shoot, hold right click to aim, <kbd>E</kbd> change weapon, <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> or wheel to switch, <kbd>Q</kbd> last weapon, <kbd>R</kbd> reload, <kbd>G</kbd> your utility (hold it to see where it lands), <kbd>Esc</kbd> pause.</p>
-      <div class="field"><span>Slide key</span><button id="s-slide" type="button" aria-describedby="slidenote"><kbd class="slidekey">C</kbd><span id="slidesay">Change</span></button></div>
-      <p class="note" id="slidenote" role="status"></p></div>
+    <div class="field thumbs"><span>Put the buttons where you like them</span><button data-to="placing">Move buttons</button></div>
+    <div class="keys"><h3>Keyboard and mouse</h3>
+      <p class="note">The mouse looks, a left click shoots and the wheel changes weapon. To change a key, click it and press the one you want.</p>
+      <div class="field"><span>Aim with a right click</span><div class="pick" id="s-aimtap" role="radiogroup" aria-label="Aim with a right click"><button role="radio" data-v="hold">Hold it</button><button role="radio" data-v="tap">Click on, click off</button></div></div>
+      <div id="keylist"></div>
+      <p class="note" id="keynote" role="status"></p>
+      <button id="keysback" type="button">Put all keys back</button></div>
+    <div class="padbox"><h3>Game controller</h3>
+      <p class="note" id="padnote" role="status"></p>
+      <dl id="padlist" hidden></dl></div>
+    <div id="staffdoors" class="go" hidden><button id="adminbar" type="button">Admin</button><button id="superbar" type="button">Super admin</button></div>
+  </section>
+
+  <section id="staff" class="screen sheet small" hidden>
+    <header><h2 id="stafftitle">Admin</h2><button class="back">Back</button></header>
+    <p id="staffline"></p>
+    <button id="stafflogin" class="main" data-to="account" hidden>Log in</button>
+    <form id="staffform" novalidate>
+      <div class="field"><label for="staffpass">Password</label><input id="staffpass" class="wide" type="password" maxlength="100" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+      <label class="field"><span>Show password</span><input id="staffshow" type="checkbox"></label>
+      <p class="fault" id="staffnote" role="alert"></p>
+      <button id="staffgo" class="main">Open</button>
+    </form>
+  </section>
+
+  <section id="admin" class="screen sheet" hidden>
+    <header><h2>Admin bar</h2><button class="back">Done</button></header>
+    <div><h3>Who gets it?</h3>
+      <input id="findplayer" type="text" maxlength="12" placeholder="Find a player or type a username" aria-label="Find a player or type a username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <div id="playerlist" role="group" aria-label="Players"></div>
+      <p class="note" id="noplayer" hidden>No player with that name yet. Type the whole username to add it.</p></div>
+    <div><h3>Which guns?</h3><div id="gunlist" role="group" aria-label="Guns"></div></div>
+    <div id="givebar"><button id="give" class="main" disabled>Choose a player</button><p class="note" id="givenote" role="status"></p></div>
+    <div id="gifthead" hidden><h3>Given so far</h3><ul id="giftlist" class="rows"></ul></div>
+  </section>
+
+  <section id="chief" class="screen sheet small" hidden>
+    <header><h2>Super admin</h2><button class="back">Done</button></header>
+    <label class="field"><span>The admin bar is on for other admins</span><input id="barswitch" type="checkbox"></label>
+    <div><h3>Admins</h3><ul id="adminlist" class="rows"></ul><p class="note" id="bossnote" role="status"></p></div>
+    <button id="toadmin">Give guns to players</button>
+    <div><h3>Ban players</h3>
+      <input id="findban" type="text" maxlength="12" placeholder="Find a player or type a username" aria-label="Find a player to ban or type a username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <ul id="banlist" class="rows"></ul><p class="note" id="bannote" role="status"></p></div>
+    <p class="note">Only your account can open this bar, so only you can ban, unban, and take access away or give it back. A banned player keeps their progress, in case you let them back in.</p>
+  </section>
+
+  <section id="banned" class="screen sheet small" hidden>
+    <header><h2>Account banned</h2></header>
+    <p>The super admin banned the account <b id="banname"></b>, so you cannot play with it.</p>
+    <p class="note">Everything you unlocked is kept, in case you are let back in.</p>
+    <button id="banlogout">Log out</button>
+  </section>
+
+  <section id="placing" class="screen" hidden>
+    <div id="placebar"><p id="placesay" role="status"></p><div class="go"><button id="smaller">Smaller</button><button id="bigger">Bigger</button><button id="placeback">Start over</button><button class="main back">Done</button></div></div>
   </section>
 
   <section id="awards" class="screen sheet" hidden>
@@ -197,6 +274,7 @@
     <header><h2 id="overhead"></h2></header>
     <p id="overline"></p>
     <dl id="result"></dl>
+    <div id="sides" hidden></div>
     <p class="note" id="rank" aria-live="polite"></p>
     <button id="next" hidden></button>
     <button id="savescore" data-to="account" hidden>Log in to save this score</button>
@@ -213,8 +291,10 @@
 <script src="js/data.js"></script>
 <script src="js/progress.js"></script>
 <script src="js/rules.js"></script>
+<script src="js/teams.js"></script>
 <script src="js/shapes.js"></script>
 <script src="js/models.js"></script>
+<script src="js/bosses.js"></script>
 <script src="js/props.js"></script>
 <script src="js/world.js"></script>
 <script src="js/places.js"></script>
@@ -224,10 +304,12 @@
 <script src="js/sound.js"></script>
 <script src="js/view.js"></script>
 <script src="js/device.js"></script>
+<script src="js/controls.js"></script>
 <script src="js/input.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/net.js"></script>
 <script src="js/account.js"></script>
+<script src="js/staff.js"></script>
 <script src="js/link-claude.js"></script>
 <script src="js/link-firebase.js"></script>
 <script src="js/menu.js"></script>

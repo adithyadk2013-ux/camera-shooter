@@ -34,6 +34,9 @@
     return n > 1 - amount * 1.5 ? { color: under, rough: 0.55 } : { color: cloth, dim: 0.86 + 0.14 * Math.sin(y * 37 + seed) };
   };
 
+  /* For the other big ones, in bosses.js. */
+  CS.onBone = on;
+
   /* ================= zombies ================= */
 
   const SKINS = ['#8b9a72', '#7d8f7a', '#99a07c', '#76876a'];
@@ -325,10 +328,15 @@
 
   /* ================= putting a character on screen ================= */
 
-  const MAKE = {
-    zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: () => heavy(0, true), drone: (n) => drone(n % 3), human: (n) => human(n % CS.JACKETS.length),
+  /* The light of each big one, for the glow around it. */
+  CS.GLOWS = {
+    arena: { eyes: [1.7, 0.4, 0.12], core: [1.7, 0.6, 0.12] }, station: { eyes: [0.15, 0.45, 0.7], core: [0.12, 0.42, 0.75] }, desert: { eyes: [0.18, 0.7, 0.16], core: [0.18, 0.7, 0.14] },
+    neon: { eyes: [1.4, 0.2, 0.9], core: [0.12, 0.8, 1.1] }, moon: { eyes: [0.9, 1, 0.2], core: [0.8, 0.25, 1.3] }, jungle: { eyes: [0.8, 0.62, 0.12], core: [0.8, 0.62, 0.12] },
   };
-  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 1, drone: 3, human: CS.JACKETS.length };
+  const MAKE = {
+    zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: (n) => (n ? CS.BIG[CS.PLACES[n]]() : heavy(0, true)), drone: (n) => drone(n % 3), human: (n) => human(n % CS.JACKETS.length),
+  };
+  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 6, drone: 3, human: CS.JACKETS.length };
   const RIG = { zombie: 'person', runner: 'person', brute: 'heavy', boss: 'heavy', drone: 'drone', human: 'person' };
   const RIM = { zombie: '#39422c', runner: '#523422', brute: '#4a3036', boss: '#5c3a1e', drone: '#2c4650', human: '#404640' };
   const SCALE = { zombie: 2.4, runner: 2.6, brute: 1.5, boss: 1.1, drone: 2.6, human: 2.4 };
@@ -435,7 +443,19 @@
       jaw = 0.55;
     }
     if (f.state === 'stun') { const k = Math.sin(clamp(f.t / 0.5, 0, 1) * Math.PI); bend -= 0.55 * k; twist += 0.35 * k; nod -= 0.3 * k; aL += 0.5 * k; aR += 0.7 * k; }
-    if (f.state === 'throw') { const k = clamp(f.t / 0.95, 0, 1), h = clamp((f.t - 0.95) / 0.15, 0, 1); aR = lerp(aR, -3, ease(k)) + h * 1.9; twist += -0.5 * k + h * 0.9; bend += -0.2 * k + 0.5 * h; }
+    if (f.state === 'throw' && ['curse', 'laser', 'leap', 'quake'].includes(f.trick)) {
+      const q = CS.TRICKS[f.trick], a = ease(clamp(f.t / q.at, 0, 1)), h = clamp((f.t - q.at) / 0.14, 0, 1), off = ease(clamp((f.t - (q.till || q.at) - 0.35) / Math.max(0.1, q.takes - (q.till || q.at) - 0.35), 0, 1)), on = 1 - off;
+      /* Both hands out, palms up. */
+      if (f.trick === 'curse') { aL = lerp(aL, -1.5 - h * 0.25, a * on); aR = lerp(aR, -1.5 - h * 0.25, a * on); fL = fR = -0.2; oL = 0.08 + 0.55 * a * on; oR = -oL; bend -= 0.25 * a * on; jaw = 0.7 * a * on; }
+      /* Planted, fists down, looking right at you. */
+      if (f.trick === 'laser') { aL = lerp(aL, 0.35, a * on); aR = lerp(aR, 0.35, a * on); fL = fR = -1.2; bend = lerp(bend, 0.32, a * on); nod = lerp(nod, -0.3 + Math.sin(t * 60) * 0.015 * h * on, a * on); }
+      if (f.trick === 'quake') { const up = a * (1 - h), down = h * on; aL = aR = lerp(aL, -2.95, up) + (-0.75 - aL) * down; fL = fR = -0.25; bend += -0.4 * up + 1.0 * down; nod -= 0.4 * down; b.legL.rotation.x -= down * 0.6; b.legR.rotation.x -= down * 0.6; b.shinL.rotation.x += down * 1.1; b.shinR.rotation.x += down * 1.1; }
+      if (f.trick === 'leap') {
+        const air = clamp((f.t - q.at) / (q.till - q.at), 0, 1), crouch = f.t < q.at ? a : 0, land = f.t >= q.till ? Math.exp(-(f.t - q.till) * 4) : 0, low2 = Math.max(crouch, land), fly = air > 0 && air < 1 ? Math.sin(air * Math.PI) : 0;
+        aL = lerp(aL, 0.7, crouch); aR = lerp(aR, 0.7, crouch); aL = aR = lerp(aL, -2.7, fly); aL = aR = lerp(aL, -0.7, land); fL = fR = -0.5; bend += 0.55 * low2 - 0.1 * fly; nod -= 0.5 * low2; jaw = 0.7 * Math.max(fly, land);
+        for (const [leg, shin] of [[b.legL, b.shinL], [b.legR, b.shinR]]) { leg.rotation.x += -0.95 * low2 - 0.7 * fly; shin.rotation.x += 1.6 * low2 + 1.2 * fly; }
+      }
+    } else if (f.state === 'throw') { const k = clamp(f.t / 0.95, 0, 1), h = clamp((f.t - 0.95) / 0.15, 0, 1); aR = lerp(aR, -3, ease(k)) + h * 1.9; twist += -0.5 * k + h * 0.9; bend += -0.2 * k + 0.5 * h; }
     if (f.state === 'roar') { const k = Math.sin(clamp(f.t / 1.6, 0, 1) * Math.PI); bend -= 0.45 * k; nod -= 0.35 * k; aL -= 0.4 * k; aR -= 0.4 * k; oL += 0.9 * k; oR -= 0.9 * k; jaw = 0.8 * k; twist += Math.sin(t * 40) * 0.03 * k; }
     if (f.state === 'rise' && !big && !man) { const k = 1 - clamp(f.t / def.rise, 0, 1); aL = lerp(aL, -2.9, k); aR = lerp(aR, -2.6, k); twist += Math.sin(f.t * 14) * 0.18 * k; bend *= 1 - k * 0.6; }
     if (f.state === 'rise' && big) { const k = f.done ? Math.exp(-(f.t - def.rise * 0.62) * 5) : 0.5; bend += 0.35 * k; b.legL.rotation.x -= 0.6 * k; b.legR.rotation.x -= 0.6 * k; b.shinL.rotation.x += 1.1 * k; b.shinR.rotation.x += 1.1 * k; oL += 0.4 * k; oR -= 0.4 * k; }

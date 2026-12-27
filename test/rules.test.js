@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 require('../web/js/data.js');
 require('../web/js/progress.js');
 require('../web/js/rules.js');
+require('../web/js/teams.js');
+require('../web/js/controls.js');
 const CS = globalThis.CS;
 
 const LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };
@@ -574,7 +576,7 @@ test('a gun you have not unlocked is nowhere to be found', () => {
 });
 
 test('unlocked guns can be carried, picked and fired', () => {
-  for (const id of CS.EARNED) {
+  for (const id of CS.EARNED.filter((q) => q !== 'daggers')) {
     const slot = CS.SLOTS.findIndex((s) => s.picks.includes(id)), { g, p, run } = setup({ load: { [CS.SLOTS[slot].id]: id, earned: [id] } });
     p.equip(slot);
     run(0.4);
@@ -642,14 +644,14 @@ test('missions: ten awards unlock the gold revolver', () => {
 });
 
 test('missions: every one can be counted, and everything fits in a saved account', () => {
-  const known = [...CS.TALLY, 'kills', 'duels', 'games', 'wave', 'awards'];
+  const known = [...CS.TALLY, ...CS.MORE, 'kills', 'duels', 'games', 'wave', 'awards'];
   for (const [id, list] of Object.entries(CS.MISSIONS)) { assert.ok(CS.WEAPONS[id].earn); for (const m of list) { assert.ok(known.includes(m.k), m.k); assert.ok(m.n > 0 && m.text); } }
   assert.deepEqual(Object.keys(CS.MISSIONS), CS.EARNED);
-  const all = CS.tidySave({ best: { wave: 1000, score: 1e7 }, total: { kills: 1e7, duels: 1e7, games: 1e7 }, tally: Object.fromEntries(CS.TALLY.map((k) => [k, 1e7])), got: CS.AWARDS.map(([n]) => n), loadout: { primary: 'crossbow', secondary: 'raygun' }, when: Date.now() });
+  const all = CS.tidySave({ best: { wave: 1000, score: 1e7 }, total: { kills: 1e7, duels: 1e7, games: 1e7 }, tally: Object.fromEntries(CS.TALLY.map((k) => [k, 1e7])), more: Object.fromEntries([...CS.MORE, ...CS.LATER].map((k) => [k, 1e7])), got: CS.AWARDS.map(([n]) => n), loadout: { primary: 'crossbow', secondary: 'raygun' }, when: Date.now() });
   assert.deepEqual(CS.earnedGuns(all), CS.EARNED);
   /* The database takes 3000 letters, and older versions of the app keep the first 40 awards. */
-  assert.ok(JSON.stringify(all).length < 1500);
-  assert.ok(all.got.length <= 40);
+  assert.ok(JSON.stringify(CS.packSave(all)).length < 1500);
+  assert.ok(CS.AWARDS.length <= 40 - 8);
 });
 
 test('missions: two phones on one account keep the most of each count', () => {
@@ -684,7 +686,7 @@ test('progress from before the shop is kept whole, and becomes coins', () => {
 
 test('everything there is fits in an account, and comes back the same', () => {
   const top = 1e7, all = (keys) => Object.fromEntries(keys.map((k) => [k, top]));
-  const full = CS.tidySave({ best: { wave: top, score: top, at: top }, total: { kills: top, duels: top, games: top }, tally: all(CS.TALLY), more: all(CS.MORE), own: CS.GOODS.map((g) => g.id), got: CS.AWARDS.map(([name]) => name), look: 13, paint: 'p-gold', loadout: { primary: 'arx', secondary: 'flare', melee: 'saber', utility: 'shield' }, when: 1798300000000 });
+  const full = CS.tidySave({ best: { wave: top, score: top, at: top }, total: { kills: top, duels: top, games: top }, tally: all(CS.TALLY), more: all([...CS.MORE, ...CS.LATER]), own: CS.GOODS.map((g) => g.id), got: CS.AWARDS.map(([name]) => name), parts: Object.fromEntries(CS.TUNED.map((id) => [id, { scope: 1, quiet: 1, mag: 2, power: 3 }])), daily: { d: CS.today(), p: [600, 60, 60], base: 999999 }, look: 13, paint: 'p-gold', loadout: { primary: 'arx', secondary: 'flare', melee: 'saber', utility: 'shield' }, when: 1798300000000 });
   assert.equal(full.look, 13); assert.equal(full.paint, 'p-gold'); assert.equal(full.loadout.primary, 'arx');
   const sent = JSON.stringify(CS.packSave(full));
   assert.ok(sent.length < 2000, sent.length + ' letters, and 3000 fit');
@@ -717,14 +719,93 @@ test('there are over 200 new missions, each can be done, and none ever pays less
   const extra = CS.ROWS.reduce((n, r) => n + r.ns.length, 0);
   assert.ok(extra >= 200, extra + ' missions');
   assert.equal(new Set(CS.ROWS.map((r) => r.id)).size, CS.ROWS.length);
-  const counted = new Set([...CS.MORE, ...CS.TALLY, 'kills', 'duels', 'games', 'wave', 'awards', 'owned']);
+  const counted = new Set([...CS.MORE, ...CS.LATER, ...CS.TALLY, 'kills', 'duels', 'games', 'wave', 'awards', 'owned', 'parts']);
   for (const r of CS.ROWS) {
     assert.ok(counted.has(r.k), r.k); assert.equal(r.ns.length, r.coins.length, r.id); assert.ok(r.text.includes('{n}'), r.id);
     for (let i = 1; i < r.ns.length; i++) { assert.ok(r.ns[i] > r.ns[i - 1], r.id); assert.ok(r.coins[i] >= r.coins[i - 1], r.id); }
   }
-  for (const k of CS.MORE) assert.ok(CS.ROWS.some((r) => r.k === k), k + ' is counted for nothing');
+  for (const k of [...CS.MORE, ...CS.LATER]) assert.ok(CS.ROWS.some((r) => r.k === k), k + ' is counted for nothing');
   assert.ok(CS.ROWS.find((r) => r.k === 'owned').ns.at(-1) <= CS.GOODS.length);
   assert.ok(CS.ROWS.find((r) => r.k === 'awards').ns.at(-1) <= CS.AWARDS.length);
+  assert.ok(CS.ROWS.find((r) => r.k === 'parts').ns.at(-1) <= CS.TUNED.reduce((n, id) => n + CS.PARTS.filter((q) => CS.takes(id, q.id)).reduce((m, q) => m + q.price.length, 0), 0));
+});
+
+/* ---------- parts for guns, and the missions of the day ---------- */
+
+test('parts: each does what it says, extra damage never counts between players', () => {
+  const all = { scope: 1, quiet: 1, mag: 2, power: 3 };
+  assert.deepEqual([...CS.TUNED].sort(), CS.WEAPON_IDS.filter((id) => ['primary', 'secondary'].includes(CS.WEAPONS[id].slot)).sort());
+  for (const id of CS.TUNED) {
+    const w = CS.WEAPONS[id], on = Object.fromEntries(Object.entries(all).filter(([k]) => CS.takes(id, k))), q = CS.tuned(id, on), fair = CS.tuned(id, on, true);
+    if (on.scope) assert.ok(q.zoom > w.zoom && q.glass && q.scoped <= w.spread, id);
+    if (on.quiet) assert.ok(q.quiet && q.kick < w.kick, id);
+    if (on.mag) assert.equal(q.mag, w.mag * 2, id);
+    assert.ok(Math.abs(q.dmg / w.dmg - 1.35) < 1e-9, id);
+    assert.equal(fair.dmg, w.dmg, id); assert.deepEqual(fair.burn, w.burn, id);
+    assert.deepEqual(CS.tuned(id, {}), { ...w }, id);
+  }
+  const wave = setup({ load: { parts: { rifle: all } } }), duel = setup({ mode: 'duel', load: { parts: { rifle: all } } });
+  assert.equal(wave.p.gun.def.dmg, CS.WEAPONS.rifle.dmg * 1.35); assert.equal(duel.p.gun.def.dmg, CS.WEAPONS.rifle.dmg);
+  assert.equal(wave.p.gun.mag, 60); assert.ok(wave.p.hush); assert.ok(!setup().p.hush);
+});
+
+test('parts: paid for step by step, and only what fits', () => {
+  const s = CS.tidySave({ total: { kills: 9000 } }), had = CS.coins(s);
+  const step = CS.nextPart(s, 'rifle', 'power');
+  assert.deepEqual([step.level, step.price], [1, 500]);
+  s.parts = { rifle: { power: 1, scope: 1 } };
+  assert.equal(CS.nextPart(s, 'rifle', 'power').price, 1200);
+  assert.equal(CS.nextPart(s, 'rifle', 'scope'), null); assert.equal(CS.nextPart(s, 'flame', 'scope'), null);
+  /* Two parts are also a mission. */
+  assert.equal(CS.coins(s), had - 900 + 50);
+  const odd = CS.tidySave({ parts: { rifle: { power: 99, scope: -4, nonsense: 3 }, flame: { scope: 1 }, nogun: { mag: 1 }, pistol: 'x' } });
+  assert.deepEqual(odd.parts, { rifle: { power: 3 } });
+});
+
+test('the missions of the day: the same for everybody, three different ones, and they can all be done', () => {
+  const known = new Set([...CS.MORE, ...CS.LATER, ...CS.TALLY, 'kills', 'duels', 'games', 'wave']), seen = new Set(), day = CS.today();
+  for (let d = day; d < day + 400; d++) {
+    const list = CS.dailies(d);
+    assert.equal(new Set(list.map((m) => m.k)).size, 3, 'day ' + d);
+    for (const m of list) { assert.ok(known.has(m.k), m.k); assert.ok(m.n > 0 && m.coins > 0 && m.text); assert.ok(!CS.WEAPONS[m.k] || !CS.locked(m.k), m.k + ' is not everybody\'s'); seen.add(m.text); }
+    assert.notDeepEqual(list, CS.dailies(d + 1));
+  }
+  assert.ok(seen.size > 35, seen.size + ' different ones');
+});
+
+test('the missions of the day: they pay once, a new day starts at nothing and keeps the coins', () => {
+  const day = CS.today(), list = CS.dailies(day);
+  let q = CS.dayFor(null, day), news = 0, all = 0;
+  for (const m of list) for (let i = 0; i < 2; i++) { const r = CS.countDay(q, m.k, m.n); q = r.daily; news += r.news.length; all += r.all ? 1 : 0; }
+  assert.equal(news, 3); assert.equal(all, 1);
+  const paid = list.reduce((s, m) => s + m.coins, CS.DAY_BONUS);
+  assert.equal(CS.dailyCoins(q), paid);
+  const next = CS.dayFor(q, day + 1);
+  assert.deepEqual(next, { d: day + 1, p: [0, 0, 0], base: paid }); assert.equal(CS.dailyCoins(next), paid);
+  assert.equal(CS.dayFor(next, day), next, 'a clock that goes back changes nothing');
+  assert.ok(CS.earnedCoins(CS.tidySave({ daily: q })) >= paid);
+});
+
+test('the missions of the day: two phones, a wrong clock and nonsense', () => {
+  const day = CS.today(), list = CS.dailies(day), full = (i) => list.map((m, j) => (i === j ? m.n : 0));
+  const a = CS.tidySave({ daily: { d: day, p: full(0), base: 100 } }), b = CS.tidySave({ daily: { d: day, p: full(1), base: 40 } }), old = CS.tidySave({ daily: { d: day - 3, p: CS.dailies(day - 3).map((m) => m.n), base: 0 } });
+  const m = CS.mergeSaves(a, later(CS.packSave(b)));
+  assert.deepEqual(m.daily, { d: day, p: [list[0].n, list[1].n, 0], base: 100 }); assert.deepEqual(m, CS.mergeSaves(b, later(CS.packSave(a))));
+  assert.equal(CS.mergeSaves(b, old).daily.base, CS.dailyCoins(old.daily));
+  assert.deepEqual(CS.tidySave({ daily: { d: day + 50, p: [0, 0, 0], base: 70 } }).daily, { d: 0, p: [0, 0, 0], base: 70 });
+  for (const odd of [null, 4, 'x', { d: 'a', p: 'b', base: -5 }, { d: -1 }]) assert.deepEqual(CS.tidySave({ daily: odd }).daily, { d: 0, p: [0, 0, 0], base: 0 });
+});
+
+test('version 2.5 in between: it knows nothing of parts and daily missions, and loses none of it', () => {
+  const day = CS.today(), s = CS.tidySave({ total: { kills: 7000, duels: 3, games: 40 }, tally: { heads: 90 }, more: { teams: 6, flags: 11, bossneon: 2, waves: 9 }, own: ['burst'], parts: { rifle: { scope: 1, power: 2 }, uzi: { mag: 1 } }, daily: { d: day, p: [2, 1, 1], base: 480 }, got: ['First Blood', 'Full Day', 'Gunsmith', 'uzi1'], when: 5 });
+  /* What it does: words that start with ~ are its own, everything else in the list is kept as it is, and then it adds to its counts. */
+  const sent = later(CS.packSave(s)), its = sent.got.filter((g) => g[0] !== '~'), back = CS.tidySave({ ...sent, total: { ...sent.total, kills: 7100 }, got: [...sent.got.filter((g) => g[0] === '~'), ...its] });
+  assert.ok(its.every((g) => g.length < 40));
+  assert.equal(back.total.kills, 7100);
+  for (const k of ['parts', 'daily', 'more', 'own', 'got', 'tally']) assert.deepEqual(back[k], s[k], k);
+  /* Two words of one kind, from a phone that was offline: the best of both. */
+  const other = later(CS.packSave({ ...s, parts: { rifle: { power: 3 } }, more: { ...s.more, teams: 2, flags: 20 } })), both = CS.tidySave({ ...sent, got: [...sent.got, ...other.got] });
+  assert.deepEqual(both.parts, { rifle: { scope: 1, power: 3 }, uzi: { mag: 1 } }); assert.equal(both.more.teams, 6); assert.equal(both.more.flags, 20);
 });
 
 test('the ARX is for 500,000 enemies and nothing less', () => {
@@ -926,7 +1007,7 @@ test('a computer mouse can shoot while the right button is held to aim', () => {
   /* This file expects a browser, but only looks at it when a game starts. */
   globalThis.window = globalThis;
   try { require('../web/js/input.js'); } finally { delete globalThis.window; }
-  const did = [], me = Object.assign(Object.create(CS.Input.prototype), { app: { playing: true, act: (...a) => did.push(a.join(' ')) }, clicks: 0, locked: true, firing: false });
+  const did = [], me = Object.assign(Object.create(CS.Input.prototype), { app: { playing: true, act: (...a) => did.push(a.join(' ')) }, set: { aimTap: false }, clicks: 0, locked: true, firing: false });
   /* What a browser sends: only the first press is a pointerdown and only the last release a pointerup. */
   const send = (type, button, buttons) => { me.mouse({ type, button, buttons }); return `${me.firing ? 'fires' : 'quiet'} ${me.squint ? 'aims' : 'hip'}`; };
   assert.equal(send('pointerdown', 2, 2), 'quiet aims');
@@ -941,4 +1022,242 @@ test('a computer mouse can shoot while the right button is held to aim', () => {
   /* In a menu a press does nothing, and moving on with it into the game does not fire either. */
   me.app.playing = false; assert.equal(send('pointerdown', 0, 1), 'quiet hip');
   me.app.playing = true; assert.equal(send('pointermove', -1, 1), 'quiet hip');
+});
+
+/* A boss about to do its own move, a little way off. */
+function bossOn(world, z = -9) {
+  const s = setup({ world, level: 1 });
+  s.g.world = world;
+  s.g.clock = 1e9;
+  s.g.rand = () => 0.5;
+  s.p.maxHp = s.p.hp = 1e5;
+  s.p.x = s.p.z = s.p.y = 0;
+  s.boss = put(s.g, 'boss', 0, z, { yaw: 0 });
+  s.boss.next = 1e9;
+  s.boss.n = 1;
+  s.g.setState(s.boss, 'throw');
+  s.hurt = () => 1e5 - s.p.hp;
+  s.has = (t) => s.log.filter((e) => e[0] === t).map((e) => e[1]);
+  return s;
+}
+
+test('every map has a boss of its own, with its own move', () => {
+  const tricks = CS.PLACES.map((w) => CS.bossOf(w).trick), names = CS.PLACES.map((w) => CS.bossOf(w).name);
+  assert.equal(new Set(names).size, CS.PLACES.length);
+  assert.equal(new Set(tricks).size, CS.PLACES.length);
+  for (const t of tricks) assert.ok(CS.TRICKS[t], t);
+  for (const w of CS.PLACES) assert.ok(CS.ENEMIES[CS.bossOf(w).minions], w);
+  assert.equal(CS.bossOf('camera').name, CS.bossOf('arena').name);
+  /* Every third move is a roar, one is its own and one is a rock. */
+  const { g } = setup({ world: 'desert' });
+  g.world = 'desert';
+  assert.deepEqual([1, 2, 4, 5].map((n) => g.trickOf({ n })), ['curse', 'rocks', 'curse', 'rocks']);
+});
+
+test('the Yeti throws three snowballs that slow you down for a moment', () => {
+  const s = bossOn('station');
+  s.run(1.2);
+  assert.deepEqual(s.has('bolt').map((e) => e.bolt.kind), ['snow', 'snow', 'snow']);
+  s.run(1.4);
+  assert.ok(s.hurt() > 0 && s.hurt() < 60, 'hurt ' + s.hurt());
+  assert.ok(s.p.chill > 0);
+  assert.equal(s.count('chilled'), 1);
+  const walk = (p, run) => { const z = p.z; run(0.5, { x: 0, y: 1 }); return Math.abs(p.z - z); };
+  const slow = walk(s.p, s.run);
+  s.run(3);
+  assert.equal(s.p.chill, 0);
+  assert.ok(slow < walk(s.p, s.run) * 0.7);
+});
+
+test('the Mummy King sends a fan of five you can step out of', () => {
+  const s = bossOn('desert');
+  s.run(1.1);
+  assert.equal(s.has('bolt').length, 5);
+  s.run(2.5);
+  const still = s.hurt();
+  assert.ok(still >= 10 && still <= 16, 'one of the five hits: ' + still);
+  const t = bossOn('desert');
+  t.run(1.1);
+  t.p.x += 0.95;
+  t.run(2.5);
+  assert.equal(t.hurt(), 0, 'between two of them you are safe');
+});
+
+test('the Mega Robot sweeps with its laser, and cover stops it', () => {
+  const s = bossOn('neon');
+  s.run(3.2);
+  assert.ok(s.has('bolt').length >= 8 && s.has('bolt').every((e) => e.bolt.kind === 'laser'));
+  assert.ok(s.hurt() >= 40 && s.hurt() <= 90, 'hurt ' + s.hurt());
+  const t = bossOn('neon');
+  t.g.solids = CS.makeSolids([{ kind: 'container', x: 0, z: -3, rot: 0 }]);
+  t.run(3.2);
+  assert.equal(t.hurt(), 0);
+});
+
+test('the Moon Beast leaps at you, and running away saves you', () => {
+  const s = bossOn('moon', -10);
+  let top = 0;
+  s.run(1.7, undefined, () => { top = Math.max(top, s.boss.y); });
+  assert.ok(top > 3, 'it goes up ' + top);
+  assert.ok(Math.hypot(s.boss.x - s.p.x, s.boss.z - s.p.z) < 3.2, 'it lands by you');
+  assert.ok(s.hurt() > 10, 'hurt ' + s.hurt());
+  s.run(0.2);
+  assert.ok(Math.abs(s.boss.y) < 0.1);
+  const t = bossOn('moon', -10);
+  t.p.yaw = Math.PI;
+  t.run(0.7);
+  t.run(1.2, { x: 0, y: 1, run: true });
+  assert.equal(t.hurt(), 0);
+});
+
+test('the Stone Guardian shakes the ground: jump over the ring', () => {
+  const s = bossOn('jungle');
+  s.run(2.4);
+  assert.equal(s.hurt(), Math.max(1, Math.round(CS.TRICKS.quake.dmg * CS.LEVELS[1].dmg)), 'once, not every step');
+  const t = bossOn('jungle');
+  t.run(2.4, undefined, () => { const o = t.g.rings[0]; if (o && o.r > 7 && t.p.grounded && !t.p.up) { t.p.jump(); t.p.up = true; } });
+  assert.equal(t.hurt(), 0);
+  assert.equal(t.g.rings.length, 1);
+  t.run(1);
+  assert.equal(t.g.rings.length, 0);
+});
+
+test('a phone that does not run the enemies feels the same leap and the same ring', () => {
+  for (const world of ['moon', 'jungle']) {
+    const s = bossOn(world, -2.5);
+    s.g.host = false;
+    s.boss.tx = s.boss.x; s.boss.tz = s.boss.z; s.boss.tyaw = 0; s.boss.tup = 0;
+    s.run(2.5);
+    assert.ok(s.hurt() > 0, world);
+    assert.equal(s.has('bolt').length, 0);
+  }
+});
+
+test('keys: one key does one thing, and odd saves fall back', () => {
+  const plain = CS.plainKeys();
+  assert.equal(new Set(Object.values(plain).map((k) => k[0]).filter(Boolean)).size, Object.values(plain).filter((k) => k[0]).length);
+  assert.deepEqual(CS.readKeys(undefined), plain);
+  /* The slide key somebody chose before there were others. */
+  assert.deepEqual(CS.readKeys(undefined, ['KeyV', 'V']).slide, ['KeyV', 'V']);
+  assert.deepEqual(CS.readKeys(undefined, ['F5', 'F5']).slide, ['KeyC', 'C']);
+  assert.deepEqual(CS.readKeys({ jump: ['KeyF', 'F'], run: 7, kit: ['ControlLeft', 'x'], odd: ['KeyZ', 'Z'] }), { ...plain, jump: ['KeyF', 'F'] });
+  assert.deepEqual(CS.readKeys({ jump: ['KeyE', 'E'] }), plain, 'two things on one key');
+  /* Taking a key from something else swaps the two. */
+  const one = CS.setKey(plain, 'slide', 'KeyE', 'E');
+  assert.equal(one.had, 'browse');
+  assert.deepEqual([one.keys.slide, one.keys.browse], [['KeyE', 'E'], ['KeyC', 'C']]);
+  const two = CS.setKey(one.keys, 'aim', 'KeyR', 'R');
+  assert.deepEqual([two.keys.aim, two.keys.reload], [['KeyR', 'R'], ['', '']]);
+  assert.deepEqual(CS.readKeys(JSON.parse(JSON.stringify(two.keys))), two.keys);
+  assert.equal(CS.actionOf(plain, 'KeyW'), 'forward');
+  assert.equal(CS.actionOf(plain, 'ArrowUp'), 'forward');
+  assert.equal(CS.actionOf(CS.setKey(plain, 'jump', 'ArrowUp', 'Up').keys, 'ArrowUp'), 'jump');
+  assert.equal(CS.actionOf(plain, 'Digit4'), 'kit');
+  assert.equal(CS.actionOf(plain, 'Escape'), 'pause');
+  assert.equal(CS.actionOf(plain, 'KeyZ'), '');
+  for (const code of ['Escape', 'F1', 'ControlLeft', 'AltLeft', 'MetaLeft']) assert.ok(CS.keyProblem(code), code);
+  for (const code of ['Space', 'ShiftLeft', 'KeyZ', 'Tab', 'ArrowUp', 'Numpad5']) assert.equal(CS.keyProblem(code), '', code);
+});
+
+test('buttons: places are kept for each way up, and odd ones are dropped', () => {
+  const kept = { wide: { fire: [0.9, 0.8, 1.2], jump: [2, 0.5, 1], kit: 'x', nope: [0, 0, 1], run: [0.5, 0.5, 9] }, tall: null };
+  assert.deepEqual(CS.readSpots(kept), { wide: { fire: [0.9, 0.8, 1.2], run: [0.5, 0.5, 1] }, tall: {} });
+  assert.deepEqual(CS.readSpots(undefined), { wide: {}, tall: {} });
+  const flip = CS.flipSpots(CS.readSpots(kept));
+  assert.ok(Math.abs(flip.wide.fire[0] - 0.1) < 1e-9);
+  for (const id of CS.SPOTS) assert.ok(CS.SPOT_NAMES[id], id);
+});
+
+test('a controller: read safely, with a dead middle', () => {
+  const pad = (o) => ({ getGamepads: () => [null, { connected: true, mapping: 'standard', id: 'Pad', axes: [0.05, -1, NaN, 3], buttons: [{ pressed: true, value: 1 }, { pressed: false, value: 0.5 }, { pressed: false, value: 0.1 }], ...o }] });
+  const g = CS.readPad(pad());
+  assert.deepEqual(g.axes, [0.05, -1, 0, 1]);
+  assert.deepEqual(g.buttons.slice(0, 4), [true, true, false, false]);
+  assert.equal(g.buttons.length, 16);
+  assert.equal(CS.readPad({ getGamepads: () => { throw new Error('not here'); } }), null);
+  assert.equal(CS.readPad({ getGamepads: () => [null, null] }), null);
+  assert.equal(CS.readPad({}), null);
+  assert.deepEqual(CS.thumb(0.1, 0.1), [0, 0]);
+  assert.deepEqual(CS.thumb(0, 1).map((v) => +v.toFixed(3)), [0, 1]);
+  assert.equal(CS.padName('jump', 'Xbox 360 Controller'), 'A');
+  assert.equal(CS.padName('jump', 'Wireless Controller (Vendor: 054c Product: 0ce6)'), 'Cross');
+});
+
+test('on a touchpad a right click can switch the aim on and off instead', () => {
+  const me = Object.assign(Object.create(CS.Input.prototype), { set: { aimTap: true }, clicks: 0, locked: true, firing: false });
+  me.app = { playing: true, me: { wants: false }, act: (name, v) => { if (name === 'scope') me.app.me.wants = v; } };
+  const send = (type, button, buttons) => { me.mouse({ type, button, buttons }); return `${me.firing ? 'fires' : 'quiet'} ${me.app.me.wants ? 'aims' : 'hip'}`; };
+  assert.equal(send('pointerdown', 2, 2), 'quiet aims');
+  assert.equal(send('pointerup', 2, 0), 'quiet aims');
+  assert.equal(send('pointerdown', 0, 1), 'fires aims');
+  assert.equal(send('pointerup', 0, 0), 'quiet aims');
+  assert.equal(send('pointerdown', 2, 2), 'quiet hip');
+  assert.equal(send('pointerup', 2, 0), 'quiet hip');
+});
+
+test('a gun from an admin is yours without coins, and goes when it is taken back', () => {
+  const before = CS.tidySave({ total: { kills: 400 }, own: ['bat'] }), coins = CS.coins(before);
+  const now = CS.tidySave({ ...before, given: ['rail', 'arx', 'rifle', 'nonsense', 'rail'], loadout: { primary: 'arx' } });
+  assert.deepEqual([...now.given].sort(), ['arx', 'rail']);
+  assert.ok(['rail', 'arx', 'bat'].every((id) => CS.openGuns(now).includes(id)));
+  assert.equal(CS.openGuns(now).length, 3);
+  assert.equal(now.loadout.primary, 'arx'); assert.equal(CS.coins(now), coins); assert.deepEqual(now.got, before.got);
+  /* The account does not carry them along, but it does keep that you chose one. */
+  const far = JSON.parse(JSON.stringify(CS.packSave({ ...now, when: 50 })));
+  assert.equal(far.given, undefined); assert.ok(JSON.stringify(far).length < 3000);
+  assert.equal(CS.mergeSaves({ given: ['arx'] }, far).loadout.primary, 'arx');
+  const gone = CS.mergeSaves({ given: [] }, far); assert.notEqual(gone.loadout.primary, 'arx'); assert.deepEqual(gone.given, []); assert.deepEqual(gone.own, ['bat']);
+  assert.deepEqual(CS.tidySave({ given: 'arx' }).given, []);
+});
+
+test('daggers: a second jump in mid air, and again after you land', () => {
+  const lift = (load, presses, map) => {
+    const { p, g } = setup({ load: { ...load, earned: ['daggers'] }, map });
+    g.foes = []; let top = 0, jumps = 0; g.on((t) => { if (t === 'jump') jumps++; });
+    for (let i = 0; i < 150; i++) { if (presses.includes(i)) p.jump(); p.step(1 / 60, { x: 0, y: 0 }); top = Math.max(top, p.y); }
+    return { top, jumps, p };
+  };
+  const none = lift({ melee: 'katana' }, [5, 30]), once = lift({ melee: 'daggers' }, [5]), twice = lift({ melee: 'daggers' }, [5, 30]), thrice = lift({ melee: 'daggers' }, [5, 25, 45]);
+  assert.equal(none.jumps, 1); assert.equal(once.jumps, 1); assert.equal(twice.jumps, 2); assert.equal(thrice.jumps, 2);
+  assert.ok(Math.abs(once.top - none.top) < 0.01); assert.ok(twice.top > once.top * 1.7 && twice.top < once.top * 2.1, `${once.top} ${twice.top}`);
+  assert.ok(twice.p.grounded && twice.p.y === 0 && twice.p.hopped === 0);
+  /* After landing it works again, also with a gun in your hands, and a press just before you land is a normal jump. */
+  const { p, g } = setup({ load: { melee: 'daggers', earned: ['daggers'] } }), log = [];
+  g.on((t, d) => { if (t === 'jump') log.push(d.again ? 'air' : 'ground'); });
+  const run = (n) => { for (let i = 0; i < n; i++) p.step(1 / 60, { x: 0, y: 0 }); };
+  assert.equal(p.slot, 0);
+  for (let i = 0; i < 2; i++) { p.jump(); run(20); p.jump(); run(110); }
+  assert.deepEqual(log, ['ground', 'air', 'ground', 'air']);
+  p.jump(); run(1); while (!(p.vy < 0 && p.y < 0.3)) run(1);
+  p.jump(); run(12); assert.deepEqual(log.slice(4), ['ground', 'ground']);
+  /* Another blade: no more second jump. */
+  run(120); p.swap('katana'); assert.equal(p.hops, 0); p.swap('daggers'); assert.equal(p.hops, 1);
+});
+
+test('daggers are earned with three missions, and old accounts keep every coin', () => {
+  const save = CS.tidySave({ total: { kills: 200 }, tally: { blades: 40 }, more: { jumps: 149, air: 10 } });
+  assert.deepEqual(CS.progressOf('daggers', save).map((m) => m.done), [false, true, true]); assert.ok(!CS.openGuns(save).includes('daggers'));
+  const now = CS.tidySave({ ...save, more: { ...save.more, jumps: 150, daggers: 7 }, loadout: { melee: 'daggers' } });
+  assert.ok(CS.openGuns(now).includes('daggers')); assert.equal(now.loadout.melee, 'daggers');
+  const back = CS.tidySave(JSON.parse(JSON.stringify(CS.packSave(now)))); assert.equal(back.more.daggers, 7); assert.equal(back.loadout.melee, 'daggers');
+  assert.equal(CS.WEAPON_IDS.indexOf('daggers'), 31, 'at the end, so older apps still understand the others');
+});
+
+test('double jumps never carry you out of a map or leave you stuck', () => {
+  for (const world of CS.PLACES) {
+    const g = new CS.Game({ world, mode: 'survival', seed: 4 }), p = new CS.Player(g, { primary: 'rifle', secondary: 'pistol', melee: 'daggers', utility: 'grenade', earned: ['daggers'] }), r = CS.random(9), edge = g.half || CS.MAPS[world].half || 40;
+    g.players.push(p); g.clock = 1e9;
+    let high = 0, moved = 0, spots = new Set();
+    for (let i = 0; i < 60 * 90; i++) {
+      if (i % 50 === 0) p.yaw = r() * 6.28;
+      if (i % 9 === 0 && r() < 0.6) p.jump();
+      const x = p.x, z = p.z;
+      p.step(1 / 60, { x: 0, y: 1, run: true });
+      moved += Math.hypot(p.x - x, p.z - z); high = Math.max(high, p.y); spots.add(Math.round(p.x) + ',' + Math.round(p.z));
+      assert.ok(Number.isFinite(p.x + p.y + p.z) && Math.abs(p.x) <= edge && Math.abs(p.z) <= edge && p.y >= 0, world);
+    }
+    assert.ok(high > 1.9 && high < 14, `${world}: up to ${high.toFixed(1)} m`); assert.ok(moved > 150 && spots.size > 90, `${world} ${moved.toFixed(0)} m, ${spots.size} places`);
+    for (let i = 0; i < 600; i++) p.step(1 / 60, { x: 0, y: 0 });
+    assert.ok(p.grounded, world + ': stands still again');
+  }
 });

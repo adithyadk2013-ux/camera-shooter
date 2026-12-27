@@ -1,6 +1,7 @@
 /* Camera Shooter - the viewfinder: everything drawn flat on top of the 3D picture. */
 (function () {
   const CS = window.CS, { clamp, lerp, damp, wrap } = CS, $ = (id) => document.getElementById(id);
+  const BLUE = '#a9d0ff', RED = '#ff9c8a';
   const TAU = Math.PI * 2, FACE = "Archivo, 'Helvetica Neue', Arial, sans-serif";
 
   CS.Hud = class Hud {
@@ -17,6 +18,7 @@
       this.headHit = false;
       this.big = null;
       this.tips = [];
+      this.fed = [];
       this.pain = 0;
       this.gap = 10;
       this.killed = 0;
@@ -40,6 +42,8 @@
     hide(id, on) { const k = id + '.hide'; if (this.shown[k] === on) return; this.shown[k] = on; $(id).hidden = on; }
 
     /* ---------- moments ---------- */
+    /* Who got whom, in team battles. */
+    feed(by, who) { this.fed.push({ by, who, t: 0 }); if (this.fed.length > 4) this.fed.shift(); }
     hit(head) { this.hits = 1; this.headHit = head; }
     kill() { this.killed = 1; }
     pop(at, dmg, kind) {
@@ -65,6 +69,7 @@
       this.bar('hpbar', me.hp / me.maxHp);
       this.flag('batt', 'weak', low);
       this.text('wave', s.line);
+      this.flag('hud', 'team', game.mode === 'team');
       this.text('score', me.score.toLocaleString('en'));
       this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
       const melee = Boolean(gun.def.reach), clip = me.magSize();
@@ -83,7 +88,7 @@
       if (this.shown.slot !== me.slot) { this.shown.slot = me.slot; $('slots').querySelectorAll('[data-slot]').forEach((b, i) => b.setAttribute('aria-pressed', i === me.slot)); }
       const boss = game.foes.find((f) => f.kind === 'boss' && !f.dead);
       this.hide('boss', !boss);
-      if (boss) { const b = $('boss').querySelector('i'), v = Math.round((boss.hp / boss.max) * 200) / 200; if (this.shown.bossv !== v) { this.shown.bossv = v; b.style.transform = `scaleX(${v})`; $('boss').firstElementChild.textContent = CS.ENEMIES.boss.name; } }
+      if (boss) { const b = $('boss').querySelector('i'), v = Math.round((boss.hp / boss.max) * 200) / 200; if (this.shown.bossv !== v) { this.shown.bossv = v; b.style.transform = `scaleX(${v})`; $('boss').firstElementChild.textContent = CS.bossOf(game.world).name; } }
       this.pain = Math.max(0, this.pain - s.dt * 1.4);
       const red = Math.round(clamp(this.pain + (low && me.alive ? 0.32 + Math.sin(this.time * 6) * 0.1 : 0) + (me.alive ? 0 : 0.7 * (1 - (s.view.watchK || 0))), 0, 1) * 50) / 50;
       if (this.shown.red !== red) { this.shown.red = red; $('pain').style.opacity = red; }
@@ -113,7 +118,7 @@
       g.lineJoin = 'round';
 
       const scoped = me.scoped && me.gun.def.glass && view.zoom > 1.9;
-      if (scoped) this.scope(cx, cy);
+      if (scoped) this.scope(cx, cy, Boolean(me.gun.def.fitted));
       else this.frame(w, h, u);
 
       /* ---- bars and names over heads ---- */
@@ -122,22 +127,23 @@
         if (f.kind === 'boss' || (!rival && since > 2.6) || f.y < -0.5) continue;
         const p = view.place(f.x, f.y + def.height * (def.scale ? 1 : 1) + 0.28, f.z);
         if (!p) continue;
-        if (rival && s.watch && view.watchK > 0) continue;
+        if (rival && s.watch && view.watchK > 0 && (s.watch.id === f.id || game.mode !== 'team')) continue;
         if (rival && !game.clear(view.eye.x, view.eye.y, view.eye.z, f.x, f.y + 1.5, f.z)) continue;
         const d = Math.hypot(f.x - view.eye.x, f.z - view.eye.z), wide = clamp((210 * view.zoom) / d, 26, 84) * u, a = rival ? 1 : clamp((2.6 - since) * 2, 0, 1);
         this.health(p.x, p.y, wide, f.hp / f.max, a, false);
-        if (rival) this.write(f.name || 'Rival', p.x, p.y - 8 * u, 14 * u, 700);
+        if (rival) this.write(f.name || 'Rival', p.x, p.y - 8 * u, 14 * u, 700, game.mode === 'team' ? RED : '#fff');
       }
       for (const q of game.players) {
         if (q.me || (s.watch && view.watchK > 0 && s.watch.id === q.id)) continue;
         const p = view.place(q.x, (q.y || 0) + (q.alive ? 1.82 : 0.6) + 0.3, q.z);
         if (!p) continue;
-        this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true);
-        this.write(q.alive ? q.name : q.name + ' is down', p.x, p.y - 8 * u, 14 * u, 700, q.alive ? '#fff' : '#ff9a8a');
+        this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true, game.mode === 'team' && BLUE);
+        this.write(q.alive ? q.name : q.name + ' is down', p.x, p.y - 8 * u, 14 * u, 700, !q.alive ? '#ff9a8a' : game.mode === 'team' ? BLUE : '#fff');
       }
 
       if (me.alive) this.threats(s, cx, cy, u);
       if (me.alive) for (const d of game.drops) if (d.type === 'rocket') this.treasure(s, d, cx, cy, u);
+      if (game.mode === 'team') this.battle(s, cx, cy, u);
 
       /* ---- numbers that fly off ---- */
       this.pops = this.pops.filter((p) => (p.t += dt) < 0.85);
@@ -181,7 +187,7 @@
     /* Who you are looking at while you are down. */
     looking(s, cx, h, u) {
       const { watch, view, game } = s, a = view.watchK, g = this.g, y = h - (s.touch ? 34 : 44) * u;
-      const who = game.foes.find((f) => watch.orbit && f.kind === 'human' && !f.dead) || game.players.find((p) => p.id === watch.id);
+      const who = game.foes.find((f) => watch.orbit && f.kind === 'human' && !f.dead && f.id === watch.id) || game.players.find((p) => p.id === watch.id);
       g.globalAlpha = a;
       this.write((watch.orbit ? '' : 'Watching ') + watch.name, cx, y - 46 * u, 27 * u, 800, '#fff', 112, true);
       if (who) this.health(cx, y - 34 * u, 190 * u, (who.hp || 0) / (who.max || who.maxHp || 100), a, !watch.orbit);
@@ -190,12 +196,12 @@
       g.globalAlpha = 1;
     }
 
-    health(x, y, wide, v, a, friend) {
+    health(x, y, wide, v, a, friend, color) {
       const g = this.g, h = 5;
       g.globalAlpha = a;
       g.fillStyle = 'rgba(8,11,12,.6)';
       g.fillRect(x - wide / 2 - 1.5, y - 1.5, wide + 3, h + 3);
-      g.fillStyle = friend ? '#7fe08f' : v > 0.35 ? '#fff' : '#ff5a44';
+      g.fillStyle = color || (friend ? '#7fe08f' : v > 0.35 ? '#fff' : '#ff5a44');
       g.fillRect(x - wide / 2, y, wide * clamp(v, 0, 1), h);
       g.globalAlpha = 1;
     }
@@ -231,20 +237,48 @@
       if (me.reloading > 0 && me.reloadFor) { g.strokeStyle = 'rgba(8,11,12,.45)'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r + 13 * u, 0, TAU); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 13 * u, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reloading / me.reloadFor)); g.stroke(); }
     }
 
-    /* The rocket launcher: a marker you can follow from anywhere. */
-    treasure(s, d, cx, cy, u) {
+    /* Team battles: the score at the top, the flags, and who got whom. */
+    battle(s, cx, cy, u) {
+      const { me, game, dt } = s, g = this.g, mid = this.w > this.h ? cx : cx + 17 * u, a = game.points[game.side], b = game.points[1 - game.side], left = Math.ceil(game.timeLeft), top = (parseFloat((this.safe || (this.safe = getComputedStyle(document.documentElement))).getPropertyValue('--st')) || 0) + 9 * u;
+      const box = (x, color, n) => { g.fillStyle = 'rgba(8,11,12,.45)'; g.fillRect(x - 21 * u, top - 2, 42 * u, 32 * u + 4); g.fillStyle = color; g.fillRect(x - 19 * u, top, 38 * u, 32 * u); g.font = `800 ${Math.round(23 * u)}px ${FACE}`; g.fillStyle = '#fff'; g.fillText(n, x, top + 24 * u); };
+      box(mid - 53 * u, '#2467c4', a); box(mid + 53 * u, '#c4331f', b);
+      this.write(Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), mid, top + 23 * u, 19 * u, 750, left <= 20 && game.phase === 'fight' && left % 2 ? '#ffd84a' : '#fff');
+      if (me.alive && game.phase === 'fight') for (const q of game.flags) {
+        const ours = q.side === game.side, seat = q.at === 'held' && game.seats[q.by], who = seat && game.standing(seat);
+        if (who === me) { const h = game.spots[game.side].flag; this.treasure(s, { x: h.x, z: h.z }, cx, cy, u, 'Bring it here', '#5aa9ff', '#cfe4ff'); continue; }
+        if (ours && q.at === 'home') continue;
+        /* Your own flag's place matters less than the flag you have in your hands. */
+        this.treasure(s, { x: who ? who.x : q.x, z: who ? who.z : q.z }, cx, cy, u, ours ? (seat ? seat.name + ' has your flag' : 'Your flag') : seat ? seat.name + ' has it' : 'Their flag', ours ? '#5aa9ff' : '#ff6a50', ours ? '#cfe4ff' : '#ffd0c4');
+      }
+      this.fed = this.fed.filter((f) => (f.t += dt) < 4.5);
+      const flat = this.w > this.h;
+      let y = (flat ? 74 : 104) * u + top;
+      const right = this.w - Math.max(14, parseFloat(this.safe.getPropertyValue('--sr')) || 0) - 10 * u, font = `700 ${Math.round(14 * u)}px ${FACE}`;
+      g.textAlign = 'right';
+      for (const f of this.fed) {
+        g.globalAlpha = clamp((4.5 - f.t) * 2, 0, 1);
+        const name = (p, x) => { this.write(p.me ? 'You' : p.name, x, y, 14 * u, 700, p.ours ? BLUE : RED); g.font = font; return x - g.measureText(p.me ? 'You' : p.name).width; };
+        const x = name(f.who, right);
+        if (f.by) { this.write(' got ', x - 1 * u, y, 14 * u, 600); g.font = `600 ${Math.round(14 * u)}px ${FACE}`; name(f.by, x - 2 * u - g.measureText(' got ').width); } else this.write('Down: ', x - 1 * u, y, 14 * u, 600);
+        y += 20 * u;
+      }
+      g.textAlign = 'center'; g.globalAlpha = 1;
+    }
+
+    /* Something worth finding: a marker you can follow from anywhere. */
+    treasure(s, d, cx, cy, u, name = 'Rocket launcher', color = '#ff9d3c', light = '#ffd9a8') {
       const { me, view } = s, g = this.g, far = Math.hypot(d.x - me.x, d.z - me.z), p = view.place(d.x, 1.75, d.z), text = Math.max(1, Math.round(far)) + ' m';
-      const gem = (x, y, r) => { for (const [k, c] of [[r + 3, 'rgba(8,11,12,.6)'], [r, '#ff9d3c']]) { g.fillStyle = c; g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k * 0.72, y); g.lineTo(x, y + k); g.lineTo(x - k * 0.72, y); g.closePath(); g.fill(); } };
+      const gem = (x, y, r) => { for (const [k, c] of [[r + 3, 'rgba(8,11,12,.6)'], [r, color]]) { g.fillStyle = c; g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k * 0.72, y); g.lineTo(x, y + k); g.lineTo(x - k * 0.72, y); g.closePath(); g.fill(); } };
       if (p && p.x > 26 && p.x < this.w - 26) {
         const y = clamp(p.y, 74 * u, this.h * 0.62);
         gem(p.x, y, 9 * u);
-        this.write('Rocket launcher', p.x, y - 16 * u, 14 * u, 700, '#ffd9a8');
+        this.write(name, p.x, y - 16 * u, 14 * u, 700, light);
         this.write(text, p.x, y + 26 * u, 14 * u, 700);
         return;
       }
       const side = wrap(Math.atan2(-(d.x - me.x), -(d.z - me.z)) - me.yaw) > 0 ? -1 : 1, x = cx + side * Math.min(cx - 44, 250 * u), y = cy - 62 * u;
       gem(x, y, 9 * u);
-      g.fillStyle = '#ff9d3c';
+      g.fillStyle = color;
       g.beginPath(); g.moveTo(x + side * 24 * u, y); g.lineTo(x + side * 14 * u, y - 7 * u); g.lineTo(x + side * 14 * u, y + 7 * u); g.closePath(); g.fill();
       this.write(text, x, y + 26 * u, 14 * u, 700);
     }
@@ -256,7 +290,7 @@
       for (const f of game.foes) {
         if (f.dead || f.y < -1) continue;
         const dx = f.x - me.x, dz = f.z - me.z, off = wrap(Math.atan2(-dx, -dz) - me.yaw);
-        if (Math.abs(off) < half * 0.96) continue;
+        if (Math.abs(off) < half * 0.96 || (game.mode === 'team' && Math.hypot(dx, dz) > 9)) continue;
         list.push({ off, d: Math.hypot(dx, dz), hot: f.state === 'attack' || f.state === 'charge' || f.state === 'throw' });
       }
       list.sort((a, b) => a.d - b.d);
@@ -273,20 +307,25 @@
       }
     }
 
-    scope(cx, cy) {
-      const g = this.g, { w, h } = this, r = Math.min(w, h) * 0.44;
+    /* light: the scope you can buy, with a wider and thinner ring than the one of the sniper. */
+    scope(cx, cy, light) {
+      const g = this.g, { w, h } = this, r = Math.min(w, h) * (light ? 0.47 : 0.44);
+      if (this.lens && this.lens.light !== light) this.lens = null;
       if (!this.lens) {
         const c = (this.lens = document.createElement('canvas'));
-        c.width = w; c.height = h;
+        c.width = w; c.height = h; c.light = light;
         const q = c.getContext('2d');
         q.fillStyle = '#07090a'; q.beginPath(); q.rect(0, 0, w, h); q.arc(cx, cy, r, 0, TAU, true); q.fill('evenodd');
         const s = q.createRadialGradient(cx, cy, r * 0.72, cx, cy, r);
         s.addColorStop(0, 'rgba(7,9,10,0)'); s.addColorStop(0.75, 'rgba(7,9,10,.35)'); s.addColorStop(1, 'rgba(7,9,10,1)');
         q.fillStyle = s; q.beginPath(); q.arc(cx, cy, r + 1, 0, TAU); q.fill();
-        q.strokeStyle = 'rgba(8,10,11,.95)';
+        q.strokeStyle = light ? 'rgba(8,10,11,.8)' : 'rgba(8,10,11,.95)';
+        if (light) { q.lineWidth = 2; q.beginPath(); q.arc(cx, cy, r * 0.16, 0, TAU); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { q.moveTo(cx + a * r * 0.16, cy + b * r * 0.16); q.lineTo(cx + a * r * 0.34, cy + b * r * 0.34); } q.stroke(); }
+        else {
         q.lineWidth = 1.4; q.beginPath(); q.moveTo(cx - r, cy); q.lineTo(cx + r, cy); q.moveTo(cx, cy - r); q.lineTo(cx, cy + r); q.stroke();
         q.lineWidth = 6; q.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1]]) { q.moveTo(cx + a * r, cy + b * r); q.lineTo(cx + a * r * 0.52, cy + b * r * 0.52); } q.stroke();
         q.lineWidth = 1.6; q.beginPath(); for (let i = 1; i < 5; i++) { const d = i * r * 0.1; q.moveTo(cx - 5, cy + d); q.lineTo(cx + 5, cy + d); q.moveTo(cx + d, cy - 5); q.lineTo(cx + d, cy + 5); q.moveTo(cx - d, cy - 5); q.lineTo(cx - d, cy + 5); } q.stroke();
+        }
       }
       g.drawImage(this.lens, 0, 0, w, h);
       g.fillStyle = '#ff3b28'; g.beginPath(); g.arc(cx, cy, 2.4, 0, TAU); g.fill();
@@ -294,18 +333,19 @@
 
     words(dt, cx, h, u) {
       const g = this.g, b = this.big;
+      let under = 0;
       if (b) {
         b.t += dt;
         const a = Math.min(clamp(b.t * 6, 0, 1), clamp((b.time - b.t) * 3, 0, 1)), z = 1 + Math.max(0, 0.16 - b.t) * 1.6;
         g.globalAlpha = a;
         /* Long ones stay clear of the lines at the top left of a low screen. */
-        const flat = this.w > h && h < 460 && b.text.length > 7, y = h * (flat ? 0.36 : 0.29);
+        const flat = this.w > h && h < 460 && b.text.length > 7, y = h * (flat ? 0.36 : this.w > h ? 0.29 : 0.325);
         this.write(b.text, cx, y, clamp(this.w * 0.09, 40, 82) * z, 840, '#fff', 118, flat ? 0.42 : this.w > h ? 0.54 : 0.9);
-        if (b.sub) this.write(b.sub, cx, y + (flat ? 24 : 30) * u, 18 * u, 650, '#fff', 100, true);
+        if (b.sub) { this.write(b.sub, cx, y + (flat ? 24 : 30) * u, 18 * u, 650, '#fff', 100, true); under = y + (flat ? 49 : 56) * u; }
         g.globalAlpha = 1;
         if (b.t > b.time) this.big = null;
       }
-      let y = h * (b ? 0.44 : 0.3);
+      let y = Math.max(under, h * (b ? (this.w > h ? 0.44 : 0.41) : 0.3));
       this.tips = this.tips.filter((t) => (t.t += dt) < t.time);
       for (const t of this.tips) { g.globalAlpha = Math.min(clamp(t.t * 7, 0, 1), clamp((t.time - t.t) * 3, 0, 1)); this.write(t.text, cx, y, 20 * u, 750, '#fff', 100, true); y += 27 * u; }
       g.globalAlpha = 1;

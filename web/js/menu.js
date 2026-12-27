@@ -26,6 +26,12 @@
     gloves: 'M8 2.500a1.500 1.500 0 0 1 3 0V9h1V3.500a1.500 1.500 0 0 1 3 0V10h1V5.500a1.500 1.500 0 0 1 3 0V15a7 7 0 0 1-7 7c-3 0-4.500-1.500-5.800-3.800L3 13.500c-.9-1.700 1.200-3.200 2.600-1.800L8 14z',
     start: 'M12 1 5 9h4.500v5h5V9H19zM4 16h16v2.500H4zm0 4h16v2.500H4z',
   };
+  const PART = {
+    scope: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2.400a6.600 6.600 0 1 1 0 13.200 6.600 6.600 0 0 1 0-13.200zM11 1h2v7h-2zm0 15h2v7h-2zM1 11h7v2H1zm15 0h7v2h-7z',
+    quiet: 'M1 9h12v6H1zm13-1h3v8h-3zm4 1.500h5v5h-5zM3.500 11v2h1.800v-2zm3.300 0v2h1.800v-2zm3.300 0v2h1.800v-2z',
+    mag: ICON.mag,
+    power: ICON.damage,
+  };
   const LOCK = 'M12 2a5 5 0 0 0-5 5v3H5v12h14V10h-2V7a5 5 0 0 0-5-5zm-2.500 8V7a2.500 2.500 0 0 1 5 0v3zM12 13a2 2 0 0 1 1 3.700V19h-2v-2.300A2 2 0 0 1 12 13z';
 
   CS.Menu = class Menu {
@@ -41,6 +47,10 @@
       const click = (id, fn) => $(id).addEventListener('click', () => { app.sound.wake(); this.tap(); fn(); });
       click('play', () => app.play());
       click('challenge', () => app.callOut($('rival').value));
+      click('quick', () => app.quick());
+      click('battle', () => app.openBattle());
+      click('joinfriend', () => app.joinBattle(this.hostSide()));
+      click('joinrival', () => app.joinBattle(1 - this.hostSide()));
       click('resume', () => app.resume());
       click('restart', () => app.again());
       click('exit', () => app.exit());
@@ -78,6 +88,7 @@
         this.toast(fresh ? `Welcome, ${acc.name}. The name is yours.` : `Welcome back, ${acc.name}`);
         if (this.at === 'account') this.back();
       });
+      click('banlogout', async () => { const bad = await acc.leave(); if (bad) this.toast(bad); else { this.kind = 'old'; $('user').value = ''; this.show('home'); } });
       click('logout', async () => { const bad = await acc.leave(); if (bad) this.toast(bad); else { this.kind = 'old'; $('user').value = ''; this.toast('Logged out'); this.entry(); } });
 
       /* Your name. */
@@ -98,6 +109,10 @@
       this.choice(maps, () => app.spot, (v) => { set.world = v; pickPlace(v); this.back(); });
       for (const box of document.querySelectorAll('.places')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }
+      for (const k of CS.TEAM.kinds) { const b = make('button', { textContent: CS.TEAM.names[k] }); b.dataset.v = k; b.setAttribute('role', 'radio'); $('teamkind').append(b); }
+      for (const n of CS.TEAM.sizes) { const b = make('button', { textContent: `${n} against ${n}` }); b.dataset.v = n; b.setAttribute('role', 'radio'); $('teamsize').append(b); }
+      this.choice($('teamkind'), () => set.team, (v) => { set.team = v; app.save(); this.teams(); });
+      this.choice($('teamsize'), () => String(set.size), (v) => { set.size = +v; app.save(); this.teams(); });
       this.choice($('s-quality'), () => set.quality, (v) => { set.quality = v; app.save(); app.requality(); });
       const slide = (id, key, then) => { const e = $(id); e.value = set[key]; e.addEventListener('input', () => { set[key] = +e.value; app.save(); if (then) then(); }); };
       slide('s-sens', 'sens');
@@ -108,35 +123,146 @@
       tick('s-hold', 'hold');
       tick('s-steps', 'steps', (on) => { if (on) app.askMotion(); });
       tick('s-buzz', 'buzz', (on) => { if (on) CS.device.buzz(30); });
-      tick('s-lefty', 'lefty', () => app.dress());
-      this.slideKey();
-      this.job = 'unlock';
-      this.tabs($('jobtabs'), [['unlock', 'New guns'], ...CS.GROUPS, ['awards', 'Awards']], () => this.job, (v) => { this.job = v; this.awards(); });
+      tick('s-lefty', 'lefty', () => { set.spots = CS.flipSpots(set.spots); app.save(); app.dress(); });
+      this.keyList();
+      this.placer();
+      this.staff = new CS.Staff(app);
+      this.job = 'today';
+      this.tabs($('jobtabs'), [['today', 'Today'], ['unlock', 'New guns'], ...CS.GROUPS, ['awards', 'Awards']], () => this.job, (v) => { this.job = v; this.awards(); });
       this.kindOf = 'gun';
+      this.bench = '';
       this.tabs($('shoptabs'), CS.KINDS, () => this.kindOf, (v) => { this.kindOf = v; this.shop(); });
       this.jackets();
       this.me();
     }
-    /* Changing the slide key: click, then press the key you want. Esc or a second click leaves it as it was. */
-    slideKey() {
-      const { set } = this.app, b = $('s-slide'), say = (t) => { $('slidenote').textContent = t; };
-      const paint = () => { document.querySelectorAll('.slidekey').forEach((k) => { k.textContent = set.slideName; }); $('slidesay').textContent = this.asks ? 'Press a key' : 'Change'; b.setAttribute('aria-pressed', Boolean(this.asks)); };
-      const stop = () => { if (!this.asks) return; removeEventListener('keydown', this.asks, true); this.asks = null; paint(); };
-      const heard = (e) => {
-        if ($('settings').hidden || this.app.playing) { stop(); return; }
-        e.preventDefault(); e.stopPropagation();
-        if (e.repeat) return;
-        if (e.code === 'Escape') { say(''); stop(); return; }
-        const no = CS.keyProblem(e.code);
-        if (no) { say(no); return; }
-        set.slideKey = e.code; set.slideName = CS.keyName(e.code, e.key).slice(0, 10) || 'C';
-        this.app.save(); this.tap();
-        say(`Slide is now ${set.slideName}.`);
-        stop();
+    /* ---------- your own controls ---------- */
+    /* Every key in a list. Click one, then press the key you want. Esc or a second click leaves it as it was. */
+    keyList() {
+      const { app } = this, { set } = app, box = $('keylist'), say = (t) => { $('keynote').textContent = t; };
+      const name = (id) => CS.ACTIONS.find((a) => a.id === id).name.replace(/[,(].*/, '').trim();
+      const paint = () => { for (const b of box.children) { const on = this.asks && this.asks.id === b.dataset.id; b.setAttribute('aria-pressed', Boolean(on)); b.lastChild.textContent = on ? 'Press a key' : set.keys[b.dataset.id][1] || 'none'; b.lastChild.className = on || !set.keys[b.dataset.id][1] ? 'none' : ''; } this.keycaps(); };
+      const stop = () => { if (!this.asks) return; removeEventListener('keydown', this.asks.heard, true); this.asks = null; paint(); };
+      const ask = (id) => {
+        const heard = (e) => {
+          if ($('settings').hidden || app.playing) { stop(); return; }
+          e.preventDefault(); e.stopPropagation();
+          if (e.repeat) return;
+          if (e.code === 'Escape') { say(''); stop(); return; }
+          const no = CS.keyProblem(e.code);
+          if (no) { say(no); return; }
+          const { keys, had } = CS.setKey(set.keys, id, e.code, CS.keyName(e.code, e.key));
+          set.keys = keys;
+          app.save(); this.tap();
+          say(`${name(id)} is now ${keys[id][1]}.${had ? (keys[had][1] ? ` ${name(had)} moved to ${keys[had][1]}.` : ` ${name(had)} has no key now.`) : ''}`);
+          stop();
+        };
+        this.asks = { id, heard };
+        addEventListener('keydown', heard, true);
+        paint();
       };
-      b.addEventListener('click', () => { this.app.sound.wake(); this.tap(); say(''); if (this.asks) { stop(); return; } this.asks = heard; addEventListener('keydown', heard, true); paint(); });
-      b.addEventListener('blur', stop);
+      for (const { id, name: n } of CS.ACTIONS) {
+        const b = make('button', { type: 'button' }, make('span', { textContent: n }), make('kbd'));
+        b.dataset.id = id;
+        b.addEventListener('click', () => { app.sound.wake(); this.tap(); say(''); const same = this.asks && this.asks.id === id; stop(); if (!same) ask(id); });
+        b.addEventListener('blur', stop);
+        box.append(b);
+      }
+      $('keysback').addEventListener('click', () => { app.sound.wake(); this.tap(); stop(); set.keys = CS.plainKeys(); app.save(); paint(); say('All keys are back to how they were.'); });
+      this.choice($('s-aimtap'), () => (set.aimTap ? 'tap' : 'hold'), (v) => { set.aimTap = v === 'tap'; app.save(); });
+      for (const [what, on] of CS.PAD_HELP) { const d = make('dd', { textContent: on }); if (CS.PAD[on] !== undefined) d.dataset.pad = on; $('padlist').append(make('dt', { textContent: what }), d); }
       paint();
+      this.padNote();
+    }
+    /* The names of keys that stand on the buttons in the game: those of the controller while you use one. */
+    keycaps() { const { input } = this.app; if (input) document.querySelectorAll('[data-key]').forEach((k) => { k.textContent = input.label(k.dataset.key); }); }
+    padNote() {
+      const { input } = this.app, on = input.padId !== undefined;
+      $('padnote').textContent = on ? 'Your controller is ready.' : 'Plug one in or pair it with Bluetooth, then press any button on it.';
+      $('padlist').hidden = !on;
+      document.querySelectorAll('[data-pad]').forEach((d) => { d.textContent = CS.padName(d.dataset.pad, input.padId); });
+      this.keycaps();
+    }
+    /* With a controller in the menus: the stick or the arrows go from button to button, the bottom button presses, the right one goes back. */
+    steer(hit, now, mx, my, ly, dt) {
+      const { app } = this, top = [$('asked'), ...document.querySelectorAll('#menu > .screen')].find((s) => !s.hidden && s.offsetParent !== null || (s.id === 'asked' && !s.hidden));
+      if (!top) return;
+      const dx = now[15] || mx > 0.55 ? 1 : now[14] || mx < -0.55 ? -1 : 0, dy = now[13] || my > 0.55 ? 1 : now[12] || my < -0.55 ? -1 : 0, way = Math.abs(mx) > Math.abs(my) || now[14] || now[15] ? [dx, 0] : [0, dy], go = way.join();
+      if (Math.abs(ly) > 0.05) top.scrollTop += ly * 900 * dt;
+      if (hit(CS.PAD.pause) && app.overlay === 'pause') { app.resume(); return; }
+      if (hit(CS.PAD.slide)) { const b = top.querySelector('.back, #no, #overexit'); if (b) b.click(); else if (app.overlay === 'pause') app.resume(); return; }
+      const all = [...top.querySelectorAll('button, a[href], input')].filter((e) => !e.disabled && e.getClientRects().length), at = all.includes(document.activeElement) ? document.activeElement : null;
+      if (hit(CS.PAD.jump)) { if (at) { if (at.type === 'checkbox' || !/INPUT/.test(at.tagName)) at.click(); } else (top.querySelector('.main') || all[0] || top).focus(); return; }
+      if (go === '0,0') { this.went = ''; return; }
+      this.wentFor = go === this.went ? this.wentFor + dt : 0;
+      if (go === this.went && this.wentFor < 0.38) return;
+      if (go === this.went) this.wentFor -= 0.13;
+      this.went = go;
+      if (at && at.type === 'range' && way[0]) { at.value = +at.value + way[0] * +at.step; at.dispatchEvent(new Event('input')); return; }
+      if (!at) { (top.querySelector('.main') || all[0] || top).focus(); return; }
+      const mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [x, y] = mid(at);
+      let best = null, low = 1e9;
+      for (const e of all) { if (e === at) continue; const [ex, ey] = mid(e), on = (ex - x) * way[0] + (ey - y) * way[1], off = Math.abs((ex - x) * way[1]) + Math.abs((ey - y) * way[0]); if (on > 4 && on + off * 2 < low) { low = on + off * 2; best = e; } }
+      if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    }
+
+    /* Dragging the buttons to where your thumbs are. The game's own screen shows, with nothing happening in it. */
+    placer() {
+      const { app } = this, { set } = app, say = (t) => { $('placesay').textContent = t; }, way = () => (innerWidth > innerHeight ? 'wide' : 'tall');
+      let held = null, chosen = '';
+      const start = 'Drag a button to where you want it.', editing = () => this.at === 'placing';
+      const mark = () => { for (const id of CS.SPOTS) $(id).classList.toggle('chosen', id === chosen); };
+      const middle = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      const put = (id, x, y, k) => { set.spots[way()][id] = [CS.clamp(x / innerWidth, 0, 1), CS.clamp(y / innerHeight, 0, 1), k]; app.input.place(); };
+      const size = (id) => (set.spots[way()][id] || [0, 0, 1])[2];
+      /* Two buttons on the same spot would leave you with one. */
+      const clash = () => {
+        const all = CS.SPOTS.filter((id) => id !== 'ammo').map((id) => ({ id, r: $(id).getBoundingClientRect() })).filter((q) => q.r.width);
+        for (const a of all) for (const b of all) if (a.id < b.id) { const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 0 && h > 0 && w * h > 0.28 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height)) return `${CS.SPOT_NAMES[a.id]} and ${CS.SPOT_NAMES[b.id].toLowerCase()} are on top of each other.`; }
+        return '';
+      };
+      /* The box with the text gets out of the way of the buttons. */
+      const aside = () => {
+        const box = $('placebar'), rects = CS.SPOTS.map((id) => $(id).getBoundingClientRect()).filter((r) => r.width);
+        let best = 0.3, low = Infinity;
+        for (const at of [0.3, 0.2, 0.42, 0.55, 0.12, 0.7, 0.88]) {
+          box.style.top = at * 100 + '%';
+          const b = box.getBoundingClientRect(), over = (b.top < 4 || b.bottom > innerHeight - 4 ? 1e5 : 0) + rects.reduce((n, r) => n + Math.max(0, Math.min(b.right, r.right) - Math.max(b.left, r.left)) * Math.max(0, Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top)), 0);
+          if (over < low) { low = over; best = at; }
+        }
+        box.style.top = best * 100 + '%';
+      };
+      const which = (e) => { const t = e.target.closest && e.target.closest(CS.SPOTS.map((id) => '#' + id).join()); return t ? t.id : ''; };
+      addEventListener('pointerdown', (e) => {
+        if (!editing()) return;
+        const id = which(e);
+        if (!id) return;
+        e.preventDefault(); e.stopPropagation();
+        const [x, y] = middle($(id));
+        held = { id, by: e.pointerId, dx: x - e.clientX, dy: y - e.clientY };
+        chosen = id; mark(); say(CS.SPOT_NAMES[id]);
+        document.body.classList.add('dragging');
+      }, true);
+      addEventListener('pointermove', (e) => { if (!held || !editing() || e.pointerId !== held.by) return; e.preventDefault(); e.stopPropagation(); put(held.id, e.clientX + held.dx, e.clientY + held.dy, size(held.id)); }, true);
+      for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (!held || e.pointerId !== held.by) return; held = null; document.body.classList.remove('dragging'); app.save(); this.tap(); say(clash() || CS.SPOT_NAMES[chosen]); aside(); }, true);
+      const grow = (by) => { if (!chosen) { say('Tap a button first, then change its size.'); return; } const [x, y] = middle($(chosen)); put(chosen, x, y, CS.clamp(Math.round((size(chosen) + by) * 10) / 10, 0.6, 1.7)); app.save(); say(clash() || CS.SPOT_NAMES[chosen]); };
+      const click = (id, fn) => $(id).addEventListener('click', () => { app.sound.wake(); this.tap(); fn(); });
+      click('smaller', () => grow(-0.1));
+      click('bigger', () => grow(0.1));
+      click('placeback', () => { set.spots[way()] = {}; chosen = ''; mark(); app.input.place(); app.save(); say('Everything is back where it was.'); aside(); });
+      addEventListener('resize', () => { if (editing()) setTimeout(() => { chosen = ''; mark(); aside(); }, 60); });
+      this.placing = (on) => {
+        document.body.classList.toggle('placing', on);
+        if (!on) { chosen = ''; held = null; mark(); return; }
+        $('hud').hidden = false;
+        app.input.touchy(true);
+        /* Before the first game these are still empty. */
+        const pic = $('kit').querySelector('img'); if (!pic.src) pic.src = app.pics[set.loadout.utility];
+        document.querySelectorAll('#slots [data-slot] img').forEach((g, i) => { if (!g.src && i < 3) g.src = app.pics[set.loadout[['primary', 'secondary', 'melee'][i]]]; });
+        const n = $('ammo').firstElementChild; if (!n.textContent) n.textContent = '30';
+        app.input.place();
+        say(start);
+        requestAnimationFrame(aside);
+      };
     }
     tabs(box, list, get, put) {
       for (const [id, name] of list) { const b = make('button', { textContent: name }); b.dataset.v = id; b.setAttribute('role', 'radio'); box.append(b); }
@@ -153,6 +279,9 @@
 
     /* ---------- moving between screens ---------- */
     show(id) {
+      /* A banned account sees nothing else. */
+      if (this.app.account.banned) { id = 'banned'; this.trail = []; $('banname').textContent = this.app.account.name; }
+      if ((this.at === 'placing') !== (id === 'placing')) this.placing(id === 'placing');
       this.at = id;
       for (const s of document.querySelectorAll('#menu > .screen')) s.hidden = s.id !== id;
       if (id === 'arms') this.rack();
@@ -161,15 +290,19 @@
       if (id === 'maps') { $('maplist').lastElementChild.hidden = !CS.device.can('camera'); $('maplist').redraw(); }
       if (id === 'friends') this.people();
       if (id === 'duel') this.duelNote('');
+      if (id === 'teams') this.teams();
       if (id === 'account') this.entry();
       if (id === 'leaders') this.leaders();
+      if (id === 'staff') this.staff.ask();
+      if (id === 'admin') this.staff.admin();
+      if (id === 'chief') this.staff.boss();
       if (id === 'over') this.rank();
       if (id === 'home') this.home();
       const s = $(id);
       if (s) s.scrollTop = 0;
     }
     open(id) { this.trail.push(this.at); this.show(id); }
-    back() { this.show(this.trail.pop() || (this.app.game && !this.app.idle ? 'pause' : 'home')); }
+    back() { if (this.at === 'seek') this.app.seeking = null; this.show(this.trail.pop() || (this.app.game && !this.app.idle ? 'pause' : 'home')); }
 
     home() {
       const { set, pics } = this.app, bag = $('kitbag');
@@ -181,11 +314,17 @@
       go.textContent = '';
       go.append(spot === 'camera' ? make('i', {}, icon(CAMERA)) : make('img', { src: `maps/${spot}.jpg`, alt: '' }), make('b', { textContent: spot === 'camera' ? 'Your room' : CS.MAPS[spot].name }), make('span', { textContent: 'Change map' }));
       $('purse').replaceChildren(cash(this.app.coins));
+      /* A dot for each mission of today. */
+      const day = CS.dayFor(set.daily), done = CS.dailies(day.d).map((m, i) => day.p[i] >= m.n);
+      $('daydots').replaceChildren(...done.map((d) => make('i', { className: d ? 'on' : '' })));
+      $('daydots').setAttribute('aria-label', `${done.filter(Boolean).length} of 3 missions of today done`);
     }
     record() { const { best } = this.app.set; $('record').textContent = best.wave ? `Best run: wave ${best.wave}, ${best.score.toLocaleString('en')} points.` : CS.MAPS[this.app.place].line; }
 
     rack() {
-      const { set, pics } = this.app, box = $('rack'), save = this.app.progress(), mine = CS.openGuns(save);
+      const { set, pics } = this.app, box = $('rack'), bench = $('tobench');
+      bench.onclick = () => { this.app.sound.wake(); this.tap(); this.kindOf = 'part'; this.bench = set.loadout.primary; this.asking = null; this.open('shop'); };
+      const save = this.app.progress(), mine = CS.openGuns(save);
       this.jackets();
       box.textContent = '';
       for (const s of CS.SLOTS) {
@@ -249,10 +388,12 @@
       const { app } = this, { set } = app, box = $('goods'), coins = app.coins;
       $('shoptabs').redraw();
       $('shopcoins').replaceChildren(cash(coins));
-      $('shopnote').textContent = { gun: 'A gun you buy is yours in every game mode.', blade: 'A blade you buy is yours in every game mode.', gadget: 'Gadgets work in waves. Duels always use grenades.', gear: 'Gear is always on once you own it. It works in waves, never in duels.', paint: 'One paint covers every gun you carry.', jacket: 'Everybody you play with sees your jacket.' }[this.kindOf];
+      $('shopnote').textContent = { gun: 'A gun you buy is yours in every game mode.', blade: 'A blade you buy is yours in every game mode.', gadget: 'Gadgets work in waves. Duels always use grenades.', gear: 'Gear is always on once you own it. It works in waves, never in duels.', paint: 'One paint covers every gun you carry.', jacket: 'Everybody you play with sees your jacket.', part: 'Choose a gun, then what goes on it. Extra damage counts in waves only, so duels and team battles stay fair.' }[this.kindOf];
       box.textContent = '';
+      $('bench').hidden = this.kindOf !== 'part';
+      if (this.kindOf === 'part') { this.parts(box, coins); return; }
       for (const g of CS.GOODS.filter((q) => q.kind === this.kindOf)) {
-        const w = CS.WEAPONS[g.id], own = set.own.includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : true, short = g.price - coins;
+        const w = CS.WEAPONS[g.id], own = set.own.includes(g.id) || set.given.includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : true, short = g.price - coins;
         const go = make('button', { className: own ? '' : short > 0 ? 'short' : 'main' });
         if (own) { go.textContent = g.kind === 'gear' ? 'Yours, always on' : on ? (g.kind === 'paint' ? 'Take off' : w ? 'You carry it' : 'Wearing it') : w ? 'Use it' : 'Put it on'; go.disabled = g.kind === 'gear' || (on && g.kind !== 'paint'); }
         else if (this.asking === g.id) go.append(short > 0 ? `You need ${short.toLocaleString('en')} more` : 'Tap again to buy');
@@ -272,22 +413,73 @@
       }
     }
 
+    /* Upgrades: your guns in a row, the one you chose, and the four things that can go on it. */
+    parts(box, coins) {
+      const { app } = this, { set, pics } = app, mine = CS.openGuns(app.progress()), guns = CS.TUNED.filter((id) => !CS.locked(id) || mine.includes(id)), row = $('benchrow');
+      if (!guns.includes(this.bench)) this.bench = set.loadout.primary;
+      const gun = this.bench, on = set.parts[gun] || {}, off = set.off[gun] || [], w = CS.WEAPONS[gun];
+      row.textContent = '';
+      for (const id of guns) { const b = make('button', {}, make('img', { src: pics[id], alt: '' }), make('span', { textContent: CS.WEAPONS[id].name })); b.dataset.v = id; b.setAttribute('role', 'radio'); row.append(b); }
+      this.choice(row, () => this.bench, (v) => { this.bench = v; this.asking = null; this.shop(); });
+      const now = row.querySelector('[aria-checked=true]'); if (now) row.scrollLeft = now.offsetLeft - row.clientWidth / 2 + now.clientWidth / 2;
+      $('benchpic').src = CS.takePictures(app.renderer, [gun], set.paint, app.parts)[gun]; app.fit();
+      $('benchname').textContent = w.name;
+      const was = CS.WEAPONS[gun], q = CS.tuned(gun, app.parts[gun]);
+      $('benchfacts').replaceChildren(...[['Damage', was.dmg, q.dmg], ['Bullets', was.mag, q.mag], ['Zoom', was.zoom, q.zoom]].filter(([, a]) => a > 0).map(([k, a, b]) => { const f = this.fact(k, (k === 'Zoom' ? '\u00d7' : '') + Math.round(b * 10) / 10); if (b > a) f.className = 'up'; return f; }));
+      for (const part of CS.PARTS) {
+        const fits = CS.takes(gun, part.id), level = on[part.id] || 0, step = CS.nextPart(set, gun, part.id), key = gun + part.id, go = make('button', { className: 'main' }), dots = make('em');
+        if (fits) part.price.forEach((p, i) => dots.append(make('i', { className: i < level ? 'on' : '' })));
+        dots.setAttribute('aria-label', `${level} of ${part.price.length}`);
+        if (!fits) { go.textContent = 'Does not fit this gun'; go.disabled = true; go.className = ''; }
+        else if (!step) { go.textContent = 'All of it is on'; go.disabled = true; go.className = ''; }
+        else if (this.asking === key) go.append(step.price > coins ? `You need ${(step.price - coins).toLocaleString('en')} more` : 'Tap again to buy');
+        else go.append(level ? 'Next step' : 'Buy', cash(step.price));
+        if (step && step.price > coins) go.className = 'short';
+        if (step) go.setAttribute('aria-label', `Buy ${part.name} for the ${w.name}, ${step.price} coins`);
+        go.addEventListener('click', () => {
+          app.sound.wake(); this.tap();
+          if (this.asking !== key) { this.asking = key; clearTimeout(this.askT); this.askT = setTimeout(() => { this.asking = null; if (this.at === 'shop') this.shop(); }, 4000); }
+          else if (app.mount(gun, part.id)) { this.asking = null; this.toast(`${part.name} is on your ${w.name}`); }
+          this.shop();
+          const again = $('part-' + part.id); if (again) again.querySelector('button').focus({ preventScroll: true });
+        });
+        const card = make('li', { id: 'part-' + part.id, className: level && !step ? 'own' : '' }, make('i', {}, icon(PART[part.id])), make('b', { textContent: part.name }, dots), make('span', { textContent: !fits ? '' : step ? step.text : part.text[level - 1] }), go);
+        /* What you can see on the gun can come off again. */
+        if (level && ['scope', 'quiet'].includes(part.id)) {
+          const flip = make('button', { textContent: off.includes(part.id) ? 'Put it on' : 'Take it off' });
+          flip.addEventListener('click', () => { this.tap(); app.flip(gun, part.id); this.shop(); });
+          go.replaceWith(flip);
+        }
+        box.append(card);
+      }
+    }
+
     awards() {
       const { set, got, pics } = this.app, guns = $('guns'), ul = $('awardlist'), dl = $('stats'), box = $('jobs'), save = this.app.progress(), { job } = this;
       $('jobtabs').redraw();
       guns.textContent = ul.textContent = dl.textContent = box.textContent = '';
       $('jobcount').textContent = `${CS.missionsDone(save)} of ${CS.MISSION_COUNT} missions done`;
       $('jobcoins').replaceChildren(cash(this.app.coins));
-      guns.hidden = job !== 'unlock'; box.hidden = job === 'unlock' || job === 'awards'; ul.hidden = dl.hidden = job !== 'awards';
-      $('jobnote').textContent = job === 'unlock' ? 'Finish all the missions of a gun and it is yours to keep, in every game mode.' : job === 'awards' ? `${CS.awardsIn(got)} of ${CS.AWARDS.length} awards. Each one gives you 100 coins.` : 'Each one pays coins the moment you finish it.';
+      guns.hidden = job !== 'unlock'; box.hidden = job === 'unlock' || job === 'awards'; box.classList.toggle('today', job === 'today'); ul.hidden = dl.hidden = job !== 'awards';
+      const left = this.dayLeft();
+      $('jobnote').textContent = job === 'today' ? `Three new missions every day, and ${CS.DAY_BONUS} more coins if you finish all three. The next ones come in ${left}.` : job === 'unlock' ? 'Finish all the missions of a gun and it is yours to keep, in every game mode.' : job === 'awards' ? `${CS.awardsIn(got)} of ${CS.AWARDS.length} awards. Each one gives you 100 coins.` : 'Each one pays coins the moment you finish it.';
       if (job === 'unlock') for (const id of CS.EARNED) {
-        const w = CS.WEAPONS[id], list = CS.progressOf(id, save), left = list.filter((m) => !m.done).length, jobs = make('ul');
+        const w = CS.WEAPONS[id], list = CS.progressOf(id, save), left = list.filter((m) => !m.done).length, jobs = make('ul'), gift = left && save.given.includes(id);
         for (const m of list) {
           const bar = make('i');
           bar.style.transform = `scaleX(${Math.min(1, m.at / m.n)})`;
           jobs.append(make('li', { className: m.done ? 'done' : '' }, make('span', { textContent: m.text }), make('b', { textContent: m.done ? 'Done' : m.n > 1 ? `${m.at.toLocaleString('en')} / ${m.n.toLocaleString('en')}` : 'Not yet' }), make('div', {}, bar)));
         }
-        guns.append(make('li', { id: 'gun-' + id, className: left ? '' : 'got' }, make('img', { src: pics[id], alt: '' }), make('div', {}, make('h3', { textContent: w.name }), make('span', { textContent: left ? w.blurb : 'Unlocked. Choose it in Weapons.' })), jobs));
+        guns.append(make('li', { id: 'gun-' + id, className: left ? '' : 'got' }, make('img', { src: pics[id], alt: '' }), make('div', {}, make('h3', { textContent: w.name }), make('span', { textContent: gift ? 'A gift, yours already. The missions still pay coins.' : left ? w.blurb : 'Unlocked. Choose it in Weapons.' })), jobs));
+      }
+      if (job === 'today') {
+        const day = CS.dayFor(set.daily);
+        CS.dailies(day.d).forEach((m, i) => {
+          const at = Math.min(day.p[i], m.n), bar = make('i');
+          bar.style.transform = `scaleX(${at / m.n})`;
+          box.append(make('li', { className: at >= m.n ? 'got' : '' }, make('b', { textContent: m.text }), at >= m.n ? make('strong', { textContent: 'Done' }) : cash(m.coins), make('div', {}, bar), make('small', { textContent: `${at.toLocaleString('en')} / ${m.n.toLocaleString('en')}` })));
+        });
+        return;
       }
       /* One line for each kind of thing: the next goal, what it pays, and how many there are. */
       if (!box.hidden) for (const r of CS.rowsOf(save).filter((q) => q.group === job)) {
@@ -302,6 +494,8 @@
       for (const [name, how] of CS.AWARDS) ul.append(make('li', { className: got.includes(name) ? 'got' : '' }, icon(ICON.medal), make('b', { textContent: name }), make('span', { textContent: how })));
       for (const [k, v] of [['Best wave', set.best.wave], ['Best score', set.best.score], ['Kills', set.total.kills], ['Duels won', set.total.duels]]) dl.append(this.fact(k, v));
     }
+    /* How long until midnight. */
+    dayLeft() { const now = new Date(), min = Math.max(1, Math.ceil((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 60000)), h = Math.floor(min / 60); return h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : `${min} ${min === 1 ? 'minute' : 'minutes'}`; }
     /* ---------- accounts and the leaderboard ---------- */
     me() {
       const { account: a } = this.app;
@@ -341,7 +535,7 @@
     }
     /* Under your score: where it puts you, or how to get it on the board. */
     async rank() {
-      const { account: a, opt, ended } = this.app, run = Boolean(ended && opt && opt.mode !== 'duel');
+      const { account: a, opt, ended } = this.app, run = Boolean(ended && opt && opt.mode === 'survival');
       $('savescore').hidden = !(run && a.on && !a.key);
       $('rank').textContent = '';
       if (!run || !a.uid) return;
@@ -359,7 +553,7 @@
       this.perkAt = performance.now();
     }
 
-    result({ head, line, facts, canShare, again }) {
+    result({ head, line, facts, canShare, again, sides }) {
       $('overhead').textContent = head;
       $('overline').textContent = line;
       $('again').textContent = again || 'Play again';
@@ -367,6 +561,10 @@
       const dl = $('result');
       dl.textContent = '';
       for (const [k, v] of facts) dl.append(this.fact(k, v));
+      const box = $('sides');
+      box.hidden = !sides;
+      box.textContent = '';
+      if (sides) sides.forEach((list, k) => box.append(make('div', { className: k ? 'red' : 'blue' }, make('b', { textContent: k ? 'The others' : 'Your team' }), ...list.sort((a, b) => b.kills - a.kills).map((q) => make('p', { className: q.me ? 'me' : '' }, make('span', { textContent: q.me ? q.name + ' (you)' : q.name }), make('i', { textContent: q.kills }))))));
       this.next();
       this.show('over');
     }
@@ -385,8 +583,25 @@
       if (!fresh) this.job = 'unlock';
     }
 
+    /* ---------- team battles ---------- */
+    teams() {
+      const { app } = this, { set, net } = app, goal = CS.TEAM.goal[set.team][set.size], b = net.ready ? net.battle() : null;
+      $('teamnote').textContent = set.team === 'fight' ? `Whenever somebody goes down, the other team gets a point. The first team to ${goal} wins.` : `Take the red flag and bring it to your blue one. The first team to do that ${goal} times wins.`;
+      $('battlenote').textContent = `Your team is always blue. ${net.ready ? 'Friends in your room can join at any time. Bots take the empty places.' : 'Bots take all the other places. To play with people, open Friends or tap Quick match.'} Everyone has 100 health and grenades, so it is fair.`;
+      $('battleon').hidden = !b;
+      $('battle').textContent = b ? 'Start another battle' : 'Start battle';
+      $('battle').classList.toggle('main', !b);
+      if (!b) return;
+      const mine = this.hostSide(), free = (k) => b.seats.slice(k * b.size, (k + 1) * b.size).filter((n) => !n).length;
+      $('battleline').textContent = `${b.host.name} is in a battle ${CS.MAPS[b.world].where}: ${CS.TEAM.names[b.kind]}, ${b.points[mine]} to ${b.points[1 - mine]}.`;
+      for (const [id, k, text] of [['joinfriend', mine, `Join ${b.host.name}'s team`], ['joinrival', 1 - mine, `Play against ${b.host.name}`]]) { $(id).textContent = free(k) ? text : text + ' (full)'; $(id).disabled = !free(k); }
+    }
+    /* Which side the one who opened the battle is on. */
+    hostSide() { const b = this.app.net.battle(); return b && +b.host.raw.y >= b.size ? 1 : 0; }
+
     /* ---------- friends ---------- */
     people() {
+      if (this.at === 'teams') this.teams();
       const { net } = this.app, box = $('people'), link = net.link;
       const linked = Boolean(link);
       $('nolink').hidden = linked;
@@ -397,16 +612,18 @@
       $('hascode').hidden = !link.code;
       $('nocode').hidden = Boolean(link.code);
       $('code').textContent = link.code || '';
-      $('invites').hidden = $('together').hidden = $('where').hidden = !inRoom;
+      $('invites').hidden = $('together').hidden = $('tobattle').hidden = $('where').hidden = !inRoom;
       $('whatsapp').href = 'https://wa.me/?text=' + encodeURIComponent(this.app.invite());
       box.textContent = '';
       if (!inRoom) return;
       const host = net.host('coop');
       $('together').textContent = host ? `Join ${host.name} ${CS.MAPS[CS.placeOf(host.raw.o)].where}, wave ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
       $('where').hidden = Boolean(host);
+      const fight = net.battle();
+      $('tobattle').textContent = fight ? `Join ${fight.host.name}'s team battle` : 'Team battle';
       for (const p of net.people.values()) {
-        const what = p.raw.s === 'coop' ? 'fighting waves' : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, make('b', { textContent: p.name }), make('span', { textContent: what }));
-        if (p.raw.s !== 'duel') { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }
+        const what = p.raw.s === 'coop' ? 'fighting waves' : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a team battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, make('b', { textContent: p.name }), make('span', { textContent: what }));
+        if (!['duel', 'team'].includes(p.raw.s)) { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }
         box.append(li);
       }
       if (!net.people.size) box.append(make('li', {}, make('span', { textContent: link.codes ? 'Nobody else is in this room yet. Send the invite.' : 'Nobody else has this page open right now. Send them the link.' })));

@@ -5,7 +5,7 @@
    Whatever arrives from other people is checked here before the game uses it.                     */
 (function () {
   const CS = window.CS, { clamp, damp, wrap } = CS;
-  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
+  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
   const BEAT = 1 / 12, QUIET = 4, GRACE = 5, KEEP = 2.5, GLIMPSE = 0.6;
   const num = (v, lo, hi, or = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, lo, hi) : or; };
   const int = (v, lo, hi, or = 0) => Math.round(num(v, lo, hi, or));
@@ -41,6 +41,26 @@
       if (host) return { gid: host.raw.g, guest: true, level: int((host.raw.w || [])[5], 0, 2, 1), world: placeOf(host.raw.o) };
       return { gid: Math.random().toString(36).slice(2, 10), guest: false, world: this.app.place };
     }
+    /* The team battle that is on in this room, with what you need to know before you join it. */
+    battle(gid) {
+      if (!gid) {
+        /* More than one: rather one with a free place. */
+        const all = [...this.people.values()].filter((p) => p.raw && p.raw.s === 'team' && p.raw.h && this.host('team', p.raw.g) === p && int((p.raw.w || [])[0], 0, 2) !== 2).map((p) => this.battle(p.raw.g)).filter(Boolean);
+        return all.find((b) => !b.full) || all[0] || null;
+      }
+      const host = this.host('team', gid);
+      if (!host) return null;
+      const w = list(host.raw.w, 9), size = int(w[5], 2, 3, 2), seats = Array.from({ length: size * 2 }, () => null);
+      for (const p of this.people.values()) if (p.raw && p.raw.s === 'team' && p.raw.g === host.raw.g && this.time - p.seen < QUIET) { const n = int(p.raw.y, -1, 9, -1); if (n >= 0 && n < seats.length && !seats[n]) seats[n] = p.name; }
+      return { host, gid: host.raw.g, age: int(w[0], 0, 2) ? CS.TEAM.time[CS.TEAM.kinds[int(w[4], 0, 1)]] - num(w[1] / 10, 0, 999) : 0, points: [int(w[2], 0, 99), int(w[3], 0, 99)], kind: CS.TEAM.kinds[int(w[4], 0, 1)], size, level: int(w[6], 0, 2, 1), world: placeOf(host.raw.o), seats, full: seats.every(Boolean) };
+    }
+    /* The first free place, on the side you want or else on the side with fewer people. */
+    freeSeat(b, side) {
+      const free = (k) => { for (let n = k * b.size; n < (k + 1) * b.size; n++) if (!b.seats[n]) return n; return -1; }, many = (k) => b.seats.slice(k * b.size, (k + 1) * b.size).filter(Boolean).length;
+      const first = side === 0 || side === 1 ? side : many(1) < many(0) ? 1 : 0, n = free(first);
+      return n >= 0 ? n : free(1 - first);
+    }
+
     enter(game, opt) {
       this.game = game;
       this.mode = opt.net;
@@ -67,7 +87,7 @@
 
     host(mode, gid) {
       let best = null;
-      for (const p of this.people.values()) if (p.raw && p.raw.s === mode && p.raw.h && placeOf(p.raw.o) && (!gid || p.raw.g === gid) && this.time - p.seen < QUIET && (!best || p.raw.h > best.raw.h || (p.raw.h === best.raw.h && p.id < best.id))) best = p;
+      for (const p of this.people.values()) if (p.raw && p.raw.s === mode && p.raw.h && placeOf(p.raw.o) && (gid ? p.raw.g === gid : mode !== 'team' || int((p.raw.w || [])[0], 0, 2) !== 2) && this.time - p.seen < QUIET && (!best || p.raw.h > best.raw.h || (p.raw.h === best.raw.h && p.id < best.id))) best = p;
       return best;
     }
 
@@ -84,25 +104,32 @@
     /* ---------- what happens on this phone ---------- */
     say(life, ...what) { this.out.push({ t: this.time, life, d: [++this.seq, ...what] }); if (this.out.length > 90) this.out.shift(); }
     local(type, d) {
-      const me = this.app.me, coop = this.mode === 'coop';
+      const me = this.app.me, coop = this.mode === 'coop', team = this.mode === 'team';
       /* Damage is counted round by round, so a late message never hurts anybody in the next one. */
       if (type === 'fresh') { this.dealt = this.felt = 0; this.out = this.out.filter((e) => e.d[1] !== 'g'); }
       if (type === 'round' && d.how === 'lost') this.mask |= 1 << d.round;
       if (type === 'spawn' && d.foe.id === 'rival') this.foe = d.foe;
       if (type === 'claim') {
-        if (!coop) { if (d.foe.id === 'rival' && d.info.weapon !== 'barrel') this.dealt += d.dmg; return; }
+        if (!coop && !team) { if (d.foe.id === 'rival' && d.info.weapon !== 'barrel') this.dealt += d.dmg; return; }
         /* Many bullets into the same enemy travel as one claim. */
-        const dir = d.info.dir || [0, 0, 0], part = Math.max(0, PARTS.indexOf(d.info.part));
+        const dir = d.info.dir || [0, 0, 0], part = Math.max(0, PARTS.indexOf(d.info.part)), whom = team ? d.foe.seat : d.foe.id;
+        /* A red barrel hurts everybody on their own phone. */
+        if (team && d.info.weapon === 'barrel' && this.game.seats[whom].who !== 'bot') return;
         let o = null;
-        for (let i = this.out.length - 1; i >= 0 && this.out[i].d[0] > this.flown; i--) if (this.out[i].d[1] === 'h' && this.out[i].d[2] === d.foe.id) { o = this.out[i]; break; }
-        if (o) { o.d[3] += d.dmg; o.d[4] = part; } else this.say(KEEP, 'h', d.foe.id, d.dmg, part, cm(dir[0]), cm(dir[2]));
+        for (let i = this.out.length - 1; i >= 0 && this.out[i].d[0] > this.flown; i--) if (this.out[i].d[1] === 'h' && this.out[i].d[2] === whom) { o = this.out[i]; break; }
+        if (o) { o.d[3] += d.dmg; o.d[4] = part; } else this.say(KEEP, 'h', whom, d.dmg, part, cm(dir[0]), cm(dir[2]));
+        if (team) return;
         const c = this.claims.get(d.foe.id) || [];
         c.push({ seq: o ? o.d[0] : this.seq, dmg: d.dmg });
         this.claims.set(d.foe.id, c);
       }
+      /* Team battles: who went down (everyone tells about themselves, the host about the bots), and where the bots shoot. */
+      if (team && type === 'felled' && d.victim === this.game.mySeat) this.say(KEEP, 'k', d.killer ? d.killer.n : -1);
+      if (team && type === 'felled' && this.game.host && d.victim.who === 'bot') this.say(KEEP, 'z', d.victim.n, d.killer ? d.killer.n : -1);
+      if (team && type === 'botshot') this.say(d.target && d.target.who !== 'bot' ? KEEP : GLIMPSE, 'q', d.seat.n, cm(d.to[0]), cm(d.to[1]), cm(d.to[2]), d.hit ? 1 : 0, d.target ? d.target.n : -1, d.dmg);
       if (type === 'kill' && coop && !this.game.host) this.tomb.set(d.foe.id, this.time);
       /* Very fast guns: every second bullet is enough to see. */
-      if (type === 'shot' && me && d.by === me.id && (CS.WEAPONS[d.weapon].rate > 0.075 || (this.odd = !this.odd))) { const e = d.lines[0].end; this.say(GLIMPSE, 's', CS.WEAPON_IDS.indexOf(d.weapon), cm(e[0]), cm(e[1]), cm(e[2]), d.lines[0].hit ? 1 : 0); }
+      if (type === 'shot' && me && d.by === me.id && (CS.WEAPONS[d.weapon].rate > 0.075 || (this.odd = !this.odd))) { const e = d.lines[0].end; this.say(GLIMPSE, 's', CS.WEAPON_IDS.indexOf(d.weapon), cm(e[0]), cm(e[1]), cm(e[2]), d.lines[0].hit ? 1 : 0, ...(me.hush ? [1] : [])); }
       if (type === 'slash' && me && d.by === me.id) this.say(GLIMPSE, 'w');
       if (type === 'throw' && me && d.by === me.id) { const n = d.nade; this.say(KEEP, 'g', cm(n.x), cm(n.y), cm(n.z), cm(n.vx), cm(n.vy), cm(n.vz), cm(n.fuse), cm(n.radius), Math.max(0, THROWN.indexOf(n.kind))); }
       if (type === 'laid') { const m = d.mine; this.say(KEEP, 'm', m.id, cm(m.x), cm(m.y), cm(m.z)); }
@@ -111,7 +138,7 @@
       if (type === 'jump' && me) this.say(GLIMPSE, 'j');
       if (type === 'barrel' && d.mine) { this.say(KEEP, 'x', d.solid.id); this.burstAt.set(d.solid.id, this.time); }
       if (type === 'take' && d.mine) { this.say(KEEP, 't', d.drop.id); this.took.set(d.drop.id, this.time); }
-      if (type === 'bolt' && d.fresh && this.game.host) { const b = d.bolt; this.say(KEEP, 'b', b.kind === 'rock' ? 1 : 0, cm(b.x), cm(b.y), cm(b.z), cm(b.vx), cm(b.vy), cm(b.vz), b.dmg); }
+      if (type === 'bolt' && d.fresh && this.game.host) { const b = d.bolt; this.say(KEEP, 'b', b.kind === 'rock' || b.kind === 'snow' ? 1 : 0, cm(b.x), cm(b.y), cm(b.z), cm(b.vx), cm(b.vy), cm(b.vz), b.dmg, ...(BOLTS.indexOf(b.kind) > 1 ? [BOLTS.indexOf(b.kind)] : [])); }
     }
 
     /* ---------- telling ---------- */
@@ -129,12 +156,20 @@
       s.g = this.gid;
       /* Apps from before there were two maps do not know the word coop2, so they keep out. */
       if (this.mode === 'coop' && game.world !== 'arena') { s.s = 'coop2'; Object.assign(s, o(game.world)); }
+      if (this.mode === 'team') { Object.assign(s, o(game.world)); s.y = game.mySeat ? game.mySeat.n : -1; }
       s.p = [cm(me.x), cm(me.z), Math.round(me.yaw * 1000), Math.round(me.pitch * 1000), Math.ceil(me.hp), me.maxHp, me.alive ? 1 : 0, CS.WEAPON_IDS.indexOf(me.gun.id), me.score, cm(me.y), me.guard ? 1 : 0, me.skidding > 0 ? 1 : 0];
-      this.out = this.out.filter((e) => this.time - e.t < e.life && !(e.d[1] === 'h' && e.d[0] <= this.acked));
+      this.out = this.out.filter((e) => this.time - e.t < e.life && !(e.d[1] === 'h' && this.mode === 'coop' && e.d[0] <= this.acked));
       if (this.out.length) s.e = this.out.map((e) => e.d);
       if (this.mode === 'duel') { s.m = Math.round(this.dealt); if (game.rounds > 1) s.r = [game.round, this.mask]; return s; }
       if (!game.host) return s;
       s.h = this.epoch;
+      if (this.mode === 'team') {
+        s.w = [PHASES.indexOf(game.phase), Math.round((game.phase === 'rest' ? game.clock : game.timeLeft) * 10), game.points[0], game.points[1], CS.TEAM.kinds.indexOf(game.kind), game.size, game.level];
+        s.f = game.seats.filter((q) => q.who === 'bot' && q.f).map(({ n, f }) => (f.dead ? [n] : [n, cm(f.x), cm(f.z), cm(f.up), Math.round(wrap(f.yaw) * 100), Math.ceil(f.hp), f.skid > 0 ? 1 : 0]));
+        if (game.flags.length) s.l = game.flags.map((q) => [CS.FLAGS.indexOf(q.at), q.by, cm(q.x), cm(q.z), cm(q.y)]);
+        s.u = game.seats.map((q) => q.kills);
+        return s;
+      }
       /* This host knows ice. One from before 2.5 does not, and its enemies would just walk on. */
       s.q = 1;
       let mask = 0, bit = 0;
@@ -145,6 +180,7 @@
       const heard = {};
       for (const p of this.people.values()) if (p.inGame) heard[p.id] = p.seq;
       s.k = heard;
+      s.u = app.set.look;
       return s;
     }
     send() {
@@ -166,10 +202,13 @@
       this.hearAll();
       if (this.sent && this.time - this.sent.at > 45) { this.sent = null; this.app.menu.duelNote('No answer. Try again, or play a bot.'); }
       if (this.answer && this.time - this.answer.at > 12) this.answer = null;
-      if (this.mode === 'coop') this.stepCoop(dt);
+      if (this.mode === 'team') this.places();
+      if (this.mode === 'coop' || this.mode === 'team') this.stepCoop(dt);
       if (this.mode === 'duel') this.stepDuel();
       this.glide(dt);
-      if (this.time - this.sentAt >= (this.mode ? BEAT : 0.25)) this.send();
+      /* With many people in one battle a few messages less make a big difference. */
+      const beat = this.mode === 'team' && [...this.people.values()].filter((p) => p.inGame).length > 1 ? BEAT * 1.3 : BEAT;
+      if (this.time - this.sentAt >= (this.mode ? beat : 0.25)) this.send();
     }
 
     hearAll() {
@@ -187,7 +226,8 @@
         p.raw = s;
         p.seen = this.time;
         p.name = q.name || CS.cleanName(s.n);
-        p.look = int(s.k, 0, LOOKS - 1);
+        /* The host of a game uses `k` for something else, so its jacket is in `u`. */
+        p.look = int(s.k && typeof s.k === 'object' ? s.u : s.k, 0, LOOKS - 1);
         if (was !== s.s + p.name + ((s.w || [])[0] || 0)) changed = true;
         this.hear(p, s);
       }
@@ -213,7 +253,7 @@
       p.hp = num(v[4], 0, 400); p.maxHp = num(v[5], 1, 400, 100); p.alive = Boolean(v[6]); p.weapon = CS.WEAPON_IDS[int(v[7], 0, CS.WEAPON_IDS.length - 1)]; p.score = num(v[8], 0, 1e7); p.guard = Boolean(v[10]); p.low = Boolean(v[11]);
       if (!p.inGame) this.arrive(p);
       for (const e of list(s.e, 60)) if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] > p.seq) { p.seq = e[0]; this.event(p, e); }
-      if (this.mode === 'coop' && !this.game.host && p === this.host('coop', this.gid)) { this.heardHost = this.time; this.picture(s); }
+      if (this.mode !== 'duel' && !this.game.host && p === this.host(this.mode, this.gid)) { this.heardHost = this.time; if (this.mode === 'team') this.standings(s); else this.picture(s); }
       if (this.mode === 'duel') {
         const game = this.game, many = game.rounds > 1, r = many ? list(s.r, 2) : [1, 0], f = this.foe;
         p.round = int(r[0], 1, 99, 1); p.mask = int(r[1], 0, 1 << 20);
@@ -237,12 +277,14 @@
         this.foe = game.foes.find((f) => f.id === 'rival') || (game.phase === 'over' ? this.foe : game.spawn('human', { x: p.at.x, z: p.at.z }, { id: 'rival', remote: true, look: p.look, name: p.name, hp: p.hp, max: p.maxHp }));
         return;
       }
+      if (this.mode === 'team') { this.app.joined(p.name); return; }
       p.body = { id: p.id, me: false, name: p.name, look: p.look, x: p.at.x, y: p.at.y, z: p.at.z, yaw: p.at.yaw, pitch: 0, hp: p.hp, maxHp: p.maxHp, alive: p.alive };
       game.players.push(p.body);
       this.app.joined(p.name);
     }
     gone(p) {
       p.inGame = false;
+      if (this.game && this.mode === 'team') { this.app.left(p.name); return; }
       if (!p.body || !this.game) return;
       this.game.players = this.game.players.filter((q) => q !== p.body);
       p.body = null;
@@ -252,17 +294,33 @@
     /* Something a friend did. */
     event(p, e) {
       const game = this.game, view = this.app.view, a = e.slice(2).map((v) => num(v, -1e6, 1e6));
-      const at = p.body || this.foe || p.at;
+      const team = this.mode === 'team', mine = team ? game.seatOf(p.id) : null, at = team ? (mine && mine.f) || { ...p.at, yaw: p.at.yaw + Math.PI } : p.body || this.foe || p.at;
       switch (e[1]) {
+        case 'k': if (team && mine) game.felled(mine, game.seats[int(a[0], -1, 9, -1)]); break;
+        case 'z': { const s = team && game.seats[int(a[0], 0, 9)]; if (s && !game.host && s.who === 'bot') game.felled(s, game.seats[int(a[1], -1, 9, -1)]); break; }
+        case 'q': {
+          const s = team && !game.host && game.seats[int(a[0], 0, 9)], f = s && s.f;
+          if (!f || s.who !== 'bot') break;
+          game.emit('foeshot', { foe: f, from: [f.x + Math.sin(f.yaw) * 0.5, f.up + 1.42, f.z + Math.cos(f.yaw) * 0.5], to: [a[1] / 100, a[2] / 100, a[3] / 100], hit: Boolean(a[4]) });
+          if (a[4] && game.mySeat && a[5] === game.mySeat.n && s.side !== game.side) this.app.me.hurt(clamp(a[6], 1, 20), f.x, f.z, f.id);
+          break;
+        }
         case 'h': {
+          if (team) {
+            const s = game.seats[int(a[0], 0, 9)];
+            if (!s || !mine || s.side === mine.side) break;
+            if (s === game.mySeat) this.app.me.hurt(clamp(a[1], 1, 400), at.x, at.z, p.id);
+            else if (game.host && s.who === 'bot' && s.f) game.hurtFoe(s.f, clamp(a[1], 1, 400), { by: p.id, part: PARTS[int(a[2], 0, 7)], at: [s.f.x, s.f.up + 1.1, s.f.z], dir: [a[3] / 100, 0, a[4] / 100], told: false });
+            break;
+          }
           if (!game.host) break;
           const f = game.foes.find((q) => q.id === a[0] && !q.dead);
           if (f) game.hurtFoe(f, clamp(a[1], 1, 2500), { by: p.id, part: PARTS[int(a[2], 0, 7)], at: [f.x, f.y + CS.ENEMIES[f.kind].height * 0.6, f.z], dir: [a[3] / 100, 0, a[4] / 100] });
           break;
         }
         case 's': {
-          const id = CS.WEAPON_IDS[int(a[0], 0, CS.WEAPON_IDS.length - 1)], yaw = at.yaw + (this.mode === 'duel' ? Math.PI : 0), from = [at.x - Math.sin(yaw) * 0.55, (at.y || 0) + 1.4, at.z - Math.cos(yaw) * 0.55];
-          game.emit('foeshot', { foe: this.foe, from, to: [a[1] / 100, a[2] / 100, a[3] / 100], hit: Boolean(a[4]), weapon: id, friend: this.mode === 'coop' });
+          const id = CS.WEAPON_IDS[int(a[0], 0, CS.WEAPON_IDS.length - 1)], yaw = at.yaw + (this.mode !== 'coop' ? Math.PI : 0), from = [at.x - Math.sin(yaw) * 0.55, (at.y || 0) + 1.4, at.z - Math.cos(yaw) * 0.55];
+          game.emit('foeshot', { foe: team ? at : this.foe, from, to: [a[1] / 100, a[2] / 100, a[3] / 100], hit: Boolean(a[4]), weapon: id, quiet: Boolean(a[5]) && CS.takes(id, 'quiet'), friend: this.mode === 'coop' });
           break;
         }
         case 'w': view.sound.play('swish', { x: at.x, z: at.z, vol: 0.7 }); break;
@@ -271,11 +329,66 @@
         case 'm': if (this.mode === 'coop') game.addMine(a[1] / 100, a[3] / 100, a[2] / 100, { id: p.id + a[0], by: p.id, remote: true }); break;
         case 'n': { const m = game.mines.find((q) => q.id === p.id + a[0]); if (m) m.gone = true; if (this.mode === 'coop') game.blast(a[1] / 100, a[2] / 100 + 0.2, a[3] / 100, clamp(a[4] / 100, 1, 8), 0, null); break; }
         case 'j': view.sound.play('hop', { x: at.x, z: at.z, vol: 0.5 }); break;
-        case 'x': { const s = game.solids[int(a[0], 0, 999)]; if (s && s.blast && !s.gone) { this.burstAt.set(s.id, this.time); game.burst(s, null); } break; }
+        case 'x': { const s = game.solids[int(a[0], 0, 999)]; if (s && s.blast && !s.gone) { this.burstAt.set(s.id, this.time); game.burst(s, null, team && mine && mine.side !== game.side ? p.id : null); } break; }
         case 't': { const d = game.drops.find((q) => q.id === a[0]); this.took.set(a[0], this.time); if (d) { d.life = 0; game.emit('take', { drop: d, mine: false }); } break; }
-        case 'b': if (!game.host && game.bolts.length < 40) game.addBolt({ id: 'n' + e[0], kind: a[0] ? 'rock' : 'plasma', x: a[1] / 100, y: a[2] / 100, z: a[3] / 100, vx: clamp(a[4] / 100, -30, 30), vy: clamp(a[5] / 100, -30, 30), vz: clamp(a[6] / 100, -30, 30), dmg: clamp(a[7], 1, 60) }, false); break;
+        case 'b': if (!game.host && game.bolts.length < 40) game.addBolt({ id: 'n' + e[0], kind: BOLTS[a[8] ? int(a[8], 0, BOLTS.length - 1) : a[0] ? 1 : 0], x: a[1] / 100, y: a[2] / 100, z: a[3] / 100, vx: clamp(a[4] / 100, -30, 30), vy: clamp(a[5] / 100, -30, 30), vz: clamp(a[6] / 100, -30, 30), dmg: clamp(a[7], 1, 60) }, false); break;
         default:
       }
+    }
+
+    /* ---------- team battles ---------- */
+    /* Who sits where. Everybody names their own place, and bots have the rest. */
+    places() {
+      const game = this.game, me = game.mySeat, who = new Map();
+      if (!me) return;
+      for (const p of this.people.values()) {
+        if (!p.inGame || this.time - p.seen > 5) continue;
+        const n = int(p.raw.y, -1, 9, -1), old = who.get(n);
+        if (n < 0 || n >= game.seats.length) continue;
+        if (!old || p.raw.j < old.raw.j || (p.raw.j === old.raw.j && p.id < old.id)) who.set(n, p);
+      }
+      /* Two people on one place: whoever has been here longer keeps it. */
+      const rival = who.get(me.n);
+      if (rival && (rival.raw.j < this.born || (rival.raw.j === this.born && rival.id < this.myId))) {
+        const free = game.seats.filter((s) => s !== me && !who.has(s.n)), next = free.find((s) => s.side === me.side) || free[0];
+        if (!next) { if (!this.app.ended) this.app.crowded(); return; }
+        game.sitDown(next.n);
+        this.sentAt = -9;
+        return this.places();
+      }
+      for (const s of game.seats) {
+        if (s === me) continue;
+        const p = who.get(s.n);
+        game.giveSeat(s, p ? p.id : 'bot', p && p.name);
+        if (p) game.show(s, { x: p.at.x, y: p.at.y, z: p.at.z, yaw: wrap(p.at.yaw + Math.PI), pitch: p.at.pitch, hp: p.hp, max: p.maxHp, alive: p.alive, low: p.low, guard: p.guard });
+      }
+    }
+    /* A guest copies the score, the bots and the flags from the host. */
+    standings(s) {
+      const game = this.game, w = list(s.w, 9), phase = PHASES[int(w[0], 0, 2)], half = game.half || 60, kills = list(s.u, 6);
+      if (game.phase !== 'over') {
+        const before = game.points.join();
+        game.points = [int(w[2], 0, 99), int(w[3], 0, 99)];
+        if (phase === 'fight' && game.phase === 'rest') { game.phase = 'fight'; game.counted = 0; game.emit('go', {}); }
+        if (phase === 'rest' && game.phase === 'rest') game.clock = num(w[1] / 10, 0, 10); else if (phase !== 'rest') game.timeLeft = num(w[1] / 10, 0, 999);
+        list(s.l, 2).forEach((a, i) => {
+          const q = game.flags[i];
+          if (!q || !Array.isArray(a)) return;
+          const at = CS.FLAGS[int(a[0], 0, 2)], scored = q.at === 'held' && at === 'home' && before !== game.points.join() && game.seats[q.by];
+          game.setFlag(q, at, scored ? q.by : int(a[1], -1, 9, -1), num(a[2] / 100, -half, half), num(a[3] / 100, -half, half), num(a[4] / 100, 0, 12), scored ? 'scored' : '');
+          if (scored) q.by = -1;
+        });
+        for (const q of game.seats) if (q !== game.mySeat) q.kills = Math.max(q.kills, int(kills[q.n], 0, 999));
+      }
+      const seen = new Set();
+      for (const a of list(s.f, 6)) {
+        const q = Array.isArray(a) && game.seats[int(a[0], 0, 9)];
+        if (!q || q.who !== 'bot') continue;
+        seen.add(q.n);
+        if (a.length < 3) { if (q.f && !q.f.dead) game.show(q, { alive: false }); continue; }
+        game.show(q, { x: num(a[1] / 100, -half, half), z: num(a[2] / 100, -half, half), y: num(a[3] / 100, 0, 12), yaw: num(a[4] / 100, -7, 7), hp: num(a[5], 1, 400, 100), max: 100, alive: true, low: Boolean(a[6]) });
+      }
+      if (phase === 'over' && game.phase !== 'over') game.endTeam();
     }
 
     /* A guest copies the host's picture of the enemies. */
@@ -325,12 +438,16 @@
     }
 
     stepCoop() {
-      const game = this.game, boss = this.host('coop', this.gid);
+      const game = this.game, boss = this.host(this.mode, this.gid);
       if (game.host) {
         /* Two hosts for one game: the one who took over last keeps it. */
         if (boss && (boss.raw.h > this.epoch || (boss.raw.h === this.epoch && boss.id < this.myId))) { game.host = false; this.epoch = 0; this.heardHost = this.time; return; }
         /* Two people pressed the button at the same moment: the second one moves over. */
-        if (this.time - this.began < 3 && ![...this.people.values()].some((p) => p.inGame)) { const other = this.host('coop'); if (other && other.raw.g !== this.gid && other.id < this.myId) this.app.together(); }
+        if (this.time - this.began < (this.mode === 'team' ? 8 : 3) && ![...this.people.values()].some((p) => p.inGame)) {
+          if (this.mode === 'team') { const b = this.battle(), age = CS.TEAM.time[game.kind] - game.timeLeft; if (b && b.gid !== this.gid && !b.full && (b.seats.filter(Boolean).length > 1 || b.age > age + 1.5 || (b.age > age - 1.5 && b.host.id < this.myId))) this.app.joinBattle(); return; }
+          const other = this.host('coop');
+          if (this.time - this.began < 3 && other && other.raw.g !== this.gid && other.id < this.myId) this.app.together();
+        }
         return;
       }
       if (boss) { this.heardHost = this.time; this.lastEpoch = boss.raw.h; return; }
@@ -350,7 +467,7 @@
 
     /* Smooth the gaps between messages. */
     glide(dt) {
-      if (!this.mode) return;
+      if (!this.mode || this.mode === 'team') return;
       for (const p of this.people.values()) {
         if (!p.inGame) continue;
         const who = p.body || this.foe;

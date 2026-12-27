@@ -54,7 +54,7 @@
           next = null; wait = true;
           let over = false;
           const done = () => { if (over) return; over = true; if (next) go(); else wait = false; };
-          put(JSON.stringify(s)).then(done, done);
+          put(JSON.stringify(s)).then(done, (e) => { done(); if (denied(e) && this.onstate) this.onstate('refused'); });
           setTimeout(done, 250);
         };
         go();

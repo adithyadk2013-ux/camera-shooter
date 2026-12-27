@@ -5,14 +5,17 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, slideKey: 'KeyC', slideName: 'C', quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '' };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', parts: {}, daily: null, off: {} };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
       set.map = CS.PLACES.includes(set.map) ? set.map : 'arena';
-      if (typeof set.slideKey !== 'string' || typeof set.slideName !== 'string' || !set.slideName || CS.keyProblem(set.slideKey)) { set.slideKey = 'KeyC'; set.slideName = 'C'; }
-      set.slideName = set.slideName.slice(0, 10);
+      set.keys = CS.readKeys(set.keys, [set.slideKey, set.slideName]);
+      set.spots = CS.readSpots(set.spots);
       set.world = set.world === 'camera' ? 'camera' : set.map;
+      if (!CS.TEAM.kinds.includes(set.team)) set.team = 'fight';
+      if (!CS.TEAM.sizes.includes(set.size)) set.size = 2;
+      if (!set.off || typeof set.off !== 'object') set.off = {};
       this.wearing({ ...set, got: store.json('ach', []) });
       this.account = new CS.Account(this);
       this.account.recall();
@@ -30,7 +33,9 @@
       this.dress();
     }
     /* What belongs to the player, not the phone. A guest's is kept with the settings, an account's by itself. */
-    progress() { const { best, total, tally, more, own, paint, look, loadout } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, more, own, paint, look, loadout, got: this.got })); }
+    progress() { const { best, total, tally, more, own, given, paint, look, loadout, parts, daily } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, more, own, given, paint, look, loadout, parts, daily, got: this.got })); }
+    /* What is on your guns: every part you bought, less the ones you took off on this phone. */
+    get parts() { const { parts, off } = this.set; return Object.fromEntries(Object.entries(parts).map(([id, on]) => [id, Object.fromEntries(Object.entries(on).filter(([k]) => !(off[id] || []).includes(k)))])); }
     wearing(p) {
       const { got, when, ...rest } = CS.tidySave(p);
       Object.assign(this.set, rest);
@@ -52,7 +57,8 @@
     get spot() { return this.set.world === 'camera' && device.can('camera') ? 'camera' : this.set.map; }
     dress() {
       document.body.classList.toggle('lefty', this.set.lefty);
-      if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look], this.set.paint); this.view.look = this.set.look; }
+      this.input.place();
+      if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look], this.set.paint, this.parts); this.view.look = this.set.look; }
       this.net.last = '';
     }
 
@@ -98,7 +104,7 @@
         const link = device.kind === 'claude' ? await CS.claudeLink() : await CS.firebaseLink(this.account);
         if (link) {
           this.net.use(link);
-          link.onstate = (s) => { if (s === 'lost') { this.menu.roomNote('This room closed. Make a new one.'); this.closeRoom(); } if (s === 'break' && this.net.mode) this.hud.tip('Connection lost, trying again'); };
+          link.onstate = (s) => { if (s === 'refused' && !(performance.now() < this.asked)) { this.asked = performance.now() + 4000; this.account.gifts(); } if (s === 'lost') { this.menu.roomNote('This room closed. Make a new one.'); this.closeRoom(); } if (s === 'break' && this.net.mode) this.hud.tip('Connection lost, trying again'); };
           const code = CS.readCode(location.hash.slice(1));
           if (link.codes && code) { this.menu.open('friends'); this.openRoom(code); }
           if (link.codes) addEventListener('hashchange', () => { const c = CS.readCode(location.hash.slice(1)); if (c && c !== link.code && this.idle) { this.menu.open('friends'); this.openRoom(c); } });
@@ -121,7 +127,7 @@
       const level = this.set.quality === 'auto' ? this.guess : this.set.quality;
       if (this.view) this.view.dispose();
       this.scale = 1;
-      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint });
+      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint, parts: this.parts });
       this.view.look = this.set.look;
       document.body.classList.toggle('dark', ['neon', 'moon'].includes(kind));
       this.view.video = $('cam');
@@ -143,23 +149,24 @@
       const q = CS.QUALITY[this.level];
       this.view.resize(w, h, Math.min(devicePixelRatio || 1, q.ratio) * this.scale);
       this.hud.resize(w, h);
+      this.input.place();
       this.dirty = true;
     }
 
     slots() {
       const box = $('slots');
       box.textContent = '';
-      const tap = (key, inside, fn) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = key; b.append(inside, k); b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (e.pointerType !== 'mouse') this.input.touchy(true); fn(); }); return b; };
+      const tap = (key, inside, fn) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.dataset.key = key; b.append(inside, k); b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (e.pointerType !== 'mouse') this.input.touchy(true); fn(); }); return b; };
       const pic = () => { const img = document.createElement('img'); img.alt = ''; return img; };
       const swap = document.createElement('span');
       swap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11.500l-3-3L14 3.500 19.500 9 14 14.500 12.500 13l3-3H4zM20 16H8.500l3 3L10 20.500 4.500 15 10 9.500l1.500 1.500-3 3H20z"/></svg>';
-      const change = tap('E', swap, () => this.act('browse'));
+      const change = tap('browse', swap, () => this.act('browse'));
       change.id = 'change';
       change.setAttribute('aria-label', 'Change weapon');
       change.setAttribute('aria-expanded', 'false');
       box.append(change);
       /* The last one is only there while you carry the rocket launcher. */
-      for (let i = 0; i < 4; i++) { const b = tap(i + 1, pic(), () => this.act('slot', i)); b.dataset.slot = i; b.hidden = i === 3; box.append(b); }
+      for (let i = 0; i < 4; i++) { const b = tap('gun' + (i + 1), pic(), () => this.act('slot', i)); b.dataset.slot = i; b.hidden = i === 3; box.append(b); }
       $('kit').querySelector('b').id = 'kitn';
       const strip = $('strip');
       strip.textContent = '';
@@ -259,9 +266,61 @@
       this.busy = true;
       try { const wait = this.ready(false); const o = this.net.together(); await wait; await this.start({ mode: 'survival', world: o.world, net: 'coop', gid: o.gid, guest: o.guest, level: o.guest ? o.level : this.set.level }); } finally { this.busy = false; }
     }
+    /* ---------- team battles ---------- */
+    /* A battle of your own. In a room your friends can join it, and bots take the empty places. */
+    async openBattle({ kind = this.set.team, size = this.set.size, world = this.place, level = this.set.level, side = 0 } = {}) {
+      if (this.busy) return;
+      this.busy = true;
+      try { await this.ready(false); await this.start({ mode: 'team', kind, size, world, level, seat: side * size, ...(this.net.ready ? { net: 'team', gid: Math.random().toString(36).slice(2, 10) } : {}) }); } finally { this.busy = false; }
+    }
+    /* Take a bot's place in the battle that is on. */
+    async joinBattle(side) {
+      if (this.busy) return;
+      const b = this.net.battle();
+      if (!b || b.full) { this.menu.toast(b ? 'That battle is full.' : 'That battle is over.'); return; }
+      this.busy = true;
+      try { const wait = this.ready(false); await wait; await this.start({ mode: 'team', net: 'team', guest: true, gid: b.gid, kind: b.kind, size: b.size, world: b.world, level: b.level, seat: this.net.freeSeat(b, side) }); } finally { this.busy = false; }
+    }
+    crowded() { this.menu.toast('That battle is full.'); this.exit(); }
+    /* Quick match: into any battle that is on, or a new one with bots until somebody comes. */
+    async quick() {
+      if (this.busy) return;
+      this.busy = true;
+      const { net } = this, { link } = net, me = (this.seeking = {}), off = () => this.seeking !== me, nap = (ms) => new Promise((r) => setTimeout(r, ms));
+      const look = async () => {
+        for (let n = 0; n < 16 && !off(); n++) { const b = net.battle(); if (b) return b; await nap(100); }
+        /* Somebody else is looking as well: whoever waits longer joins the other. */
+        for (let n = Math.random() * 14; n > 0 && net.people.size && !off(); n--) { const b = net.battle(); if (b) return b; await nap(100); }
+        return null;
+      };
+      let b = null, alone = !net.ready && !(link && link.codes);
+      try {
+        this.menu.open('seek');
+        const wait = this.ready(false);
+        if (link && link.codes) {
+          if (this.roomBefore === undefined) this.roomBefore = link.code || '';
+          try { for (const code of CS.OPEN_ROOMS) { await link.open(code); net.use(link); if (off()) break; b = await look(); if (!b || !b.full) break; } } catch (e) { console.warn(e); alone = true; await link.close(); net.use(link); }
+        } else if (!alone) b = await look();
+        await wait;
+        if (off()) { this.quickOver(); return; }
+        this.seeking = null;
+        const one = (list) => list[Math.floor(Math.random() * list.length)];
+        if (b && !b.full) await this.start({ mode: 'team', net: 'team', quick: true, guest: true, gid: b.gid, kind: b.kind, size: b.size, world: b.world, level: b.level, seat: net.freeSeat(b) });
+        else await this.start({ mode: 'team', quick: true, kind: one(CS.TEAM.kinds), size: 3, world: one(CS.PLACES), level: 1, seat: 0, ...(alone ? {} : { net: 'team', gid: Math.random().toString(36).slice(2, 10) }) });
+        this.hud.tip(alone ? 'You are offline, so you play with bots' : b && !b.full ? `You joined ${b.host.name}` : 'Bots fill in until somebody joins', 4);
+      } finally { this.busy = false; }
+    }
+    /* Out of the open rooms, and back to your friends if you came from there. */
+    async quickOver() {
+      const { link } = this.net, code = this.roomBefore;
+      this.roomBefore = undefined;
+      if (!link || !link.codes || code === undefined) return;
+      try { await link.close(); if (code) await link.open(code); } catch (e) { console.warn(e); }
+      this.net.use(link);
+    }
     async openRoom(code) {
       const link = this.net.link;
-      if (!link || !link.codes) return;
+      if (!link || !link.codes || this.account.banned) return;
       this.menu.roomNote('Connecting');
       try { await link.open(code); this.menu.roomNote(''); if (device.kind === 'web') try { history.replaceState(null, '', '#' + code); } catch (e) { /* the code is on screen anyway */ } } catch (e) { console.warn(e); this.menu.roomNote(e.message === 'twice' ? `${this.name} is already in that room on another phone or window. Leave it there first, or log in to another account here.` : 'Could not connect. Check your internet and try again.'); }
       this.net.use(link);
@@ -279,22 +338,23 @@
       document.body.classList.toggle('real', real);
       if (this.view.kind !== opt.world) { await this.build(opt.world); this.warm(); }
 
-      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS });
+      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS, kind: opt.kind, size: opt.size });
       if (!this.rows) this.missions();
-      const mine = this.progress(), load = { ...this.set.loadout, earned: CS.openGuns(mine), gear: mine.own.filter((id) => CS.good(id).kind === 'gear') };
-      if (opt.mode === 'duel') load.utility = 'grenade';
+      const mine = this.progress(), load = { ...this.set.loadout, earned: CS.openGuns(mine), gear: mine.own.filter((id) => CS.good(id).kind === 'gear'), parts: this.parts };
+      if (opt.mode !== 'survival') load.utility = 'grenade';
       const me = new CS.Player(game, load, this.net.myId || 'me', this.name);
       if (opt.net === 'coop') { const n = this.net.people.size; me.x += opt.guest ? 1.4 + (n % 3) : 0; }
       if (opt.mode === 'duel') { me.side = opt.side || 0; me.refill(CS.DUEL_SPOTS[me.side]); }
       game.slide(me, 0.36);
       game.players.push(me);
+      if (opt.mode === 'team') game.sitDown(opt.seat || 0);
       this.game = game; this.me = me;
       this.idle = false;
       this.demo = this.walkers = null;
       this.ended = null;
       this.offer = null;
       /* Counted for this game only, and what you unlocked in it. */
-      this.run = { high: 0, blades: 0, time: 0, walked: 0, friends: false, coins: CS.earnedCoins(mine) };
+      this.run = { high: 0, blades: 0, flags: 0, downs: 0, time: 0, walked: 0, friends: false, coins: CS.earnedCoins(mine) };
       this.watchId = null;
       this.unlocked = [];
       this.input.clear();
@@ -307,6 +367,7 @@
       game.on((type, d) => { if (this.game === game && this['on_' + type]) this['on_' + type](d); });
       if (opt.net) this.net.enter(game, opt);
       if (opt.bot) game.spawn('human', CS.DUEL_SPOTS[2], { name: opt.bot, look: (this.set.look + 3) % 8 });
+      if (opt.mode === 'team') this.hud.banner(CS.TEAM.names[game.kind], game.kind === 'fight' ? `First team to ${game.goal} points` : `Bring their flag home ${game.goal} times`, 2);
       if (opt.mode === 'duel') this.hud.banner(opt.bot || (this.net.people.get(opt.rival) || {}).name || 'Duel', game.rounds > 1 ? game.rounds + ' rounds. Get ready' : 'Get ready', 1.5);
       /* What is in your hands, on the buttons. */
       this.hands();
@@ -317,14 +378,16 @@
       this.uncover();
       if (opt.mode === 'survival' && mine.own.includes('start')) setTimeout(() => { if (this.game === game && !this.offer && game.phase === 'rest' && !game.wave && this.playing) this.offerPerks(); }, 900);
       this.set.total.games++;
+      this.day('games');
       this.save();
       device.awake(true);
       if (device.kind === 'web' && !(history.state && history.state.play)) try { history.pushState({ play: 1 }, ''); } catch (e) { /* the back button just leaves */ }
     }
     hints() {
+      if (this.me.hops && !this.set.more.daggers) setTimeout(() => { if (this.playing) this.hud.tip('Daggers: jump, then jump again in the air', 4); }, this.set.total.games > 3 ? 3500 : 9500);
       if (this.set.total.games > 3) return;
-      const t = this.input.isTouch;
-      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire. Jump onto cars and roofs, or slide while you walk.` : `WASD to walk, Left Shift to sprint, Space to jump onto things, ${this.set.slideName} to slide while you walk, mouse to look, click to fire, E to change weapon, R to reload, G for your utility.`;
+      const t = this.input.isTouch, K = (id) => this.input.label(id);
+      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire. Jump onto cars and roofs, or slide while you walk.` : this.input.isPad ? `Left stick walks, right stick looks. ${K('fire')} fires, ${K('aim')} aims, ${K('jump')} jumps onto things, ${K('slide')} slides while you walk, ${K('browse')} changes weapon, ${K('reload')} reloads, ${K('kit')} throws.` : `${['forward', 'left', 'back', 'right'].map(K).join(' ')} to walk, ${K('run')} to sprint, ${K('jump')} to jump onto things, ${K('slide')} to slide while you walk, mouse to look, click to fire, right click to aim, ${K('browse')} to change weapon, ${K('reload')} to reload, ${K('kit')} for your utility.`;
       clearTimeout(this.hintT);
       this.hintT = setTimeout(() => { $('hint').textContent = ''; }, 9000);
     }
@@ -349,7 +412,7 @@
     pause() {
       if (!this.playing || this.ended) return;
       this.cover('pause');
-      $('pausenote').textContent = this.net.mode ? 'Your friends are still playing. You can be hurt while this is open.' : '';
+      $('pausenote').textContent = this.net.mode ? (this.opt.mode === 'team' ? 'The battle goes on. You can be hurt while this is open.' : 'Your friends are still playing. You can be hurt while this is open.') : '';
       $('restart').hidden = Boolean(this.net.mode);
       this.menu.show('pause');
     }
@@ -358,6 +421,7 @@
       if (this.busy) return;
       const o = this.opt;
       if (o.net === 'coop') { this.net.leave(); this.together(); return; }
+      if (o.net === 'team') { const { side } = this.game, b = this.net.battle(); if (b && !b.full) this.joinBattle(side); else this.openBattle({ ...o, side }); return; }
       if (o.net === 'duel') { const p = this.net.people.get(o.rival); if (!p) { this.menu.toast('They have left.'); return; } this.net.leave(); this.net.challenge(p.id, o.world); $('overline').textContent = `Rematch sent to ${p.name}. Waiting for an answer.`; return; }
       this.busy = true;
       try { this.sound.wake(); await this.start({ ...o, world: o.wanted && this.view.kind === 'camera' ? 'camera' : o.world }); } finally { this.busy = false; }
@@ -365,6 +429,7 @@
     async exit() {
       if (!this.idle) this.save();
       this.net.leave();
+      if (this.roomBefore !== undefined) this.quickOver();
       this.idle = true;
       this.game = this.me = null;
       this.ended = null;
@@ -399,7 +464,7 @@
       const c = Math.cos(pitch);
       return { o, d: [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c] };
     }
-    get slack() { return this.input.isTouch ? 1 : 0.35; }
+    get slack() { return this.input.isTouch ? 1 : this.input.isPad ? 0.8 : 0.35; }
 
     act(name, data) {
       const me = this.me;
@@ -441,7 +506,20 @@
       this.missions();
     }
     /* Count something for the missions. Some of them keep the best there was instead. */
-    tally(k, n = 1) { const t = CS.TALLY.includes(k) ? this.set.tally : CS.MORE.includes(k) ? this.set.more : null; if (t) t[k] = CS.MOST.includes(k) ? Math.max(t[k] || 0, n) : (t[k] || 0) + n; }
+    tally(k, n = 1) { const t = CS.TALLY.includes(k) ? this.set.tally : CS.MORE.includes(k) || CS.LATER.includes(k) ? this.set.more : null; if (t) t[k] = CS.MOST.includes(k) ? Math.max(t[k] || 0, n) : (t[k] || 0) + n; this.day(k, n); }
+    /* The three missions of today. */
+    day(k, n = 1) {
+      const { set } = this, { daily, news, all } = CS.countDay(CS.dayFor(set.daily), k, n);
+      set.daily = daily;
+      if (!news.length) return;
+      set.more.dailies = (set.more.dailies || 0) + news.length;
+      const paid = news.reduce((s, m) => s + m.coins, 0) + (all ? CS.DAY_BONUS : 0);
+      this.save();
+      this.hud.tip(all ? `All three missions of today: +${paid} coins` : `Mission of the day. ${news[0].text}: +${paid} coins`, 4.2);
+      this.sound.play('coin', { vol: 0.9, gap: 0.3 });
+      if (all) this.award('Full Day');
+      this.missions();
+    }
     get coins() { return CS.coins(this.progress()); }
     /* Did that finish one? The wave you are in counts right away, not only once the game is over. */
     missions() {
@@ -470,7 +548,7 @@
     /* Shopping. */
     buy(id) {
       const g = CS.good(id), { set } = this;
-      if (!g || set.own.includes(id) || this.coins < g.price) return false;
+      if (!g || set.own.includes(id) || set.given.includes(id) || this.coins < g.price) return false;
       set.own = CS.GOODS.filter((q) => q.id === id || set.own.includes(q.id)).map((q) => q.id);
       this.wear(id);
       this.sound.play('coin', { vol: 1 });
@@ -479,6 +557,20 @@
       this.missions();
       return true;
     }
+    /* The next step of a part for one of your guns. */
+    mount(gun, id) {
+      const { set } = this, step = CS.nextPart(set, gun, id);
+      if (!step || this.coins < step.price || (CS.locked(gun) && !CS.openGuns(this.progress()).includes(gun))) return false;
+      set.parts = { ...set.parts, [gun]: { ...set.parts[gun], [id]: step.level } };
+      set.off = { ...set.off, [gun]: (set.off[gun] || []).filter((k) => k !== id) };
+      this.save(); this.dress();
+      this.sound.play('coin', { vol: 1 });
+      if (CS.partCount(set.parts) >= 10) this.award('Gunsmith');
+      this.missions();
+      return true;
+    }
+    /* Take a part off, or put it back. */
+    flip(gun, id) { const { set } = this, was = set.off[gun] || []; set.off = { ...set.off, [gun]: was.includes(id) ? was.filter((k) => k !== id) : [...was, id] }; this.save(); this.dress(); }
     /* Put on or pick what you own. Gear is always on. */
     wear(id) {
       const g = CS.good(id), { set } = this, slot = CS.WEAPONS[id] && CS.WEAPONS[id].slot;
@@ -488,27 +580,46 @@
       this.save();
       this.menu.me(); this.menu.jackets(); this.dress();
     }
+    /* The super admin banned this account, or let it back in. */
+    async thrownOut() {
+      if (this.account.banned) { this.seeking = null; if (!this.idle) await this.exit(); await this.closeRoom(); } else this.menu.toast('You can play again');
+      this.menu.trail = [];
+      this.menu.show('home');
+    }
+    /* What the admins gave this account: { gun: { by } }. A gun that is taken back is gone from the next game on. */
+    gifts(all) {
+      const { set, me } = this, was = set.given, given = CS.WEAPON_IDS.filter((id) => all[id] && CS.locked(id));
+      if (given.length === was.length && given.every((id) => was.includes(id))) return;
+      const had = CS.openGuns(this.progress()), news = given.filter((id) => !had.includes(id));
+      this.wearing({ ...this.progress(), given });
+      this.save();
+      if (!news.length) return;
+      const what = news.length > 2 ? `${news.length} new guns` : news.map((id) => CS.WEAPONS[id].name).join(' and '), by = String(all[news[0]].by || '').slice(0, 12), line = by && by !== this.account.key ? 'A gift from ' + by : 'A gift';
+      if (this.idle || !me) this.menu.toast(`${line}: ${what}`);
+      else { if (!this.ended) { news.forEach((id) => me.own(id)); this.hands(); } this.hud.banner(what, line + ', yours in every game mode', 4.5); }
+      this.sound.play('award', { vol: 1 });
+    }
     /* A new gun, ready to use in the very same game. */
     unlock(id) {
-      const { name } = CS.WEAPONS[id], { me } = this, all = CS.earnedGuns(this.progress());
+      const { name, slot } = CS.WEAPONS[id], { me } = this, all = CS.earnedGuns(this.progress()), kind = slot === 'melee' ? 'blade' : 'gun';
       if (id === 'arx') this.award('ARX Legend');
       if (this.unlocked) this.unlocked.push(id);
-      if (this.idle || !me) this.menu.toast('New gun unlocked: ' + name);
+      if (this.idle || !me) this.menu.toast(`New ${kind} unlocked: ${name}`);
       else {
         if (!this.ended) { me.own(id); this.hands(); }
-        this.hud.banner(name, this.ended ? 'New gun, yours to keep' : this.input.isTouch ? 'New gun, yours to keep. Tap the arrows to change to it.' : 'New gun, yours to keep. Press E to change to it.', 4.5);
+        this.hud.banner(name, this.ended ? `New ${kind}, yours to keep` : this.input.isTouch ? `New ${kind}, yours to keep. Tap the arrows to change to it.` : `New ${kind}, yours to keep. Press ${this.input.label('browse')} to change to it.`, 4.5);
       }
       this.sound.play('award', { vol: 1 });
       this.award('New Toy');
       if (['uzi', 'crossbow', 'lmg', 'raygun'].every((g) => all.includes(g))) this.award('Collector');
     }
-    buzz(ms) { if (this.set.buzz && this.input.isTouch) device.buzz(ms); }
+    buzz(ms) { if (!this.set.buzz) return; if (this.input.isTouch) device.buzz(ms); else if (this.input.isPad) this.input.rumble(typeof ms === 'number' ? ms : ms[0]); }
 
     on_equip() { this.hands(); if (this.input.squint) this.me.aim(true); }
     on_spent() { this.hands(); this.hud.tip('That was the last rocket'); }
     /* 3, 2, 1. */
     on_count({ n }) {
-      const { game, opt } = this, duel = opt.mode === 'duel';
+      const { game, opt } = this, duel = opt.mode !== 'survival';
       if (duel) this.hud.banner(String(n), game.rounds > 1 ? `Round ${game.round} of ${game.rounds}` : 'Get ready', 1.05);
       else this.hud.banner(String(n), 'Wave ' + (game.wave + 1), 1.05);
       this.sound.play('beep', { vol: 0.6, vary: 0 });
@@ -527,10 +638,11 @@
 
     on_wave({ wave, boss }) {
       if (this.offer) this.takePerk(this.offer[Math.floor(Math.random() * this.offer.length)].id);
-      this.hud.banner('Wave ' + wave, boss ? 'The Scrap Titan is coming. Hit the glowing core.' : wave === 1 ? 'Here they come' : '');
+      this.hud.banner('Wave ' + wave, boss ? CS.bossOf(this.game.world).line : wave === 1 ? 'Here they come' : '');
       this.sound.play('wave', { vol: 0.9 });
       if (!this.view.world.real) this.view.world.setMood(CS.moodFor(wave));
       this.me.waveHurt = 0;
+      this.day('wave', wave);
       if (wave >= 5) this.award('Survivor');
       if (wave >= 10) this.award('Night Shift');
       this.missions();
@@ -576,13 +688,14 @@
       const me = this.me;
       if (foe.kind === 'human') return;
       /* You beat the big one together. */
-      if (foe.kind === 'boss' && !this.ended) { this.tally('boss'); this.award('Boss Down'); this.missions(); }
+      if (foe.kind === 'boss' && !this.ended) { this.tally('boss'); this.tally('boss' + this.game.world); this.award('Boss Down'); if (CS.PLACES.every((p) => this.set.more['boss' + p])) this.award('Big Game Hunter'); this.missions(); }
       if (info.by !== me.id) return;
       const head = info.part === 'head' || info.part === 'eye', points = me.credit(foe, info);
       this.sound.play('dead', { vol: 0.6 });
       this.hud.score(info.at || [foe.x, foe.y + 1, foe.z], points, head ? 'headshot' : '');
       this.award('First Blood');
       this.set.total.kills++;
+      this.day('kills');
       if (me.heads >= 10) this.award('Headhunter');
       if (me.kills >= 50) this.award('Slayer');
       if (me.streak >= 20) this.award('Unstoppable');
@@ -601,11 +714,43 @@
       if (me.high) { this.tally('high'); if (++this.run.high >= 10) this.award('Roof Party'); }
       this.missions();
       if (me.streak % 10 === 0 || me.streak === 5) this.hud.tip(me.streak + ' kill streak');
-      if (foe.kind === 'boss') this.hud.tip('Scrap Titan down', 3.5);
+      if (foe.kind === 'boss') this.hud.tip(CS.bossOf(this.game.world).name + ' down', 3.5);
     }
     on_multikill({ kills }) { this.hud.tip(kills + ' in one blast'); this.tally('blast', kills); if (kills >= 5) this.award('Big Bang'); this.missions(); }
     on_ouch({ dmg }) { this.buzz(clamp(dmg * 4, 20, 140)); if (this.overlay === 'perks' && this.net.mode) this.menu.toast('You are being hit'); }
-    on_down() { this.buzz([90, 50, 160]); if (this.game.players.some((p) => !p.me && p.alive)) this.hud.banner('Down', '', 3); }
+    on_down() {
+      this.buzz([90, 50, 160]);
+      if (this.opt.mode === 'team') { const k = this.game.seatOf(this.me.slain); this.hud.banner('Down', k ? k.name + ' got you' : '', 1.8); return; }
+      if (this.game.players.some((p) => !p.me && p.alive)) this.hud.banner('Down', '', 3);
+    }
+    /* ---------- team battles ---------- */
+    on_back() { this.hands(); this.view.lift = this.view.veer = this.view.tiltV = this.view.fall = this.view.watchK = 0; this.view.lying(false); this.input.gyro.fresh = true; }
+    on_felled({ victim, killer }) {
+      const { game, me } = this, mine = game.mySeat;
+      this.hud.feed(killer && { name: killer.name, ours: killer.side === game.side, me: killer === mine }, { name: victim.name, ours: victim.side === game.side, me: victim === mine });
+      if (victim === mine) this.run.downs++;
+      if (killer !== mine || victim === mine) return;
+      me.kills++; me.streak++; me.score += 100;
+      const p = victim.f || me;
+      this.hud.kill(); this.hud.score([p.x, (p.up || 0) + 1.4, p.z], 100, '');
+      this.sound.play('dead', { vol: 0.6 });
+      if (me.streak >= 3) this.hud.tip(me.streak + ' in a row');
+      this.tally('takedowns');
+      this.missions();
+    }
+    on_flag({ flag, what, seat }) {
+      const { game, me } = this, ours = flag.side === game.side, mine = seat && seat === game.mySeat, friend = seat && seat.side === game.side, who = seat ? seat.name : '';
+      if (what === 'scored') {
+        this.hud.banner(friend ? 'Point!' : 'They score', mine ? 'You brought their flag home' : `${who} brought ${friend ? 'their' : 'your'} flag home`, 2.2);
+        this.sound.play(friend ? 'award' : 'out', { vol: 0.9 });
+        if (mine) { me.score += 300; this.tally('flags'); if (++this.run.flags >= 3) this.award('Flag Runner'); this.missions(); this.buzz(60); }
+        return;
+      }
+      if (what === 'taken') { this.hud.tip(mine ? 'You have their flag! Bring it to your own flag.' : ours ? `${who} has your flag! Stop them.` : `${who} has their flag. Keep ${who} safe.`, 3.2); this.sound.play(ours ? 'beep' : 'take', { vol: 0.9 }); if (mine || ours) this.buzz(30); }
+      if (what === 'dropped') this.hud.tip(ours ? 'Your flag is on the ground. Touch it to save it.' : 'Their flag is on the ground. Pick it up!', 3);
+      if (what === 'back') { this.hud.tip(ours ? 'Your flag is safe again' : 'Their flag is back in its place', 2.4); if (ours) this.sound.play('take', { vol: 0.6 }); }
+    }
+    on_teamover(r) { this.finish(r); }
     on_shot({ weapon, by }) { const def = CS.WEAPONS[weapon]; if (by === this.me.id) this.buzz(def.cone ? 6 : def.auto ? 12 : def.slot === 'secondary' ? 18 : 32); }
     on_jump({ by }) { if (by === this.me.id) this.tally('jumps'); }
     on_skid({ by }) { if (by !== this.me.id) return; this.tally('slides'); this.buzz(18); }
@@ -640,8 +785,9 @@
       if (!me || me.alive || !game) return null;
       if (this.opt.mode === 'duel') {
         const f = game.foes.find((q) => q.kind === 'human' && !q.dead);
-        return f ? { id: 'rival', name: f.name || this.rivalName, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true } : null;
+        return f ? { id: f.id, name: f.name || this.rivalName, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true } : null;
       }
+      if (this.opt.mode === 'team') { const k = game.seatOf(me.slain), f = k && game.standing(k); if (f && f !== me) return { id: f.id, name: k.name, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true }; }
       const up = game.players.filter((p) => !p.me && p.alive), p = up.find((q) => q.id === this.watchId) || up.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
       if (!p) return null;
       this.watchId = p.id;
@@ -655,16 +801,17 @@
     finish(r) {
       if (this.ended || !this.game) return;
       this.ended = r;
-      const { game, me, set } = this, duel = this.opt.mode === 'duel', rival = this.rivalName;
+      const { game, me, set } = this, duel = this.opt.mode === 'duel', team = this.opt.mode === 'team', waves = !duel && !team, rival = this.rivalName;
+      if (team && r.won) { this.tally('teams'); this.award('Team Player'); }
       if (duel) game.phase = 'over';
-      if (duel && r.won) set.total.duels++;
+      if (duel && r.won) { set.total.duels++; this.day('duels'); }
       this.strip(false);
       if (duel && this.net.mode) { this.award('Squad Up'); this.withFriend(); }
       if (duel && r.won) { this.award('Duelist'); if (!r.left && game.rounds > 1 && !game.lost) { this.award('Flawless'); this.tally('flawless'); } }
       if (set.total.games >= 20) this.award('Regular');
-      const best = !duel && (game.wave > set.best.wave || (game.wave === set.best.wave && me.score > set.best.score));
-      this.lastRun = { wave: game.wave || 1, score: me.score, guest: !duel && !this.account.key };
-      if (!duel) this.credit(this.lastRun);
+      const best = waves && (game.wave > set.best.wave || (game.wave === set.best.wave && me.score > set.best.score));
+      this.lastRun = { wave: game.wave || 1, score: me.score, guest: waves && !this.account.key };
+      if (waves) this.credit(this.lastRun);
       this.missions();
       this.save();
       this.offer = null;
@@ -675,7 +822,8 @@
         this.cover('over');
         /* On two phones the last round can turn into a draw a moment later. */
         const { won, lost } = game, even = !r.left && won === lost, up = r.left || won > lost;
-        if (duel) this.menu.result({ head: even ? 'A draw' : up ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : game.rounds > 1 ? `Rounds: you ${won}, ${rival} ${lost}.` : up ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : even ? 'You got each other.' : `${rival} got you.`, facts: [['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
+        if (team) { const a = game.points[game.side], b = game.points[1 - game.side], me2 = game.mySeat || { downs: 0 }; this.menu.result({ head: r.draw ? 'A draw' : r.won ? 'Your team wins' : 'They win', line: `${CS.TEAM.names[game.kind]}: ${a} to ${b}.`, facts: [['Takedowns', me.kills], ['Went down', this.run.downs || me2.downs], ...(game.kind === 'flag' ? [['Flags', this.run.flags]] : []), ['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], sides: [0, 1].map((k) => game.seats.filter((q) => (q.side === game.side) === !k).map((q) => ({ name: q.name, kills: q === game.mySeat ? me.kills : q.kills, me: q === game.mySeat }))), canShare: false }); }
+        else if (duel) this.menu.result({ head: even ? 'A draw' : up ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : game.rounds > 1 ? `Rounds: you ${won}, ${rival} ${lost}.` : up ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : even ? 'You got each other.' : `${rival} got you.`, facts: [['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
         else this.menu.result({ head: best && game.wave > 1 ? 'New best run' : `Wave ${game.wave || 1} got you`, line: best && game.wave > 1 ? `You reached wave ${game.wave}.` : `Your best is wave ${set.best.wave}, ${set.best.score.toLocaleString('en')} points.`, facts: [['Score', me.score], ['Kills', me.kills], ['Headshots', me.heads], ['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: true });
       };
       /* Time to see who got you. */
@@ -702,6 +850,7 @@
       let dt = clamp(raw, 0, 0.1);
       this.pace(raw);
       this.net.update(dt);
+      this.input.poll(dt);
       if (this.idle) { this.idleStep(dt); return; }
       const { game, me, view, input } = this, still = this.overlay && !this.net.mode && this.overlay !== 'over';
       if (still) { if (!this.dirty && this.overlay !== 'perks') return; dt = 0; this.dirty = false; }
@@ -722,9 +871,9 @@
       if (view.world.real) this.lookRound(dt);
       view.render(me.alive);
       if (this.overlay === 'perks') { $('perkclock').textContent = this.net.mode ? `Next wave in ${Math.max(0, Math.ceil(game.clock))}` : ''; if (still) return; }
-      const line = this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
+      const line = this.opt.mode === 'team' ? (game.kind === 'fight' ? `Team fight to ${game.goal}` : `First to ${game.goal} flags`) : this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
       if (this.stripOn && (this.stripFor -= dt) <= 0) this.strip(false);
-      this.hud.update({ me, game, view, dt, line, locked: this.locked, watch, back: this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : 'Click'} to see another friend` : '') : '' });
+      this.hud.update({ me, game, view, dt, line, locked: this.locked, watch, back: this.opt.mode === 'team' ? (game.phase === 'fight' && game.mySeat && game.mySeat.down ? 'Back in ' + Math.max(1, Math.ceil(game.mySeat.back)) : '') : this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : input.isPad ? 'Shoot' : 'Click'} to see another friend` : '') : '' });
     }
     /* Minutes played and metres walked. */
     wander(dt) {

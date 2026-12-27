@@ -47,6 +47,8 @@
       const { F, auth } = await CS.firebase();
       F.onAuthStateChanged(auth, (u) => this.became(u));
       addEventListener('online', () => this.sync());
+      /* Somebody may give you a gun while you play. */
+      setInterval(() => { if (this.uid && !document.hidden && performance.now() > (this.noGifts || 0)) this.gifts(); }, 45000);
     }
 
     /* ---------- whose progress is on the screen ---------- */
@@ -54,6 +56,7 @@
       const { app } = this, old = this.key ? this.guest : app.progress();
       this.guest = carry ? CS.tidySave({ look: old.look, loadout: old.loadout }) : old;
       this.key = key;
+      this.banned = store.get('cs2ban', '') === key;
       this.name = String(name || '').toLowerCase() === key ? name : key;
       this.top = null;
       store.set('cs2who', JSON.stringify({ key, name: this.name }));
@@ -67,6 +70,7 @@
     shed() {
       const old = this.guest;
       this.key = this.name = this.uid = '';
+      this.banned = false;
       this.guest = this.top = null;
       clearTimeout(this.later);
       store.set('cs2who', 'null');
@@ -139,7 +143,7 @@
       if (!open) url.searchParams.set('auth', await auth.currentUser.getIdToken());
       const stop = new AbortController(), t = setTimeout(() => stop.abort(), 12000);
       try {
-        const r = await fetch(url, { method, body: body && JSON.stringify(body), signal: stop.signal });
+        const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body), signal: stop.signal });
         if (!r.ok) throw Object.assign(new Error('The database said ' + r.status + ' to ' + path.split('/')[0]), { status: r.status });
         return await r.json();
       } finally { clearTimeout(t); }
@@ -150,7 +154,7 @@
       const { key, uid } = this;
       if (!uid) return;
       try {
-        const [save, row] = await Promise.all([this.ask('saves/' + uid), this.ask('board/' + key, { open: true })]);
+        const [save, row] = await Promise.all([this.ask('saves/' + uid), this.ask('board/' + key, { open: true }), this.gifts()]);
         if (this.uid !== uid) return;
         let far = null;
         try { far = save && JSON.parse(save.d); } catch (e) { /* start over from this phone */ }
@@ -168,7 +172,27 @@
       const { uid, key, name } = this, p = this.app.progress(), { best } = p, now = { '.sv': 'timestamp' }, d = JSON.stringify(CS.packSave({ ...p, when: this.when }));
       if (!uid || this.top === null) return;
       if (d !== this.sent) { await this.ask('saves/' + uid, { method: 'PUT', body: { d, t: now } }); if (this.uid === uid) this.sent = d; }
-      if (best.score > this.top) { await this.ask('board/' + key, { method: 'PUT', body: { n: name, s: best.score, w: Math.max(1, best.at), t: now } }); if (this.uid === uid) this.top = best.score; }
+      if (best.score > this.top && !this.banned) { await this.ask('board/' + key, { method: 'PUT', body: { n: name, s: best.score, w: Math.max(1, best.at), t: now } }); if (this.uid === uid) this.top = best.score; }
+    }
+
+    /* ---------- gifts from an admin, and whether this account may still play ---------- */
+    async gifts() {
+      const { uid, key, name } = this;
+      if (!uid) return;
+      try {
+        const [all, out] = await Promise.all(['gifts/' + key, 'bans/' + key].map((p) => this.ask(p)));
+        if (this.uid !== uid) return;
+        this.app.gifts(all || {});
+        if (Boolean(out) !== this.banned) {
+          this.banned = Boolean(out);
+          store.set('cs2ban', out ? key : '');
+          this.app.thrownOut();
+          /* Back again, and back on the leaderboard. */
+          if (!out) { clearTimeout(this.again); this.again = setTimeout(() => this.sync(), 500); }
+        }
+        /* So that an admin can find you in the list of players. */
+        if (this.shown !== key) { this.shown = key; await this.ask('people/' + key, { method: 'PUT', body: { n: name, t: { '.sv': 'timestamp' } } }); }
+      } catch (e) { if (e.status) this.noGifts = performance.now() + 600000; }
     }
 
     /* ---------- the leaderboard ---------- */

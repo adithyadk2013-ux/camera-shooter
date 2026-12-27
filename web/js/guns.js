@@ -415,12 +415,49 @@
     ],
   };
 
+  /* ================= parts you can buy ================= */
+
+  /* The magazines that get longer. */
+  const LONGER = ['rifle', 'sniper', 'pistol', 'uzi', 'lmg', 'burst', 'arx', 'twin'];
+  /* Puts a scope and a silencer on a gun that was just built. Gives back their shape, or nothing. */
+  function addParts(id, b, on = {}) {
+    if (!b.muzzle) return null;
+    const k = new CS.Sculpt(), small = CS.WEAPONS[id].slot === 'secondary';
+    let any = false;
+    if (on.scope && !CS.WEAPONS[id].glass) {
+      /* It sits on the highest spot above the trigger. */
+      let top = 0.03;
+      for (const part of [b.body, b.drum ? null : b.slide]) if (part) { const g = part.geometry(), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.022 && p.getZ(i) > -0.13 && p.getZ(i) < 0.03) top = Math.max(top, p.getY(i)); g.dispose(); }
+      const s = small ? 0.8 : 1, y = top + 0.026 * s, z = small ? -0.02 : -0.045;
+      for (const q of [0.03, -0.045]) k.box(0.016 * s, 0.024 * s + 0.004, 0.016, { at: [0, y - 0.018 * s, z + q * s], bevel: 0.002, ...BLACK });
+      pipe(k, 0.0125 * s, z + 0.06 * s, z - 0.075 * s, y, BLACK);
+      k.loft([[0, 0.0125 * s, 0.0125 * s], [0.02 * s, 0.019 * s, 0.019 * s], [0.055 * s, 0.0195 * s, 0.0195 * s]], { at: [0, y, z - 0.075 * s], rot: [-Math.PI / 2, 0, 0], seg: 14, open: 'top', ...BLACK });
+      k.loft([[0, 0.0125 * s, 0.0125 * s], [0.014 * s, 0.0165 * s, 0.0165 * s], [0.034 * s, 0.0165 * s, 0.0165 * s]], { at: [0, y, z + 0.06 * s], rot: [Math.PI / 2, 0, 0], seg: 14, open: 'top', ...BLACK });
+      k.can(0.0175 * s, 0.0175 * s, 0.003, { at: [0, y, z - 0.122 * s], rot: [Math.PI / 2, 0, 0], color: '#8a2a1e', rough: 0.05, metal: 0.6, seg: 14 });
+      k.can(0.0148 * s, 0.0148 * s, 0.003, { at: [0, y, z + 0.087 * s], rot: [Math.PI / 2, 0, 0], color: '#16323a', rough: 0.05, metal: 0.6, seg: 14 });
+      k.can(0.008 * s, 0.008 * s, 0.014 * s, { at: [0, y + 0.017 * s, z - 0.01 * s], ...SILVER, seg: 9 });
+      any = true;
+    }
+    if (on.quiet) {
+      const [, y, z] = b.muzzle, r = small ? 0.0165 : id === 'shotgun' ? 0.0235 : 0.0195, len = small ? 0.12 : 0.17;
+      for (const x of b.twin ? [0, b.twin] : [0]) k.place({ at: [x, 0, 0] }, () => {
+        pipe(k, r, z + 0.022, z - len, y, BLACK);
+        for (let i = 0; i < 4; i++) pipe(k, r * 1.05, z - len * (0.2 + i * 0.2), z - len * (0.2 + i * 0.2) - 0.006, y, { ...BLACK, dim: 0.6 });
+        pipe(k, r * 0.5, z - len, z - len - 0.002, y, { color: '#070808', rough: 1 });
+      });
+      b.muzzle = [b.muzzle[0], y, z - len];
+      b.quiet = b.hushed = true;
+      any = true;
+    }
+    return any ? k : null;
+  }
+
   /* How long one swing takes. */
   const TIME = { katana: 0.46, knife: 0.3 };
   CS.forge = { BUILD, KIT, SWINGS, TIME, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER };
 
   /* A picture of each weapon for the menus, taken with the real models. */
-  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS, paint = '') {
+  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS, paint = '', parts = {}) {
     const W = 520, H = 230, out = {}, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.05, 30), stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c', ground: CS.PAINTS[paint] || '' });
     const key = new T.DirectionalLight('#fff4e2', 3.4), back = new T.DirectionalLight('#cfe2ea', 1.7), paper = document.createElement('canvas'), g = paper.getContext('2d');
     key.position.set(-2, 3, 2.4); back.position.set(2.5, 1, -3);
@@ -430,9 +467,12 @@
     renderer.setSize(W, H, false);
     for (const id of ids) {
       bare = true;
-      const kit = KIT[id], b = coat(paint, kit || BUILD[id]), root = new T.Group();
+      const kit = KIT[id], b = coat(paint, kit || BUILD[id]), root = new T.Group(), more = kit || !parts[id] ? null : addParts(id, b, parts[id]);
       bare = false;
-      for (const part of kit ? ['item'] : ['body', 'mag', 'slide']) if (b[part] && b[part].geometry) { const m = new T.Mesh(b[part].geometry(), stuff); if (part === 'slide' && b.drum) m.position.set(...b.drum); root.add(m); }
+      if (more) root.add(new T.Mesh(more.geometry(), stuff));
+      for (const part of kit ? ['item'] : ['body', 'mag', 'slide']) if (b[part] && b[part].geometry) { const m = new T.Mesh(b[part].geometry(), stuff); if (part === 'mag' && parts[id] && parts[id].mag && LONGER.includes(id)) m.scale.y = 1 + 0.24 * parts[id].mag; if (part === 'slide' && b.drum) m.position.set(...b.drum); root.add(m); }
+      /* Two of a kind lie next to each other. */
+      if (b.pair) { const m = new T.Mesh(b.body.geometry(), stuff); m.position.set(0.075, -0.055, -0.02); m.rotation.z = -0.34; root.add(m); }
       const turn = new T.Group();
       turn.add(root);
       root.rotation.y = kit ? 0.5 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : 0.2);
@@ -457,8 +497,10 @@
   };
 
   CS.Arms = class Arms {
-    constructor(color, paint = '') {
+    /* parts: what is on each gun, such as { rifle: { scope: 1, mag: 2 } }. */
+    constructor(color, paint = '', parts = {}) {
       sleeve = color || sleeve;
+      this.parts = parts;
       this.paint = CS.PAINTS[paint] ? paint : '';
       this.scene = new T.Scene();
       this.camera = new T.PerspectiveCamera(54, 1, 0.01, 6);
@@ -505,6 +547,9 @@
       const b = coat(this.paint, BUILD[id]), g = { id, spec: b, root: new T.Group(), parts: {} };
       for (const part of ['body', 'mag', 'slide', 'left']) if (b[part]) { const m = new T.Mesh(b[part].geometry(), this.stuff); m.frustumCulled = false; g.root.add(m); g.parts[part] = m; }
       if (b.drum) g.parts.slide.position.set(...b.drum);
+      const on = this.parts[id], more = on && addParts(id, b, on);
+      if (more) { const m = new T.Mesh(more.geometry(), this.stuff); m.frustumCulled = false; g.root.add(m); g.parts.more = m; }
+      if (on && on.mag && g.parts.mag && LONGER.includes(id)) g.parts.mag.scale.y = 1 + 0.24 * on.mag;
       g.root.visible = false;
       this.root.add(g.root);
       return (this.guns[id] = g);
@@ -725,28 +770,34 @@
     }
 
     poseMelee(g, id, dt, { bobX, bobY, calm, low, narrow }) {
-      const spec = g.spec, len = TIME[id] || 0.4, at = v3(spec.at), lie = v3(spec.lie);
-      at.x *= narrow;
+      const spec = g.spec, len = TIME[id] || 0.4, both = spec.pair;
       this.swing += dt;
-      const q = this.swing / len, rest = { p: at.clone(), d: lie.clone().normalize() };
-      let edge = new T.Vector3(-0.35, -0.35, -1), pos = rest.p, dir = rest.d;
-      if (q < 1) {
-        const keys = [[0, rest.p, rest.d], ...SWINGS[id][this.swingN].map(([k, a, b]) => [k, v3(a).setX(a[0] * narrow), v3(b).normalize()]), [1, rest.p, rest.d]];
-        const look = (k) => { let i = 0; while (i < keys.length - 2 && k > keys[i + 1][0]) i++; const a = keys[i], b = keys[i + 1], f = clamp((k - a[0]) / (b[0] - a[0]), 0, 1), e = i === keys.length - 2 || i === 0 ? f * f * (3 - 2 * f) : f; return { p: a[1].clone().lerp(b[1], e), d: a[2].clone().lerp(b[2], e).normalize() }; };
-        const n = look(q), m = look(Math.max(0, q - 0.04)), move = n.d.clone().sub(m.d), w = bump(q, 0.1, 0.22, 0.62, 0.85);
-        pos = n.p; dir = n.d;
-        if (move.lengthSq() > 1e-6) edge.lerp(move.normalize(), w);
-      }
-      /* Blade up its own y, cutting edge along -z. */
-      const Y = dir, Z = edge.multiplyScalar(-1);
-      Z.addScaledVector(Y, -Z.dot(Y)).normalize();
-      const X = new T.Vector3().crossVectors(Y, Z);
-      g.root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(X, Y, Z));
-      g.root.position.set(pos.x + bobX - this.swayX * 0.35, pos.y + bobY + calm - low + this.swayY * 0.3, pos.z);
+      const now = this.swing / len, busy = both ? spec.hands[this.swingN] || [1] : [1];
+      /* Where a blade is: up its own y, cutting edge along -z. side -1 is the left hand, the right one in a mirror. */
+      const lay = (side) => {
+        const q = busy.includes(side) ? now : 9, wide = narrow * side, turn = (a) => { const v = v3(a); v.x *= side; return v.normalize(); };
+        const rest = { p: v3(spec.at), d: turn(spec.lie) };
+        rest.p.x *= wide;
+        const edge = new T.Vector3(-0.35 * side, -0.35, -1);
+        let pos = rest.p, dir = rest.d;
+        if (q < 1) {
+          const keys = [[0, rest.p, rest.d], ...SWINGS[id][this.swingN % SWINGS[id].length].map(([k, a, b]) => [k, v3(a).setX(a[0] * wide), turn(b)]), [1, rest.p, rest.d]];
+          const look = (k) => { let i = 0; while (i < keys.length - 2 && k > keys[i + 1][0]) i++; const a = keys[i], b = keys[i + 1], f = clamp((k - a[0]) / (b[0] - a[0]), 0, 1), e = i === keys.length - 2 || i === 0 ? f * f * (3 - 2 * f) : f; return { p: a[1].clone().lerp(b[1], e), d: a[2].clone().lerp(b[2], e).normalize() }; };
+          const n = look(q), m = look(Math.max(0, q - 0.04)), move = n.d.clone().sub(m.d), w = bump(q, 0.1, 0.22, 0.62, 0.85);
+          pos = n.p; dir = n.d;
+          if (move.lengthSq() > 1e-6) edge.lerp(move.normalize(), w);
+        }
+        const Y = dir, Z = edge.multiplyScalar(-1);
+        Z.addScaledVector(Y, -Z.dot(Y)).normalize();
+        return new T.Matrix4().makeBasis(new T.Vector3().crossVectors(Y, Z), Y, Z).setPosition(pos.x + bobX * (side < 0 ? 0.8 : 1) - this.swayX * 0.35, pos.y + bobY + calm - low + this.swayY * 0.3, pos.z);
+      };
+      const right = lay(1), other = both ? g.parts.left : null;
+      right.decompose(g.root.position, g.root.quaternion, g.root.scale);
+      if (other) { other.matrixAutoUpdate = false; other.matrix.copy(right).invert().multiply(lay(-1)); }
       g.root.updateMatrixWorld(true);
-      spec.wrists.forEach((w, i) => this.reach(i, w, g.root, i ? [-0.3 * narrow, -0.5, 0.02] : [0.36 * narrow, -0.5, 0.05]));
-      const tr = this.trail;
-      if (q > 0.12 && q < 0.72) tr.list.unshift([new T.Vector3(0, spec.blade[0] + (spec.blade[1] - spec.blade[0]) * 0.35, -0.012).applyMatrix4(g.root.matrixWorld), new T.Vector3(0, spec.blade[1], -0.004).applyMatrix4(g.root.matrixWorld)]);
+      spec.wrists.forEach((w, i) => this.reach(i, w, i && other ? other : g.root, i ? [-(other ? 0.36 : 0.3) * narrow, -0.5, other ? 0.05 : 0.02] : [0.36 * narrow, -0.5, 0.05]));
+      const tr = this.trail, tip = other && !busy.includes(1) ? other : g.root;
+      if (now > 0.12 && now < 0.72) tr.list.unshift([new T.Vector3(0, spec.blade[0] + (spec.blade[1] - spec.blade[0]) * 0.35, -0.012).applyMatrix4(tip.matrixWorld), new T.Vector3(0, spec.blade[1], -0.004).applyMatrix4(tip.matrixWorld)]);
       else if (tr.list.length) tr.list.pop();
       tr.list.length = Math.min(tr.list.length, tr.n);
       this.drawTrail();

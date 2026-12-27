@@ -8,9 +8,10 @@
   CS.AWARDS = [
     ['First Blood', 'Beat your first enemy'], ['Squad Up', 'Play with a friend'], ['Survivor', 'Reach wave 5'], ['Night Shift', 'Reach wave 10'],
     ['Headhunter', '10 headshots in one game'], ['Slayer', '50 kills in one game'], ['Unstoppable', '20 kills in a row without being hit'], ['Not a Scratch', 'Clear wave 3 or later without being hit'],
-    ['Boss Down', 'Beat the Scrap Titan'], ['Big Bang', 'Beat 5 enemies with one blast'], ['Roof Party', 'Beat 10 enemies from up high in one game'], ['Blade Master', '15 kills with a blade in one game'],
+    ['Boss Down', 'Beat a boss'], ['Big Bang', 'Beat 5 enemies with one blast'], ['Roof Party', 'Beat 10 enemies from up high in one game'], ['Blade Master', '15 kills with a blade in one game'],
     ['Duelist', 'Win a duel'], ['Flawless', 'Win a duel without losing a round'], ['Regular', 'Play 20 games'], ['New Toy', 'Unlock a new gun'], ['Collector', 'Unlock the Uzi, the crossbow, the machine gun and the ray gun'],
     ['Shopper', 'Buy something in the shop'], ['Big Spender', 'Own 10 things from the shop'], ['World Tour', 'Clear a wave on all six maps'], ['Deep Freeze', 'Freeze 5 enemies with one bomb'], ['Hundred Club', 'Finish 100 missions'], ['ARX Legend', 'Unlock the ARX'],
+    ['Big Game Hunter', 'Beat the boss of every map'], ['Team Player', 'Win a team battle'], ['Flag Runner', 'Bring home 3 flags in one battle'], ['Gunsmith', 'Put 10 parts on your guns'], ['Full Day', 'Finish all three missions of a day'],
   ];
   CS.awardsIn = (got) => CS.AWARDS.filter(([name]) => got.includes(name)).length;
 
@@ -28,6 +29,8 @@
     'streak', 'spree', 'aces', 'rounds', 'flawless', 'onarena', 'onstation', 'ondesert', 'onneon',
     'onmoon', 'onjungle', 'heals', 'slides', 'slick',
   ];
+  /* The same again, from version 2.6 on: see LATER WORDS below. */
+  CS.LATER = ['teams', 'takedowns', 'flags', 'dailies', 'bossarena', 'bossstation', 'bossdesert', 'bossneon', 'bossmoon', 'bossjungle', 'daggers'];
   /* These keep the best there was. Everything else adds up. */
   CS.MOST = ['blast', 'streak', 'spree', 'aces'];
 
@@ -38,10 +41,11 @@
   CS.MISSIONS = {
     uzi: [{ k: 'kills', n: 75, text: 'Beat 75 enemies' }, { k: 'heads', n: 25, text: 'Make 25 headshots' }, { k: 'wave', n: 4, text: 'Reach wave 4' }],
     crossbow: [{ k: 'sniper', n: 30, text: 'Beat 30 enemies with the sniper' }, { k: 'blades', n: 20, text: 'Beat 20 enemies with a blade' }, { k: 'duels', n: 3, text: 'Win 3 duels' }],
-    lmg: [{ k: 'high', n: 30, text: 'Beat 30 enemies while standing on something' }, { k: 'blast', n: 4, text: 'Beat 4 enemies with one blast' }, { k: 'boss', n: 1, text: 'Beat the Scrap Titan in wave 5' }],
+    lmg: [{ k: 'high', n: 30, text: 'Beat 30 enemies while standing on something' }, { k: 'blast', n: 4, text: 'Beat 4 enemies with one blast' }, { k: 'boss', n: 1, text: 'Beat the boss in wave 5' }],
     raygun: [{ k: 'drones', n: 30, text: 'Shoot down 30 drones' }, { k: 'kills', n: 500, text: 'Beat 500 enemies' }, { k: 'wave', n: 10, text: 'Reach wave 10' }],
     gold: [{ k: 'awards', n: 10, text: 'Earn 10 awards' }],
     arx: [{ k: 'kills', n: 500000, text: 'Beat 500,000 enemies' }],
+    daggers: [{ k: 'jumps', n: 150, text: 'Jump 150 times' }, { k: 'blades', n: 40, text: 'Beat 40 enemies with a blade' }, { k: 'air', n: 10, text: 'Beat 10 enemies while you are in the air' }],
   };
   const GUN_COINS = 75;
 
@@ -68,7 +72,8 @@
     row('foes', 'runners', 'Runners', 'Beat {n} runners', [20, 100, 400, 1500]),
     row('foes', 'drones', 'Drones', 'Shoot down {n} drones', [20, 100, 400, 1500]),
     row('foes', 'brutes', 'Brutes', 'Beat {n} brutes', [10, 50, 200, 750]),
-    row('foes', 'boss', 'Scrap Titan', 'Beat the Scrap Titan {n} times', [2, 5, 15, 50], [100, 200, 500, 1500]),
+    row('foes', 'boss', 'The big ones', 'Beat {n} bosses', [2, 5, 15, 50], [100, 200, 500, 1500]),
+    ...CS.PLACES.map((id) => row('foes', 'boss' + id, CS.BOSSES[id].name, `Beat the ${CS.BOSSES[id].name} {n} times`, [1, 5, 20], [100, 250, 800])),
     row('skill', 'heads', 'Sharp eye', 'Make {n} headshots', [50, 250, 1000, 4000]),
     row('skill', 'aces', 'Head after head', 'Make {n} headshots in one game', [5, 15, 30, 60]),
     row('skill', 'spree', 'Busy day', 'Beat {n} enemies in one game', [25, 60, 120, 250]),
@@ -90,6 +95,11 @@
     row('play', 'duels', 'Duels', 'Win {n} duels', [1, 5, 20, 75], [50, 150, 400, 1200]),
     row('play', 'rounds', 'Round by round', 'Win {n} duel rounds', [5, 25, 100, 350]),
     row('play', 'flawless', 'Five nil', 'Win {n} duels without losing a round', [1, 5, 20], [60, 200, 600]),
+    row('play', 'teams', 'Team battles', 'Win {n} team battles', [1, 5, 20, 75], [80, 200, 500, 1500]),
+    row('play', 'takedowns', 'Takedowns', 'Beat {n} players in team battles', [10, 50, 200, 800]),
+    row('play', 'flags', 'Flag runner', 'Bring home {n} flags', [1, 10, 40, 150], [50, 150, 400, 1200]),
+    row('play', 'dailies', 'Day by day', 'Finish {n} daily missions', [3, 15, 60, 200], [60, 150, 400, 1200]),
+    row('play', 'parts', 'Gunsmith', 'Put {n} parts on your guns', [1, 5, 15, 40], [50, 150, 400, 1200]),
     row('play', 'friends', 'Together', 'Play {n} games with a friend', [1, 5, 20, 75]),
     row('play', 'games', 'One more go', 'Play {n} games', [5, 25, 100, 400]),
     row('play', 'minutes', 'Night owl', 'Play for {n} minutes', [15, 60, 300, 1200]),
@@ -99,11 +109,11 @@
     row('play', 'awards', 'Trophy shelf', 'Earn {n} awards', [3, 8, 15], [100, 250, 750]),
     row('play', 'owned', 'Good customer', 'Own {n} things from the shop', [1, 5, 15, 30], [30, 100, 300, 1000]),
   ];
-  CS.ROWS.forEach((r) => { r.say = (n) => r.text.replace('{n}', num(n)); });
+  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} parts', 'a part') : r.text).replace('{n}', num(n)); });
   CS.MISSION_COUNT = CS.ROWS.reduce((s, r) => s + r.ns.length, 0) + Object.values(CS.MISSIONS).reduce((s, l) => s + l.length, 0);
 
   /* Every number a mission can ask for. save: { best, total, tally, more, own, got } */
-  const have = (save) => ({ ...save.more, ...save.tally, ...save.total, wave: save.best.wave, awards: CS.awardsIn(save.got), owned: (save.own || []).length });
+  const have = (save) => ({ ...save.more, ...save.tally, ...save.total, wave: save.best.wave, awards: CS.awardsIn(save.got), owned: (save.own || []).length, parts: CS.partCount(save.parts) });
   /* How far along each mission of a gun is. */
   CS.progressOf = (id, save) => {
     const all = have(save);
@@ -113,6 +123,55 @@
   /* How many of each row are done, and how far along the next one is. */
   CS.rowsOf = (save) => { const all = have(save); return CS.ROWS.map((r) => { const at = all[r.k] || 0, done = r.ns.filter((n) => at >= n).length; return { ...r, at, done, next: r.ns[done] }; }); };
   CS.missionsDone = (save) => CS.rowsOf(save).reduce((s, r) => s + r.done, 0) + CS.EARNED.reduce((s, id) => s + CS.progressOf(id, save).filter((m) => m.done).length, 0);
+
+  /* ================= missions of the day ================= */
+
+  /* Three every day, the same three for everybody: a quick one, a middle one and a hard one.
+     k is what is counted, from the lists above, but only what you do on the day itself.       */
+  const EVERYDAY = [
+    [['kills', 25, 'Beat 25 enemies'], ['zombies', 20, 'Beat 20 zombies'], ['heads', 10, 'Make 10 headshots'], ['jumps', 30, 'Jump 30 times'], ['slides', 15, 'Slide 15 times'], ['metres', 600, 'Walk 600 metres'], ['boxes', 6, 'Pick up 6 things'], ['waves', 4, 'Clear 4 waves'], ['games', 2, 'Play 2 games'], ['perks', 3, 'Choose 3 upgrades'], ['runners', 8, 'Beat 8 runners']],
+    [['rifle', 40, 'Beat 40 enemies with the rifle'], ['shotgun', 40, 'Beat 40 enemies with the shotgun'], ['sniper', 25, 'Beat 25 enemies with the sniper'], ['pistol', 30, 'Beat 30 enemies with the pistol'], ['revolver', 25, 'Beat 25 enemies with the revolver'], ['katana', 20, 'Beat 20 enemies with the katana'], ['knife', 20, 'Beat 20 enemies with the knife'], ['grenade', 8, 'Beat 8 enemies with grenades'], ['heads', 30, 'Make 30 headshots'], ['drones', 12, 'Shoot down 12 drones'], ['high', 25, 'Beat 25 enemies while standing on something'], ['far', 15, 'Beat 15 enemies from 15 metres or more'], ['close', 15, 'Beat 15 enemies within arm\'s reach'], ['streak', 15, 'Beat 15 enemies in a row without being hit'], ['takedowns', 8, 'Beat 8 players in team battles'], ...CS.PLACES.map((id) => ['on' + id, 3, `Clear 3 waves ${CS.MAPS[id].where}`])],
+    [['boss', 1, 'Beat a boss'], ['duels', 2, 'Win 2 duels'], ['teams', 1, 'Win a team battle'], ['flags', 3, 'Bring home 3 flags'], ['clean', 3, 'Clear 3 waves without being hit'], ['wave', 6, 'Reach wave 6'], ['blast', 4, 'Beat 4 enemies with one blast'], ['spree', 60, 'Beat 60 enemies in one game'], ['air', 12, 'Beat 12 enemies while you are in the air'], ['slick', 12, 'Beat 12 enemies while you slide'], ['barrel', 8, 'Beat 8 enemies with exploding barrels'], ['brutes', 8, 'Beat 8 brutes']],
+  ];
+  const DAY_PAY = [60, 120, 200];
+  CS.DAY_BONUS = 150;
+  /* A number for each day, which changes at midnight where you are. */
+  CS.today = (now = Date.now()) => Math.floor((now - new Date(now).getTimezoneOffset() * 60000) / 864e5);
+  const days = new Map();
+  CS.dailies = (day) => {
+    if (!(day > 0)) return [];
+    if (!days.has(day)) {
+      const taken = new Set();
+      days.set(day, EVERYDAY.map((pool, i) => {
+        /* Each list is gone through in a shuffled order, so nothing comes back until all of it has had its day. */
+        const n = pool.length, r = CS.random(Math.floor(day / n) * 97 + i * 31 + 5), order = pool.map((_, j) => j);
+        for (let j = n - 1; j > 0; j--) { const q = Math.floor(r() * (j + 1)); [order[j], order[q]] = [order[q], order[j]]; }
+        let at = day % n;
+        while (taken.has(pool[order[at]][0])) at = (at + 1) % n;
+        const [k, most, text] = pool[order[at]];
+        taken.add(k);
+        return { k, n: most, text, coins: DAY_PAY[i] };
+      }));
+      if (days.size > 40) days.delete(days.keys().next().value);
+    }
+    return days.get(day);
+  };
+  /* daily: { d: the day, p: how far along each of the three is, base: coins from all the days before } */
+  const NO_DAY = () => ({ d: 0, p: [0, 0, 0], base: 0 });
+  CS.dailyCoins = (q) => {
+    if (!q) return 0;
+    const done = CS.dailies(q.d).map((m, i) => (q.p[i] >= m.n ? m.coins : 0));
+    return q.base + done.reduce((a, b) => a + b, 0) + (done.length && done.every(Boolean) ? CS.DAY_BONUS : 0);
+  };
+  /* A new day starts at nothing, and keeps the coins of the old one. */
+  CS.dayFor = (q, day = CS.today()) => (q && q.d >= day ? q : { d: day, p: [0, 0, 0], base: CS.dailyCoins(q) });
+  const PEAK = [...CS.MOST, 'wave'];
+  /* Count something towards today's three. Gives back the new state, and which ones that finished. */
+  CS.countDay = (q, k, n = 1) => {
+    const news = [], p = CS.dailies(q.d).map((m, i) => { const was = q.p[i], now = m.k !== k ? was : Math.min(m.n, PEAK.includes(k) ? Math.max(was, n) : was + n); if (was < m.n && now >= m.n) news.push(m); return now; });
+    return { daily: { ...q, p }, news, all: news.length > 0 && CS.dailies(q.d).every((m, i) => p[i] >= m.n) };
+  };
+  const meetDays = (a, b) => { if (a.d === b.d) return { d: a.d, p: a.p.map((v, i) => Math.max(v, b.p[i])), base: Math.max(a.base, b.base) }; const [old, now] = a.d < b.d ? [a, b] : [b, a]; return { ...now, base: Math.max(now.base, CS.dailyCoins(old)) }; };
 
   /* ================= the shop ================= */
 
@@ -133,20 +192,26 @@
     { id: 'j-camo', kind: 'jacket', price: 250, name: 'Camo jacket', look: 8 }, { id: 'j-ice', kind: 'jacket', price: 350, name: 'Ice jacket', look: 9 }, { id: 'j-fire', kind: 'jacket', price: 500, name: 'Fire jacket', look: 10 },
     { id: 'j-neon', kind: 'jacket', price: 900, name: 'Neon jacket', look: 11 }, { id: 'j-space', kind: 'jacket', price: 1300, name: 'Space suit', look: 12 }, { id: 'j-gold', kind: 'jacket', price: 4000, name: 'Gold jacket', look: 13 },
   ];
-  CS.KINDS = [['gun', 'Guns'], ['blade', 'Blades'], ['gadget', 'Gadgets'], ['gear', 'Gear'], ['paint', 'Paint'], ['jacket', 'Jackets']];
+  CS.KINDS = [['gun', 'Guns'], ['part', 'Upgrades'], ['blade', 'Blades'], ['gadget', 'Gadgets'], ['gear', 'Gear'], ['paint', 'Paint'], ['jacket', 'Jackets']];
   CS.good = (id) => CS.GOODS.find((g) => g.id === id);
   CS.goodName = (g) => g.name || CS.WEAPONS[g.id].name;
   const FREE_LOOKS = 8;
   CS.looksOf = (own) => [...Array(FREE_LOOKS).keys(), ...CS.GOODS.filter((g) => g.look !== undefined && own.includes(g.id)).map((g) => g.look)];
   /* Every weapon that is not there from the start but is yours now: unlocked with missions, or bought. */
-  CS.openGuns = (save) => [...CS.earnedGuns(save), ...CS.WEAPON_IDS.filter((id) => CS.WEAPONS[id].shop && save.own.includes(id))];
+  CS.openGuns = (save) => { const mine = CS.earnedGuns(save), given = save.given || []; return [...mine, ...CS.WEAPON_IDS.filter((id) => !mine.includes(id) && ((CS.WEAPONS[id].shop && save.own.includes(id)) || given.includes(id)))]; };
+
+  /* The next step of a part for a gun, or nothing when it is all there: { part, level, price, text } */
+  CS.nextPart = (save, gun, id) => { const part = CS.PARTS.find((q) => q.id === id), level = ((save.parts || {})[gun] || {})[id] || 0; return CS.takes(gun, id) && level < part.price.length ? { part, level: level + 1, price: part.price[level], text: part.text[level] } : null; };
+  const paidFor = (parts = {}) => Object.values(parts).reduce((s, on) => s + CS.PARTS.reduce((t, q) => t + q.price.slice(0, on[q.id] || 0).reduce((a, b) => a + b, 0), 0), 0);
+  CS.partCount = (parts = {}) => Object.values(parts).reduce((s, on) => s + Object.values(on).reduce((a, b) => a + b, 0), 0);
 
   /* Coins are worked out, never stored: what you did, minus what you bought. So playing on two phones
      can never lose or double them, and everybody starts with coins for what they did before there was a shop. */
-  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + CS.awardsIn(save.got) * 100
+  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + CS.awardsIn(save.got) * 100
     + CS.EARNED.reduce((s, id) => s + CS.progressOf(id, save).filter((m) => m.done).length * GUN_COINS, 0)
+    + CS.dailyCoins(save.daily)
     + CS.rowsOf(save).reduce((s, r) => s + r.coins.slice(0, r.done).reduce((a, b) => a + b, 0), 0);
-  CS.spentCoins = (save) => save.own.reduce((s, id) => s + CS.good(id).price, 0);
+  CS.spentCoins = (save) => save.own.reduce((s, id) => s + CS.good(id).price, 0) + paidFor(save.parts);
   CS.coins = (save) => Math.max(0, CS.earnedCoins(save) - CS.spentCoins(save));
 
   /* ================= saving ================= */
@@ -160,6 +225,32 @@
   const ABC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_', PER = 9;
   const digit = (n) => ABC[n & 63], value = (c) => Math.max(0, ABC.indexOf(c));
   const four = (n) => digit(n >> 18) + digit(n >> 12) + digit(n >> 6) + digit(n), unfour = (s) => (value(s[0]) << 18) + (value(s[1]) << 12) + (value(s[2]) << 6) + value(s[3]);
+  /* LATER WORDS: what came with version 2.6. Version 2.5 throws away a word with ~ that it does not know, but keeps
+     everything else in that list, so these start with +. +p is the parts of each gun, +0 and up what is counted, +d the
+     missions of the day. After an old app has been at it there can be two of one kind: the best of both counts.          */
+  const partsOf = (on = {}) => (on.scope ? 1 : 0) | (on.quiet ? 2 : 0) | ((on.mag || 0) << 2) | ((on.power || 0) << 4);
+  const tidyParts = (id, on) => Object.fromEntries(CS.PARTS.filter((q) => CS.takes(id, q.id)).map((q) => [q.id, Math.min(q.price.length, count(on && on[q.id]))]).filter(([, n]) => n));
+  const later = (p) => {
+    const words = [], parts = CS.TUNED.map((id) => digit(partsOf((p.parts || {})[id]))).join('').replace(/0+$/, ''), q = p.daily;
+    if (parts) words.push('+p' + parts);
+    for (let i = 0; i * PER < CS.LATER.length; i++) { const some = CS.LATER.slice(i * PER, (i + 1) * PER).map((k) => p.more[k] || 0); if (some.some(Boolean)) words.push('+' + i + some.map(four).join('').replace(/0+$/, '')); }
+    if (q && (q.d || q.base)) words.push('+d' + [q.d, ...q.p, q.base].map((v) => v.toString(36)).join('.'));
+    return words;
+  };
+  const unlater = (s, words) => {
+    for (const w of words) {
+      const body = w.slice(2);
+      if (w[1] === 'p') CS.TUNED.forEach((id, i) => { const v = value(body[i] || '0'), was = s.parts[id] || {}, on = tidyParts(id, { scope: v & 1, quiet: (v >> 1) & 1, mag: (v >> 2) & 3, power: (v >> 4) & 3 }); if (v) s.parts[id] = Object.fromEntries(CS.PARTS.map((q) => [q.id, Math.max(was[q.id] || 0, on[q.id] || 0)]).filter(([, n]) => n)); });
+      else if (w[1] === 'd') s.daily = meetDays(s.daily, tidyDay(((v) => ({ d: v[0], p: v.slice(1, 4), base: v[4] }))(body.split('.').map((v) => parseInt(v, 36)))));
+      else if (/\d/.test(w[1])) for (let i = 0; i < PER; i++) { const k = CS.LATER[+w[1] * PER + i]; if (k) s.more[k] = Math.max(s.more[k], count(unfour((body.slice(i * 4, i * 4 + 4) + '0000').slice(0, 4)))); }
+    }
+  };
+  /* A day that has not come yet is a phone with a wrong clock: its coins count, its missions do not. */
+  const tidyDay = (q) => {
+    if (!q || typeof q !== 'object') return NO_DAY();
+    const p = Array.isArray(q.p) ? q.p : [], s = { d: count(q.d), p: [0, 1, 2].map((i) => count(p[i])), base: Math.min(count(q.base), 1e6) };
+    return s.d > CS.today() + 1 ? { ...NO_DAY(), base: CS.dailyCoins(s) } : s;
+  };
   const WEAR = CS.SLOTS.map((s) => s.id);
   CS.packSave = (p) => {
     const words = [], bits = [];
@@ -167,8 +258,8 @@
     if (bits.length) words.push('~o' + Array.from(bits, (b) => digit(b || 0)).join(''));
     for (let i = 0; i * PER < CS.MORE.length; i++) { const some = CS.MORE.slice(i * PER, (i + 1) * PER).map((k) => p.more[k] || 0); if (some.some(Boolean)) words.push('~' + i + some.map(four).join('').replace(/0+$/, '')); }
     words.push('~w' + WEAR.map((s) => digit(CS.WEAPON_IDS.indexOf(p.loadout[s]))).join('') + digit(p.look) + digit(CS.GOODS.findIndex((g) => g.id === p.paint) + 1) + Math.round(p.when || 0).toString(36));
-    const { own, more, paint, ...old } = p;
-    return { ...old, look: p.look % FREE_LOOKS, got: [...words, ...p.got] };
+    const { own, more, paint, parts, daily, given, ...old } = p;
+    return { ...old, look: p.look % FREE_LOOKS, got: [...words, ...later(p), ...p.got] };
   };
   const unpack = (s, words, p) => {
     for (const w of words) {
@@ -186,14 +277,19 @@
       best: { wave: count(best.wave), score: count(best.score), at: count(best.at) || count(best.wave) },
       total: { kills: count(total.kills), duels: count(total.duels), games: count(total.games) },
       tally: Object.fromEntries(CS.TALLY.map((k) => [k, count(tally[k])])),
-      more: Object.fromEntries(CS.MORE.map((k) => [k, count(more[k])])),
+      more: Object.fromEntries([...CS.MORE, ...CS.LATER].map((k) => [k, count(more[k])])),
       own: Array.isArray(p.own) ? p.own.filter((id) => CS.good(id)) : [],
-      got: [...new Set(words.filter((g) => g[0] !== '~'))].slice(0, 80),
+      /* From an admin. Kept here for when there is no internet; the account itself does not store them. */
+      given: Array.isArray(p.given) ? CS.WEAPON_IDS.filter((id) => CS.locked(id) && p.given.includes(id)) : [],
+      parts: Object.fromEntries(CS.TUNED.map((id) => [id, tidyParts(id, (p.parts || {})[id])]).filter(([, on]) => Object.keys(on).length)),
+      daily: tidyDay(p.daily),
+      got: [...new Set(words.filter((g) => !/^[~+]/.test(g)))].slice(0, 100),
       look: 0, paint: '',
       loadout: {},
       when: Number.isFinite(p.when) ? p.when : 0,
     };
     unpack(s, words.filter((g) => g[0] === '~' && g.length > 2), p);
+    unlater(s, words.filter((g) => g[0] === '+' && g.length > 2));
     s.own = CS.GOODS.filter((g) => s.own.includes(g.id)).map((g) => g.id);
     for (const id of CS.EARNED) for (const m of CS.progressOf(id, s)) if (m.done && !s.got.includes(m.tag)) s.got.push(m.tag);
     if (Number.isInteger(+p.look) && CS.looksOf(s.own).includes(+p.look)) s.look = +p.look;
@@ -205,9 +301,9 @@
   /* The same account may have been played on two phones: keep the best of both, and the newest choices.
      a is this phone and b the account, which also wins when neither was changed since. */
   CS.mergeSaves = (a, b) => {
-    a = CS.tidySave(a); b = CS.tidySave(b);
+    a = CS.tidySave(a); b = CS.tidySave({ ...b, given: a.given });
     const top = b.best.score > a.best.score ? b.best : a.best, last = b.when >= a.when ? b : a, most = (k) => Object.fromEntries(Object.keys(a[k]).map((q) => [q, Math.max(a[k][q], b[k][q])]));
-    return CS.tidySave({ best: { wave: Math.max(a.best.wave, b.best.wave), score: top.score, at: top.at }, total: most('total'), tally: most('tally'), more: most('more'), own: [...a.own, ...b.own], got: [...new Set([...a.got, ...b.got])], look: last.look, paint: last.paint, loadout: last.loadout, when: last.when });
+    return CS.tidySave({ given: a.given, best: { wave: Math.max(a.best.wave, b.best.wave), score: top.score, at: top.at }, total: most('total'), tally: most('tally'), more: most('more'), parts: Object.fromEntries(CS.TUNED.map((id) => [id, Object.fromEntries(CS.PARTS.map((q) => [q.id, Math.max((a.parts[id] || {})[q.id] || 0, (b.parts[id] || {})[q.id] || 0)]))])), daily: meetDays(a.daily, b.daily), own: [...a.own, ...b.own], got: [...new Set([...a.got, ...b.got])], look: last.look, paint: last.paint, loadout: last.loadout, when: last.when });
   };
   CS.count = count;
 })(typeof window === 'undefined' ? globalThis : window);

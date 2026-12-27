@@ -227,6 +227,26 @@
     return { body, blade: [0.5, 0.68], melee: true, wrists: [[0.028, 0.108, 0.05], [-0.028, -0.132, 0.05]], at: [0.19, -0.34, -0.5], lie: [-0.26, 0.86, -0.42] };
   };
 
+  /* A short blade in each hand. The left one moves by itself: see poseMelee. */
+  BUILD.daggers = () => {
+    const body = new CS.Sculpt(), left = new CS.Sculpt(), DARK = { color: '#59646b', rough: 0.2, metal: 0.95, wear: 0.1 }, EDGE = { color: '#dfe7ea', rough: 0.1, metal: 0.98 }, TEAL = { color: '#38d6c0', glow: 1.5, rough: 0.3 };
+    const one = (k, side) => {
+      /* The blade: a dark middle with two bright edges, and a line of light in it. */
+      k.slab([[0.0165, 0.052], [0.0125, 0.075], [0.0165, 0.12], [0.0125, 0.2], [0, 0.262], [-0.0125, 0.2], [-0.0165, 0.12], [-0.0125, 0.075], [-0.0165, 0.052]], 0.0045, { rot: [0, -Math.PI / 2, 0], bevel: 0.002, ...EDGE });
+      k.slab([[0.0095, 0.052], [0.0075, 0.12], [0.006, 0.19], [0, 0.23], [-0.006, 0.19], [-0.0075, 0.12], [-0.0095, 0.052]], 0.0072, { rot: [0, -Math.PI / 2, 0], bevel: 0.002, ...DARK });
+      k.box(0.0084, 0.105, 0.0028, { at: [0, 0.118, 0], bevel: 0.0008, ...TEAL });
+      /* Two little wings to keep the hand safe. */
+      k.box(0.017, 0.011, 0.03, { at: [0, 0.046, 0], bevel: 0.003, ...BRASS });
+      for (const s of [1, -1]) k.slab([[s * 0.012, 0.04], [s * 0.042, 0.058], [s * 0.05, 0.078], [s * 0.034, 0.064], [s * 0.012, 0.053]], 0.009, { rot: [0, -Math.PI / 2, 0], bevel: 0.0025, ...BRASS });
+      k.loft([[-0.066, 0.0115, 0.014], [-0.025, 0.0125, 0.0155], [0.041, 0.0115, 0.014]], { seg: 12, color: '#1d2326', rough: 0.9 });
+      for (let i = 0; i < 6; i++) k.loft([[0, 0.0128, 0.0162], [0.006, 0.0128, 0.0162]], { at: [0, -0.056 + i * 0.016, 0], seg: 12, color: '#2f6f69', rough: 0.85 });
+      k.ball(0.0135, { at: [0, -0.074, 0], ...BRASS, seg: 10, rows: 7 });
+      fist(k, side, { thick: 0.0145 });
+    };
+    one(body, 1); one(left, -1);
+    return { body, left, pair: true, blade: [0.05, 0.26], melee: true, wrists: [[0.027, -0.012, 0.05], [-0.027, -0.012, 0.05]], at: [0.17, -0.2, -0.4], lie: [-0.38, 0.7, -0.6], shine: [0.4, 0.95, 0.9], hands: [[1], [-1], [1, -1]] };
+  };
+
   const VIOLET = '#5affc8';
   BUILD.saber = () => {
     const body = new CS.Sculpt();
@@ -256,8 +276,14 @@
       [[0.3, [0.38, -0.04, -0.3], [0.9, 0.42, 0.14]], [0.48, [0.06, -0.14, -0.56], [0.02, 0.06, -1]], [0.64, [-0.3, -0.16, -0.42], [-0.96, 0.02, -0.28]]],
     ],
     saber: SWINGS.katana,
+    /* Right, left, then both at once. The left hand does the same in a mirror. */
+    daggers: [
+      [[0.2, [0.3, -0.07, -0.3], [0.62, 0.72, -0.25]], [0.48, [0.03, -0.1, -0.54], [-0.2, 0.2, -0.95]], [0.68, [-0.14, -0.2, -0.44], [-0.88, -0.1, -0.45]]],
+      [[0.2, [0.3, -0.07, -0.3], [0.62, 0.72, -0.25]], [0.48, [0.03, -0.1, -0.54], [-0.2, 0.2, -0.95]], [0.68, [-0.14, -0.2, -0.44], [-0.88, -0.1, -0.45]]],
+      [[0.22, [0.27, -0.02, -0.32], [0.5, 0.85, -0.1]], [0.5, [0.08, -0.1, -0.57], [-0.12, 0.16, -0.98]], [0.7, [0.02, -0.24, -0.46], [-0.6, -0.45, -0.66]]],
+    ],
   });
-  Object.assign(CS.forge.TIME, { bat: 0.4, axe: 0.62, hammer: 0.86, saber: 0.38 });
+  Object.assign(CS.forge.TIME, { bat: 0.4, axe: 0.62, hammer: 0.86, saber: 0.38, daggers: 0.3 });
 
   /* ================= gadgets ================= */
 

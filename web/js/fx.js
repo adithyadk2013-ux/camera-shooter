@@ -186,6 +186,8 @@
 
   const METAL = new Set(['bus', 'car', 'van', 'barrel', 'wagon', 'container', 'lamp', 'bar', 'kiosk', 'vending', 'dumpster', 'holo', 'streetlight', 'pad', 'hab', 'lander', 'rover', 'solar', 'tank', 'case', 'plate', 'mast', 'torch']), DUSTY = new Set(['house', 'adobe', 'well', 'blocks', 'pillar', 'sandbags']);
   const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02] };
+  /* What comes off the big one of each map. */
+  const OOZE = { station: [0.45, 0.6, 0.75], desert: [0.42, 0.36, 0.22], neon: [0.1, 0.12, 0.16], moon: [0.3, 0.1, 0.4], jungle: [0.3, 0.29, 0.24] };
 
   CS.Fx = class Fx {
     constructor({ scene, world, quality }) {
@@ -288,13 +290,13 @@
       const [x, y, z] = at, back = [-dir[0], 0.25, -dir[2]];
       if (foe.kind === 'drone') { this.spark(x, y, z, back, heavy ? 16 : 9, [1.4, 2.4, 3.2], 6); this.glow(x, y, z, 0.6, [0.8, 1.6, 2.2], 0.8); return; }
       if (foe.kind === 'human') { this.spark(x, y, z, back, 7, [2.6, 2.2, 1.4], 4); this.puff(x, y, z, back, 2, [0.42, 0.4, 0.36], 0.14, 0.35); return; }
-      const c = GOO[foe.kind];
+      const c = (foe.kind === 'boss' && this.world && OOZE[this.world.kind]) || GOO[foe.kind];
       this.puff(x, y, z, back, heavy ? 4 : 2, c.map((v) => v * 1.5), heavy ? 0.26 : 0.17, 0.5);
       for (let i = 0; i < (heavy ? 9 : 5) * this.many; i++) this.dull.add({ x, y, z, vx: back[0] * rand(0.5, 2.4) + rand(-1.2, 1.2), vy: rand(0.4, 2.6), vz: back[2] * rand(0.5, 2.4) + rand(-1.2, 1.2), life: rand(0.35, 0.7), size: rand(0.025, 0.065), r: c[0], g: c[1], b: c[2], a: 0.95, fall: 9, cell: CELL.blob, fade: 0.4 });
       if (foe.kind === 'boss') this.spark(x, y, z, back, 6, [3, 1.4, 0.4], 5);
     }
     splatter(foe) {
-      const c = GOO[foe.kind];
+      const c = (foe.kind === 'boss' && this.world && OOZE[this.world.kind]) || GOO[foe.kind];
       if (!c || (this.world && this.world.real)) return;
       if ((foe.y || 0) > 0.3) return;
       this.splats.add(foe.x, 0.004, foe.z, [0, 1, 0], foe.kind === 'boss' ? 4.4 : foe.kind === 'brute' ? 2.2 : rand(1, 1.5), this.tone.setRGB(c[0] * 0.55, c[1] * 0.55, c[2] * 0.55));
@@ -425,6 +427,7 @@
       const k = new CS.Sculpt();
       if (kind === 'grenade') CS.makeGrenade(k);
       if (kind === 'rock') { k.with({ color: '#5a4e42', rough: 0.95 }, () => k.loft([[-0.42, 0.16, 0.2], [-0.2, 0.42, 0.36], [0.12, 0.46, 0.44], [0.34, 0.3, 0.32], [0.44, 0.1, 0.1]], { seg: 7, flat: true })); for (let i = 0; i < 4; i++) k.tube([[0.2, 0.1 * i - 0.1, 0.2], [0.5, 0.16 * i - 0.2, 0.5]], 0.018, { color: '#6d3a20', rough: 0.8, seg: 4 }); }
+      if (kind === 'snowball') k.ball(0.34, { color: '#e9f1f6', rough: 0.95, seg: 9, rows: 7 });
       if (kind === 'health') { k.box(0.42, 0.28, 0.2, { color: '#b9b5a6', rough: 0.5, wear: 0.12, bevel: 0.035 }); for (const s of [1, -1]) { k.box(0.17, 0.055, 0.02, { at: [0, 0, s * 0.098], color: '#a32018', rough: 0.4, bevel: 0.004 }); k.box(0.055, 0.17, 0.02, { at: [0, 0, s * 0.098], color: '#a32018', rough: 0.4, bevel: 0.004 }); } k.tube([[-0.08, 0.13, 0], [-0.07, 0.19, 0], [0.07, 0.19, 0], [0.08, 0.13, 0]], 0.012, { color: '#2a2a28', seg: 6 }); }
       if (kind === 'ammo') { k.box(0.38, 0.25, 0.19, { color: '#4b5236', rough: 0.55, metal: 0.4, wear: 0.4, bevel: 0.014 }); k.box(0.4, 0.05, 0.21, { at: [0, 0.13, 0], color: '#41472f', rough: 0.55, metal: 0.4, wear: 0.4, bevel: 0.012 }); for (let i = 0; i < 5; i++) { k.can(0.016, 0.016, 0.1, { at: [-0.12 + i * 0.06, 0.19, 0], color: '#b98a3e', metal: 0.95, rough: 0.3, seg: 8 }); k.loft([[0, 0.014, 0.014], [0.045, 0.003, 0.003]], { at: [-0.12 + i * 0.06, 0.24, 0], color: '#8a4a2a', metal: 0.9, rough: 0.35, seg: 8 }); } k.box(0.2, 0.06, 0.01, { at: [0, 0.01, 0.097], color: '#c7a64a', rough: 0.6, bevel: 0.002 }); }
       if (kind === 'utility') { k.box(0.3, 0.3, 0.17, { color: '#5b5140', rough: 0.95, bevel: 0.05 }); k.box(0.32, 0.12, 0.19, { at: [0, 0.11, 0], color: '#4a4233', rough: 0.95, bevel: 0.03 }); k.box(0.05, 0.08, 0.02, { at: [0, 0.04, 0.095], color: '#9b8d62', metal: 0.8, rough: 0.4, bevel: 0.006 }); k.tube([[-0.13, 0.15, 0], [-0.1, 0.27, 0], [0.1, 0.27, 0], [0.13, 0.15, 0]], 0.016, { color: '#3a3327', seg: 6 }); }
@@ -453,6 +456,13 @@
     }
     bolts(list, dt) {
       for (const b of list) {
+        if (b.kind === 'snow') { const m = this.thing(b, 'snowball'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 6; m.rotation.z += dt * 3; if (Math.random() < 0.8) this.puff(b.x, b.y, b.z, [0, 0, 0], 1, [0.8, 0.88, 0.95], 0.2, 0.3); continue; }
+        if (b.kind === 'laser') { const v = Math.hypot(b.vx, b.vy, b.vz) || 1; for (let i = 0; i < 6; i++) { const q = i * 0.13 / v; this.glow(b.x - b.vx * q, b.y - b.vy * q, b.z - b.vz * q, 0.34 - i * 0.03, [2.6, 0.35, 1.5], 0.9 - i * 0.12); } this.glow(b.x, b.y, b.z, 0.14, [3.4, 2.4, 3], 1); continue; }
+        if (b.kind === 'orb') {
+          this.glow(b.x, b.y, b.z, 0.95, [0.2, 0.9, 0.24], 0.7); this.glow(b.x, b.y, b.z, 0.34, [2, 3, 1.6], 1);
+          if (Math.random() < 0.9) this.lit.add({ x: b.x, y: b.y, z: b.z, vx: rand(-0.4, 0.4), vy: rand(-0.1, 0.7), vz: rand(-0.4, 0.4), life: 0.5, size: 0.2, r: 0.3, g: 1.3, b: 0.3, a: 0.6 });
+          continue;
+        }
         if (b.kind === 'rock') { const m = this.thing(b, 'rock'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 5; m.rotation.y += dt * 3; if (Math.random() < 0.5) this.puff(b.x, b.y, b.z, [0, 0, 0], 1, [0.2, 0.17, 0.14], 0.2, 0.25); continue; }
         this.glow(b.x, b.y, b.z, 0.85, [0.25, 1.1, 1.7], 0.9);
         this.glow(b.x, b.y, b.z, 0.26, [2, 2.6, 2.8], 1);
@@ -517,6 +527,53 @@
       m.rotation.x = -Math.PI / 2; m.renderOrder = 24;
       this.group.add(m);
       return m;
+    }
+    /* The two flags of a team battle: yours is blue, theirs is red. */
+    makeFlag(rgb) {
+      const color = new T.Color(...rgb);
+      const root = new T.Group(), dark = new T.MeshStandardMaterial({ color: '#30363a', roughness: 0.6, metalness: 0.5 }), cloth = new T.MeshBasicMaterial({ color, vertexColors: true, side: T.DoubleSide, toneMapped: false, fog: false });
+      const pole = new T.Mesh(new T.CylinderGeometry(0.028, 0.034, 2.5, 8), dark), top = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), dark), sheet = new T.Mesh(new T.PlaneGeometry(1.15, 0.7, 10, 3), cloth);
+      pole.position.y = 1.25; top.position.y = 2.52; sheet.position.set(0, 2.1, 0);
+      pole.castShadow = sheet.castShadow = true;
+      sheet.geometry.translate(0.575, 0, 0);
+      sheet.geometry.setAttribute('color', new T.BufferAttribute(new Float32Array(sheet.geometry.attributes.position.count * 3).fill(1), 3));
+      root.add(pole, top, sheet);
+      const base = new T.Mesh(new T.RingGeometry(1.0, 1.28, 40), new T.MeshBasicMaterial({ color: new T.Color(...rgb.map((v) => v * 1.1 + 0.03)), transparent: true, opacity: 0.8, depthWrite: false, side: T.DoubleSide, toneMapped: false, fog: false }));
+      base.rotation.x = -Math.PI / 2;
+      this.group.add(root, base);
+      return { root, sheet, base, flat: sheet.geometry.attributes.position.array.slice() };
+    }
+    flags(game) {
+      const list = game.flags || [];
+      if (!this.poles) this.poles = [this.makeFlag([0.03, 0.17, 0.7]), this.makeFlag([0.7, 0.05, 0.03])];
+      this.poles.forEach((o) => { o.root.visible = o.base.visible = false; });
+      for (const q of list) {
+        const ours = q.side === game.side, o = this.poles[ours ? 0 : 1], home = game.spots[q.side].flag, seat = q.at === 'held' && game.seats[q.by], who = seat && game.standing(seat), hue = ours ? [0.35, 0.9, 2.2] : [2.3, 0.45, 0.25];
+        o.base.visible = true;
+        o.base.position.set(home.x, 0.045, home.z);
+        /* In your own hands it would only be in the way. */
+        if (who && who.me) continue;
+        o.root.visible = true;
+        const yaw = who ? who.yaw : 0, x = who ? who.x - Math.sin(yaw) * 0.26 : q.x, z = who ? who.z - Math.cos(yaw) * 0.26 : q.z, y = who ? who.up + 0.55 : q.y || 0;
+        o.root.position.set(x, y, z);
+        o.root.rotation.set(0, who ? yaw + Math.PI / 2 : 0.6, q.at === 'down' ? 0.5 : who ? 0.12 : 0);
+        o.root.scale.setScalar(who ? 0.72 : 1);
+        const p = o.sheet.geometry.attributes.position, c = o.sheet.geometry.attributes.color, t = this.time * 5 + q.side * 2;
+        for (let i = 0; i < p.count; i++) { const u = o.flat[i * 3], k = u / 1.15; p.array[i * 3 + 2] = Math.sin(t - u * 5) * 0.13 * k; p.array[i * 3 + 1] = o.flat[i * 3 + 1] - k * k * 0.09 + Math.sin(t * 0.7 - u * 3) * 0.03 * k; const s = 0.78 + 0.22 * Math.cos(t - u * 5) * Math.min(1, k * 2); c.setXYZ(i, s, s, s); }
+        /* Its colour is the same in every light, so you always know whose it is. */
+        p.needsUpdate = c.needsUpdate = true;
+        this.glow(x, y + 1.5, z, 1.9, hue, 0.16);
+        this.lit.add({ x, y: y + 4.6, z, lx: 0, ly: 6.5, lz: 0, size: 0.4, r: hue[0], g: hue[1], b: hue[2], a: 0.16, life: 0, cell: CELL.line, spin: 0 });
+      }
+    }
+
+    /* A blow that runs outwards over the ground: jump when it gets to you. */
+    rings(list) {
+      for (const o of list) {
+        const n = Math.round(clamp(o.r * 9, 24, 90) * (0.55 + 0.45 * this.many)), k = clamp((16 - o.r) / 5, 0, 1);
+        for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + o.r; this.dot(o.x + Math.sin(a) * o.r, o.y + 0.12, o.z + Math.cos(a) * o.r, 0.3, [1.7, 1.5, 0.35], 0.55 * k); }
+        for (let i = 0; i < 5 * this.many; i++) { const a = rand(0, 6.28); this.puff(o.x + Math.sin(a) * o.r, o.y + 0.1, o.z + Math.cos(a) * o.r, [Math.sin(a), 0.5, Math.cos(a)], 1, this.soil, 0.36, 0.4, 1); }
+      }
     }
     /* Warns where a slam is about to land. */
     warn(foe, radius, k) { for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; this.dot(foe.x + Math.sin(a) * radius * k, (foe.y || 0) + 0.05, foe.z + Math.cos(a) * radius * k, 0.09, [2, 0.35, 0.12], 0.5 * k); } }

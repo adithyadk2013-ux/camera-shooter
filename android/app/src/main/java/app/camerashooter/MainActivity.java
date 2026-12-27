@@ -6,11 +6,14 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -35,6 +38,7 @@ public class MainActivity extends Activity {
     /** How often the page was lost in a row, so a phone that cannot run it does not try for ever. */
     int losses;
     private long lastLoss;
+    private final Pad pad = new Pad();
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -47,8 +51,38 @@ public class MainActivity extends Activity {
                     : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(p);
         }
+        InputManager plugs = (InputManager) getSystemService(INPUT_SERVICE);
+        if (plugs != null) plugs.registerInputDeviceListener(unplugged, null);
         open();
     }
+
+    /** A controller works in the page through window.CSPad, which holds what is pressed right now. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (web == null || !pad.key(e)) return super.dispatchKeyEvent(e);
+        tell(pad.script());
+        return true;
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (web == null || !pad.move(e)) return super.dispatchGenericMotionEvent(e);
+        tell(pad.script());
+        return true;
+    }
+
+    private void tell(String script) { if (web != null) web.evaluateJavascript(script, null); }
+
+    private final InputManager.InputDeviceListener unplugged = new InputManager.InputDeviceListener() {
+        @Override public void onInputDeviceAdded(int id) { }
+        @Override public void onInputDeviceChanged(int id) { }
+        @Override public void onInputDeviceRemoved(int id) {
+            if (id != pad.device) return;
+            pad.device = -1;
+            pad.clear();
+            tell("window.CSPad=null");
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     private void open() {
@@ -183,12 +217,16 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        /* A button that is let go while another app is open would stay down. */
+        if (pad.device != -1) { pad.clear(); tell(pad.script()); }
         if (web != null) web.onPause();
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        InputManager plugs = (InputManager) getSystemService(INPUT_SERVICE);
+        if (plugs != null) plugs.unregisterInputDeviceListener(unplugged);
         if (web != null) web.destroy();
         super.onDestroy();
     }

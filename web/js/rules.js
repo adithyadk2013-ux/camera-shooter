@@ -6,11 +6,14 @@
    Turning left makes yaw grow, the same way the 3D engine counts it.            */
 (function (root) {
   const CS = root.CS;
-  const { clamp, damp, wrap } = CS;
+  const { clamp, damp, wrap, lerp } = CS;
   const FAR = Infinity;
   const GRAVITY = 12;
   /* Jumping: how fast you leave the ground, how fast you come down, how high a ledge feet find by themselves. */
   const LEAP = 6, FALL = 14, STEP = 0.35, HEAD = 1.5;
+  /* What a boss does from afar: at is the moment it lets go, takes is the whole move. */
+  const TRICKS = { rocks: { at: 0.95, takes: 1.7 }, snow: { at: 0.95, takes: 1.8 }, curse: { at: 0.95, takes: 1.9 }, laser: { at: 1.05, till: 2.05, takes: 2.6 }, leap: { at: 0.75, till: 1.6, takes: 2.6, slam: 4.4, dmg: 34 }, quake: { at: 0.95, takes: 1.9, dmg: 24, far: 15, fast: 9 } };
+  CS.TRICKS = TRICKS;
   /* Sliding: how long it lasts, how long until the next one, how fast it starts from a sprint, from a walk, and ends, and how far your eyes go down. */
   const SKID = { time: 0.8, rest: 0.4, run: 9, walk: 7.6, end: 3.8, drop: 0.7 };
   const CLIMB = { zombie: 1.15, runner: 2.6, brute: 0.9 };
@@ -229,7 +232,7 @@
   };
 
   CS.Game = class Game {
-    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1 } = {}) {
+    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2 } = {}) {
       const map = CS.MAPS[world];
       this.world = world;
       this.mode = mode;
@@ -254,6 +257,7 @@
       this.players = [];
       this.foes = [];
       this.bolts = [];
+      this.rings = [];
       this.nades = [];
       this.rockets = [];
       this.mines = [];
@@ -270,6 +274,7 @@
       this.grid = new Grid(Math.max(map.half, 16) + 1, this.solids);
       this.hears = [];
       this.way = { x: 0, z: 0 };
+      if (mode === 'team') this.setTeams({ kind, size });
     }
 
     on(fn) { this.hears.push(fn); return this; }
@@ -450,6 +455,7 @@
     }
 
     stepPhase(dt) {
+      if (this.mode === 'team') { this.stepTeam(dt); return; }
       if (this.phase === 'over') return;
       if (this.mode !== 'survival') { this.stepDuel(dt); return; }
       if (this.players.length && !this.players.some((p) => p.alive)) {
@@ -518,6 +524,7 @@
       this.round++;
       this.fresh = true;
       this.bolts = [];
+      this.rings = [];
       this.nades = [];
       this.rockets = [];
       this.fires = [];
@@ -568,7 +575,7 @@
       const def = CS.ENEMIES[f.kind], k = f.state === 'rise' ? clamp(f.t / def.rise, 0, 1) : 1;
       if (def.flies) f.y = (f.fly || def.flies) + (1 - k) * (1 - k) * 7 + Math.sin(this.time * 2.1 + f.look) * 0.12;
       else if (f.kind === 'human') f.y = f.up;
-      else if (f.kind === 'brute' || f.kind === 'boss') f.y = f.up + 14 * Math.max(0, 1 - (k / 0.62) * (k / 0.62));
+      else if (f.kind === 'brute' || f.kind === 'boss') f.y = f.up + 14 * Math.max(0, 1 - (k / 0.62) * (k / 0.62)) + this.airborne(f) * 3.6;
       else f.y = f.up - def.height * (1 - k) * (1 - k * 0.4);
     }
 
@@ -577,13 +584,14 @@
     step(dt) {
       this.time += dt;
       this.stepPhase(dt);
-      if ((this.floodIn -= dt) <= 0) {
+      if (this.mode !== 'team' && (this.floodIn -= dt) <= 0) {
         this.floodIn = 0.25;
         for (const p of this.players) p.flow = this.grid.flood(p.x, p.z, p.flow || new Uint16Array(this.grid.n * this.grid.n));
       }
       for (const f of this.foes) if (!f.dead) this.stepFoe(f, dt);
       this.spread();
       this.stepBolts(dt);
+      this.stepRings(dt);
       this.stepNades(dt);
       this.stepRockets(dt);
       this.stepMines(dt);
@@ -596,7 +604,7 @@
     setState(f, state) {
       f.state = state;
       f.t = 0;
-      f.done = false;
+      f.done = f.fell = false;
       if (state === 'attack' || state === 'charge' || state === 'throw') this.emit('windup', { foe: f });
       if (state === 'roar') this.emit('roar', { foe: f });
     }
@@ -627,10 +635,11 @@
       } else if (this.host && !f.remote) {
         this.think(f, def, dt);
         /* Busy with something else, such as a swing or a stagger: no climbing, but the ground still counts. */
-        if (!def.flies && f.kind !== 'human' && f.state !== 'move') this.footing(f, def, dt, null);
+        if (!def.flies && f.kind !== 'human' && f.state !== 'move' && !this.airborne(f)) this.footing(f, def, dt, null);
       }
       else this.follow(f, dt);
       this.setHeight(f);
+      if (f.kind === 'boss' && f.state === 'throw') this.comeDown(f, def);
       /* The blow lands partway through the swing, and only if you are still there. */
       if (f.state === 'attack' && !f.done && f.t >= def.windup) { f.done = true; this.strike(f, def); }
       const went = Math.hypot(f.x - ox, f.z - oz);
@@ -665,12 +674,12 @@
     }
 
     think(f, def, dt) {
-      if (f.kind === 'human') return this.thinkBot(f, def, dt);
+      if (f.kind === 'human') return f.seat === undefined ? this.thinkBot(f, def, dt) : this.thinkSeat(f, def, dt);
       if (f.state === 'stun') { if (f.t >= 0.5) this.setState(f, 'move'); return; }
       const p = this.target(f);
       if (!p) return;
       const dx = p.x - f.x, dz = p.z - f.z, dist = Math.hypot(dx, dz) || 0.001, aim = Math.atan2(dx, dz);
-      const speed = def.speed * f.gait * (1 + Math.min(this.wave, 20) * 0.025) * CS.LEVELS[this.level].speed;
+      const speed = def.speed * (f.kind === 'boss' ? CS.bossOf(this.world).speed || 1 : 1) * f.gait * (1 + Math.min(this.wave, 20) * 0.025) * CS.LEVELS[this.level].speed;
       if (def.flies) return this.thinkDrone(f, def, p, dx, dz, dist, aim, speed, dt);
       if (f.state === 'attack') {
         if (f.t < def.windup * 0.6) this.face(f, aim, 3, dt);
@@ -678,13 +687,11 @@
         return;
       }
       if (f.state === 'throw') {
-        this.face(f, aim, 2, dt);
-        if (!f.done && f.t >= 0.95) { f.done = true; this.lob(f, p, dist); }
-        if (f.t >= 1.7) this.setState(f, 'move');
+        this.trick(f, def, p, dist, aim, dt);
         return;
       }
       if (f.state === 'roar') {
-        if (!f.done && f.t >= 0.8) { f.done = true; for (let i = 0; i < 2 + Math.min(3, Math.floor(this.wave / 5)); i++) this.queue.unshift('runner'); this.spawnIn = 0; }
+        if (!f.done && f.t >= 0.8) { f.done = true; const { minions } = CS.bossOf(this.world), more = Math.min(3, Math.floor(this.wave / 5)); for (let i = 0; i < (minions === 'brute' ? 1 + (more > 1 ? 1 : 0) : minions === 'drone' ? 1 + more : 2 + more); i++) this.queue.unshift(minions); this.spawnIn = 0; }
         if (f.t >= 1.6) this.setState(f, 'move');
         return;
       }
@@ -733,7 +740,7 @@
           const from = [f.x + Math.sin(f.yaw) * 0.3, f.y - 0.05, f.z + Math.cos(f.yaw) * 0.3], to = [p.x, p.y + 1.2, p.z];
           const v = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(...v) || 1, fast = Math.min(13, 8 + this.wave * 0.25);
           this.addBolt({ id: this.nextId++, kind: 'plasma', x: from[0], y: from[1], z: from[2], vx: (v[0] / len) * fast, vy: (v[1] / len) * fast, vz: (v[2] / len) * fast, dmg: def.dmg }, true);
-          f.next = def.pause * (0.8 + this.rand() * 0.6);
+          f.next = def.pause * (0.8 + this.rand() * 0.6) * (p.hush ? 1.4 : 1);
           this.setState(f, 'move');
         }
         return;
@@ -742,9 +749,74 @@
       if (f.next <= 0 && dist < 14 && this.clear(f.x, f.y, f.z, p.x, p.y + 1.2, p.z)) { f.n = (f.n + 1) % 100; this.setState(f, 'charge'); }
     }
 
-    lob(f, p, dist) {
+    lob(f, p, dist, { kind = 'rock', dmg = 30, x = p.x, z = p.z } = {}) {
       const T = clamp(dist / 9, 0.7, 1.5), y = 3.4;
-      this.addBolt({ id: this.nextId++, kind: 'rock', x: f.x, y, z: f.z, vx: (p.x - f.x) / T, vy: (p.y + 0.3 - y + 0.5 * GRAVITY * T * T) / T, vz: (p.z - f.z) / T, dmg: 30 }, true);
+      this.addBolt({ id: this.nextId++, kind, x: f.x, y, z: f.z, vx: (x - f.x) / T, vy: (p.y + 0.3 - y + 0.5 * GRAVITY * T * T) / T, vz: (z - f.z) / T, dmg }, true);
+    }
+
+    /* ---------- what a boss does from afar ----------
+       Every third move it roars, and of the other two one is its own trick and one a rock.
+       It follows from the count that travels with it, so all phones agree on which it is.   */
+    trickOf(f) { return f.n % 3 === 1 ? CS.bossOf(this.world).trick : 'rocks'; }
+    /* 0 on the ground, up to 1 halfway through a leap. */
+    airborne(f) {
+      if (f.kind !== 'boss' || f.state !== 'throw' || this.trickOf(f) !== 'leap') return 0;
+      const { at, till } = TRICKS.leap, k = (f.t - at) / (till - at);
+      return k > 0 && k < 1 ? 4 * k * (1 - k) : 0;
+    }
+    /* Only on the phone that runs the enemies. */
+    trick(f, def, p, dist, aim, dt) {
+      const kind = this.trickOf(f), q = TRICKS[kind], now = !f.done && f.t >= q.at;
+      if (!(kind === 'leap' && f.t > q.at) && kind !== 'quake') this.face(f, aim, kind === 'laser' ? 1.6 : 2, dt);
+      if (now) f.done = true;
+      if (now && kind === 'rocks') this.lob(f, p, dist);
+      /* One at you, one where you are going, and one beside you. */
+      if (now && kind === 'snow') {
+        const nx = (p.z - f.z) / (dist || 1), nz = -(p.x - f.x) / (dist || 1), side = this.rand() < 0.5 ? 2.6 : -2.6, goes = Math.hypot(p.vx || 0, p.vz || 0) > 0.8;
+        for (const [x, z] of [[p.x, p.z], goes ? [p.x + p.vx * 0.9, p.z + p.vz * 0.9] : [p.x - nx * side, p.z - nz * side], [p.x + nx * side, p.z + nz * side]]) this.lob(f, p, dist, { kind: 'snow', dmg: 14, x, z });
+      }
+      if (now && kind === 'curse') for (let i = -2; i <= 2; i++) this.shootBolt(f, p, 'orb', 7, 14, 2.1, i * 0.2);
+      if (kind === 'laser') {
+        if (now) { f.aimx = f.x + Math.sin(f.yaw) * dist; f.aimz = f.z + Math.cos(f.yaw) * dist; f.zap = 0; }
+        /* It sweeps after you, always a little late. */
+        if (f.t >= q.at && f.t < q.till) {
+          f.aimx = damp(f.aimx, p.x, 2.6, dt); f.aimz = damp(f.aimz, p.z, 2.6, dt);
+          if ((f.zap -= dt) <= 0) { f.zap += 0.11; this.shootBolt(f, { x: f.aimx, y: p.y, z: f.aimz }, 'laser', 17, 8, 2.95, 0); }
+        }
+      }
+      if (kind === 'leap') {
+        if (now) {
+          const far = clamp(dist - 2, 0, 13), c = this.grid.nearestOpen(f.x + ((p.x - f.x) / (dist || 1)) * far, f.z + ((p.z - f.z) / (dist || 1)) * far), { n, cell, half } = this.grid;
+          f.hop = { x: f.x, z: f.z, tx: ((c % n) + 0.5) * cell - half, tz: (Math.floor(c / n) + 0.5) * cell - half };
+          this.emit('leap', { foe: f });
+        }
+        const h = f.hop;
+        if (h && f.done) { const k = clamp((f.t - q.at) / (q.till - q.at), 0, 1); f.x = lerp(h.x, h.tx, k); f.z = lerp(h.z, h.tz, k); if (k >= 1) { f.hop = null; this.slide(f, def.size * 0.95, f.up); } }
+      }
+      if (f.t >= q.takes) this.setState(f, 'move');
+    }
+    shootBolt(f, p, kind, fast, dmg, up, turn) {
+      const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw), from = [f.x + fx * 0.8, f.up + up, f.z + fz * 0.8], a = Math.atan2(p.x - from[0], p.z - from[2]) + turn, flat = Math.max(1, Math.hypot(p.x - from[0], p.z - from[2])), len = Math.hypot(flat, p.y + 1.05 - from[1]);
+      this.addBolt({ id: this.nextId++, kind, x: from[0], y: from[1], z: from[2], vx: ((Math.sin(a) * flat) / len) * fast, vy: ((p.y + 1.05 - from[1]) / len) * fast, vz: ((Math.cos(a) * flat) / len) * fast, dmg }, true);
+    }
+    /* On every phone, for its own player: a leap that lands, and a blow that sends a ring over the ground. */
+    comeDown(f, def) {
+      const kind = this.trickOf(f), q = TRICKS[kind];
+      if (f.fell || f.t < (kind === 'leap' ? q.till : q.at) || f.t > q.takes) return;
+      f.fell = true;
+      if (kind === 'leap') this.strike(f, { ...def, slam: q.slam, dmg: q.dmg });
+      if (kind === 'quake') { this.rings.push({ x: f.x, y: f.up, z: f.z, r: 1.2 }); this.emit('quake', { foe: f }); }
+    }
+    stepRings(dt) {
+      const me = this.me, q = TRICKS.quake;
+      for (const o of this.rings) {
+        const was = o.r;
+        o.r += q.fast * dt;
+        const d = me ? Math.hypot(me.x - o.x, me.z - o.z) : 0;
+        /* In the air or up on something it runs by underneath you. */
+        if (me && me.alive && !o.hit && d > was - 0.35 && d <= o.r + 0.35 && Math.abs(me.y - o.y) < 0.35) { o.hit = true; me.hurt(q.dmg, o.x, o.z); }
+      }
+      if (this.rings.length) this.rings = this.rings.filter((o) => o.r < q.far);
     }
 
     /* ---------- a computer opponent for duels ---------- */
@@ -799,12 +871,18 @@
       f.skid = Math.max(0, (f.skid || 0) - dt);
       f.low = damp(f.low || 0, f.skid > 0 ? 1 : 0, 12, dt);
       this.footing(f, def, dt, null);
-      if (b.mag <= 0) { b.wait = (b.wait || 0) + dt; if (b.wait > 2.1) { b.mag = 24; b.wait = 0; } return; }
-      if (hiding && !sees && b.heal) { b.rest = (b.rest || 0) + dt; if (b.rest > 1.6) { b.heal = 0; f.hp = Math.min(f.max, f.hp + 30); this.emit('botheal', { foe: f }); } }
-      if (!sees) { b.see = 0; return; }
+      if (b.mag > 0 && hiding && !sees && b.heal) { b.rest = (b.rest || 0) + dt; if (b.rest > 1.6) { b.heal = 0; f.hp = Math.min(f.max, f.hp + 30); this.emit('botheal', { foe: f }); } }
+      const shot = this.botGun(f, dt, b, p, sees, skill);
+      if (shot && shot.hit && p.me) p.hurt(def.dmg, f.x, f.z);
+    }
+    /* A bot's gun: seeing, bursts, reloading, and missing now and then. Gives back the bullet that left it, if one did. */
+    botGun(f, dt, b, p, sees, skill) {
+      const tall = p.tall || 1 - 0.42 * (p.low || 0), stoop = 0.6 * (f.low || 0);
+      if (b.mag <= 0) { b.wait = (b.wait || 0) + dt; if (b.wait > 2.1) { b.mag = 24; b.wait = 0; } return null; }
+      if (!sees) { b.see = 0; return null; }
       b.see += dt;
       b.shot -= dt;
-      if (b.see < 0.85 / (0.5 + skill * 0.7) || b.shot > 0) return;
+      if (b.see < (0.85 / (0.5 + skill * 0.7)) * (p.hush ? 1.5 : 1) || b.shot > 0) return null;
       b.mag--;
       b.burst = b.burst > 0 ? b.burst - 1 : 2 + Math.floor(this.rand() * 3);
       b.shot = b.burst > 0 ? 0.15 : 0.75 / (0.6 + skill * 0.5);
@@ -814,9 +892,9 @@
       const d = [v[0] / len + rough(), v[1] / len + rough() * 0.7, v[2] / len + rough()], dl = Math.hypot(...d);
       for (let i = 0; i < 3; i++) d[i] /= dl;
       const wall = this.rayWorld(from, d, 60), t = hitRod(from, d, [p.x, p.y + 0.2, p.z], [p.x, p.y + 1.6 * tall, p.z], 0.3), hit = t < (wall ? wall.t : 60);
-      const far = hit ? t : wall ? wall.t : 60;
-      this.emit('foeshot', { foe: f, from, to: [from[0] + d[0] * far, from[1] + d[1] * far, from[2] + d[2] * far], hit });
-      if (hit && p.me) p.hurt(def.dmg, f.x, f.z);
+      const far = hit ? t : wall ? wall.t : 60, to = [from[0] + d[0] * far, from[1] + d[1] * far, from[2] + d[2] * far];
+      this.emit('foeshot', { foe: f, from, to, hit });
+      return { to, dir: d, hit };
     }
 
     /* Keep a crowd from melting into one spot. */
@@ -858,20 +936,22 @@
       const me = this.me;
       for (const b of this.bolts) {
         const o = [b.x, b.y, b.z];
-        if (b.kind === 'rock') b.vy -= GRAVITY * dt;
+        const heavy = b.kind === 'rock' || b.kind === 'snow';
+        if (heavy) b.vy -= GRAVITY * dt;
         const v = [b.vx * dt, b.vy * dt, b.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len];
         const wall = this.rayWorld(o, d, len), end = wall ? wall.t : len;
         b.x += d[0] * end; b.y += d[1] * end; b.z += d[2] * end;
         b.life -= dt;
-        if (b.kind === 'plasma' && me && me.alive && hitRod(o, d, [me.x, me.y + 0.3, me.z], [me.x, me.y + 1.55 * me.tall, me.z], 0.42) <= end) {
+        if (!heavy && me && me.alive && hitRod(o, d, [me.x, me.y + 0.3, me.z], [me.x, me.y + 1.55 * me.tall, me.z], b.kind === 'laser' ? 0.32 : 0.42) <= end) {
           b.life = -1;
           me.hurt(b.dmg, b.x - b.vx, b.z - b.vz);
         }
         if (wall) {
           b.life = -1;
-          if (b.kind === 'rock' && me && me.alive) {
+          if (heavy && me && me.alive) {
             const dist = Math.hypot(me.x - b.x, Math.max(0, Math.abs(me.y - b.y) - 0.6), me.z - b.z);
-            if (dist < 2.7) me.hurt(b.dmg * (1 - dist / 4), b.x, b.z);
+            if (dist < 2.7 && b.kind === 'rock') me.hurt(b.dmg * (1 - dist / 4), b.x, b.z);
+            if (dist < 2.1 && b.kind === 'snow') { me.hurt(b.dmg * (1 - dist / 4), b.x, b.z); if (!(me.chill > 0)) this.emit('chilled', {}); me.chill = 2.4; }
           }
         }
         if (b.life <= 0) this.emit('boltend', { bolt: b, n: wall && wall.n });
@@ -940,7 +1020,7 @@
     }
     scorch(f, dt) {
       const b = f.fire, mid = CS.ENEMIES[f.kind].height * 0.55;
-      if (this.mode === 'duel' && this.phase !== 'fight') { f.fire = null; return; }
+      if (this.mode !== 'survival' && this.phase !== 'fight') { f.fire = null; return; }
       b.t -= dt;
       if ((b.tick -= dt) <= 0) { b.tick += 0.3; this.hurtFoe(f, b.dps * 0.3, { part: 'burn', at: [f.x, f.y + mid, f.z], dir: [0, 0.4, 0], ...b.credit }); }
       if (b.t <= 0) f.fire = null;
@@ -1059,7 +1139,7 @@
       if (s.hp <= 0) this.burst(s, credit);
       else this.emit('clang', { solid: s });
     }
-    burst(s, credit) {
+    burst(s, credit, by = null) {
       if (s.gone) return;
       s.gone = true;
       s.lit = null;
@@ -1067,7 +1147,7 @@
       this.emit('barrel', { solid: s, mine: Boolean(credit) });
       this.blast(s.x, 0.5, s.z, 4, 150, credit && { ...credit, weapon: 'barrel' });
       const p = this.me, d = p ? Math.hypot(p.x - s.x, Math.max(0, p.y - s.y1), p.z - s.z) : 99;
-      if (d < 3.6 && p.alive) p.hurt(26 * (1 - d / 4.6), s.x, s.z);
+      if (d < 3.6 && p.alive) p.hurt(26 * (1 - d / 4.6), s.x, s.z, credit ? credit.by : by);
     }
     restoreBarrels() {
       let any = false;
@@ -1079,7 +1159,7 @@
 
     /* Returns true if this was the final blow. */
     hurtFoe(f, dmg, info = {}) {
-      if (f.dead) return false;
+      if (f.dead || f.safe > 0 || (f.seat !== undefined && this.phase !== 'fight')) return false;
       if (f.kind === 'human') dmg *= (CS.WEAPONS[info.weapon] || {}).vs || 1;
       dmg = Math.max(1, Math.round(dmg));
       const def = CS.ENEMIES[f.kind];
@@ -1100,6 +1180,7 @@
       f.hp = 0;
       this.emit('kill', { foe: f, info });
       if (f.kind === 'human' && this.mode === 'duel') this.endRound('won');
+      if (f.seat !== undefined) this.lostSeat(f, info);
       if (this.host && this.mode === 'survival') this.maybeDrop(f);
     }
 
@@ -1144,6 +1225,7 @@
     /* This phone takes over running the enemies, for example when the host leaves. */
     becomeHost() {
       this.host = true;
+      if (this.mode === 'team') { for (const s of this.seats) if (s.who === 'bot') { if (s.f) s.f.remote = false; s.back = 2; } this.emit('host', {}); return; }
       for (const f of this.foes) { if (f.state !== 'rise') this.setState(f, 'move'); f.vx = f.vz = 0; f.next = f.next || 2; f.gait = f.gait || 1; }
       if (this.mode === 'survival' && this.phase === 'fight') {
         const missing = Math.max(0, this.left - this.foes.length);
@@ -1173,6 +1255,8 @@
       /* Sliding: seconds left of it, until the next one, and how low you are (0 to 1). */
       this.skidding = this.skidRest = this.skidWish = this.low = 0;
       this.skidDir = { x: 0, z: 1, v: SKID.walk };
+      /* Jumps in mid air since you last stood on something. */
+      this.hopped = 0;
       this.yaw = this.pitch = 0;
       this.eye = 1.45;
       this.hp = this.maxHp = 100;
@@ -1188,6 +1272,8 @@
       if (gear.includes('boots')) this.mods.speed += 0.08;
       if (gear.includes('gloves')) this.mods.reload *= 0.88;
       this.belt = gear.includes('belt') ? 1 : 0;
+      /* Scopes, silencers and big magazines work everywhere, extra damage only in waves. */
+      this.parts = loadout.parts || {};
       for (const s of CS.SLOTS.slice(0, 3)) for (const id of s.picks) if (open(id)) this.own(id);
       this.guns = CS.SLOTS.slice(0, 3).map((s) => this.bag[loadout[s.id]] || this.bag[s.picks[0]]);
       const kit = CS.SLOTS[3].picks.includes(loadout.utility) && open(loadout.utility) ? loadout.utility : 'grenade';
@@ -1211,7 +1297,9 @@
     }
 
     get gun() { return this.guns[this.slot]; }
-    own(id) { const def = CS.WEAPONS[id]; this.bag[id] = { id, def, mag: def.mag || 0, spare: this.room({ def }) }; }
+    own(id) { const def = this.parts[id] ? CS.tuned(id, this.parts[id], this.game.mode !== 'survival') : CS.WEAPONS[id]; this.bag[id] = { id, def, mag: def.mag || 0, spare: this.room({ def }) }; }
+    /* Hard to hear. */
+    get hush() { return Boolean(this.gun.def.quiet); }
     /* How many spare bullets you carry for this weapon. */
     room(g) { return Math.round((g.def.spare || 0) * this.pouch); }
     /* Something you aim and throw, rather than use on the spot. */
@@ -1235,6 +1323,7 @@
       this.cool -= dt;
       this.kitCool -= dt;
       this.bloom = Math.max(0, this.bloom - dt * 0.09);
+      this.chill = Math.max(0, (this.chill || 0) - dt);
       if ((this.comboFor -= dt) <= 0) this.combo = 0;
       this.skidRest -= dt;
       this.skidWish -= dt;
@@ -1243,7 +1332,7 @@
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw), push = Math.min(1, Math.hypot(ctl.x, ctl.y)), len = Math.hypot(ctl.x, ctl.y) || 1;
       this.running = Boolean(ctl.run && ctl.y > 0.35 && !this.scoped);
       /* In the air you keep most of the speed you jumped with. */
-      const speed = 3.5 * this.mods.speed * push * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : 4;
+      const speed = 3.5 * this.mods.speed * push * (this.chill > 0 ? 0.55 : 1) * (this.load ? CS.TEAM.load : 1) * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass && !this.gun.def.fitted ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : 4;
       if (this.skidWish > 0 && this.grounded && this.canSkid) this.startSkid(s, c);
       if (this.skidding > 0) {
         const d = this.skidDir, v = (SKID.end + (d.v - SKID.end) * (this.skidding / SKID.time)) * this.mods.speed * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1);
@@ -1288,6 +1377,8 @@
       if (this.queued && this.cool <= 0) { const q = this.queued; this.queued = null; if (q.until > this.game.time) this.fire(q.ray, q.slack); }
     }
 
+    /* How many times you can jump again in mid air: the daggers do that, whatever you hold in your hands. */
+    get hops() { return (this.guns[2] && this.guns[2].def.hops) || 0; }
     /* Ask for a jump. It counts for a moment, so pressing just before you land still works. */
     jump() { if (this.alive) this.wish = 0.16; }
 
@@ -1319,17 +1410,27 @@
         game.emit('jump', { by: this.id });
       }
       const floor = game.floorAt(this.x, this.z, this.y), on = game.under, fast = this.vy;
+      /* Once more in mid air. If your feet are about to touch down it waits for that, so you do not waste it. */
+      if (this.wish > 0 && !this.grounded && this.hopped < this.hops && this.y - floor > Math.max(0, -this.vy) * 0.1) {
+        this.wish = 0;
+        this.hopped++;
+        this.vy = Math.max(this.vy, LEAP);
+        this.off = 1;
+        game.emit('jump', { by: this.id, again: true });
+      }
       if (this.vy <= 0 && this.y <= floor) {
         /* A low ledge: feet find it on their own. */
         if (this.y < floor) this.y = Math.min(floor, this.y + 5 * dt);
         this.vy = 0;
         this.grounded = true;
+        this.hopped = 0;
       } else {
         this.grounded = false;
         this.vy -= FALL * game.pull * dt;
         this.y += this.vy * dt;
         if (this.vy <= 0 && this.y <= floor) {
           this.y = Math.max(this.y, floor - STEP);
+          this.hopped = 0;
           if (on && on.bounce && this.alive) { this.vy = on.bounce; this.y = floor; this.off = 1; game.emit('spring', { solid: on }); }
           else { this.vy = 0; this.grounded = true; if (this.y > floor - 0.2) this.y = floor; if (fast < -2.5) game.emit('landed', { fast: -fast }); }
         }
@@ -1597,8 +1698,9 @@
     /* ---------- health ---------- */
 
     heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
-    hurt(dmg, x, z) {
-      if (!this.alive || this.game.phase === 'over' || (this.game.mode === 'duel' && this.game.phase !== 'fight')) return;
+    /* by: who did it, for the score of a team battle. */
+    hurt(dmg, x, z, by) {
+      if (!this.alive || this.safe > 0 || this.game.phase === 'over' || (this.game.mode !== 'survival' && this.game.phase !== 'fight')) return;
       dmg = Math.max(1, Math.round(dmg * (this.game.mode === 'survival' ? CS.LEVELS[this.game.level].dmg : 1)));
       if (this.guard) {
         const n = Math.min(this.guard.hp, dmg);
@@ -1612,7 +1714,7 @@
       this.streak = 0;
       this.waveHurt += dmg;
       this.game.emit('ouch', { dmg, x, z });
-      if (this.hp <= 0) { this.alive = false; this.wants = this.scoped = false; this.reloading = this.spun = 0; this.volley = this.guard = null; this.game.emit('down', { x, z }); }
+      if (this.hp <= 0) { this.slain = by || null; this.alive = false; this.wants = this.scoped = false; this.reloading = this.spun = 0; this.volley = this.guard = null; this.game.emit('down', { x, z }); }
     }
     revive(share = 0.6) {
       if (this.alive) return;

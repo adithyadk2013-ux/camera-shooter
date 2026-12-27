@@ -114,6 +114,8 @@
     rack: [0.24, (o, n, r) => { click(o, r, 0, 1100, 0.8); wind(o, r, { from: 0.01, len: 0.09, a: 3400, low: 700, shape: 24, vol: 0.5 }); click(o, r, 0.12, 760, 1.1); }],
     /* The tube coughs, then the rocket tears away. */
     rocket: [1.5, (o, n, r) => { tone(o, r, { len: 0.3, a: 130, b: 40, bend: 22, shape: 11, vol: 1.6 }); wind(o, r, { len: 0.12, a: 5200, b: 900, shape: 26, vol: 1.8 }); wind(o, r, { from: 0.03, len: 1.4, a: 2600, b: 420, low: 160, shape: 2.6, vol: 2, rise: 0.06 }); wind(o, r, { from: 0.05, len: 1.2, a: 7000, b: 1500, low: 1800, shape: 3.4, vol: 0.8, rise: 0.05 }); crush(o, 2.2); }],
+    /* A shot through a silencer. */
+    hush: [0.22, (o, n, r) => { wind(o, r, { len: 0.17, a: 3100, b: 620, low: 260, shape: 24, vol: 1.3, rise: 0.003 }); tone(o, r, { len: 0.12, a: 190, b: 74, bend: 34, shape: 30, vol: 0.9 }); click(o, r, 0.045, 1250, 0.35); }],
     /* A slide: boots and trousers over grit, slowing down. */
     skid: [0.8, (o, n, r) => { let y = 0, h = 0, g = 0; for (let i = 0; i < n; i++) { const u = i / n, k = 1 - Math.exp((-TAU * (2600 - 1700 * u)) / r); y += (hiss() - y) * k; h += (y - h) * 0.05; g += (Math.abs(hiss()) - g) * 0.004; o[i] = (y - h) * Math.min(1, u * 22) * Math.pow(1 - u, 1.3) * (0.55 + 1.1 * g) * 1.5; } tone(o, r, { len: 0.22, a: 105, b: 60, shape: 16, vol: 0.5 }); }],
     hop: [0.2, (o, n, r) => { wind(o, r, { len: 0.18, a: 1500, b: 500, low: 220, shape: 18, vol: 1, rise: 0.02 }); tone(o, r, { len: 0.1, a: 95, b: 150, shape: 26, vol: 0.5 }); }],

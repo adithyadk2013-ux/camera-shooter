@@ -4,13 +4,6 @@
   const CS = window.CS, { clamp, wrap, damp } = CS, $ = (id) => document.getElementById(id);
   const RAD = Math.PI / 180;
 
-  /* The key for sliding can be any key that nothing else uses. Ctrl, Alt and the F keys belong to the browser: Ctrl and W together would close the game. */
-  const SLIDABLE = /^(Key[A-Z]|Digit\d|Numpad\w+|Back(quote|slash)|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Comma|Period|Slash|IntlBackslash|CapsLock)$/;
-  const BUSY = [[/^Key[WASD]$|^Arrow/, 'walking'], [/^Space$/, 'jumping'], [/^Shift/, 'sprinting'], [/^KeyE$/, 'changing weapons'], [/^KeyR$/, 'reloading'], [/^(KeyG|Digit4)$/, 'your utility'], [/^KeyQ$/, 'your last weapon'], [/^(Digit|Numpad)[1-3]$/, 'your weapons'], [/^KeyP$/, 'pausing']];
-  /* Why this key cannot be the slide key, or nothing if it can. */
-  CS.keyProblem = (code) => { const b = BUSY.find(([r]) => r.test(code)); return b ? `That key is for ${b[1]}. Pick another one.` : SLIDABLE.test(code) ? '' : 'That key cannot be used. Pick a letter or a number.'; };
-  CS.keyName = (code, key) => (code === 'CapsLock' ? 'Caps Lock' : /^Numpad/.test(code) ? 'Num ' + (key || '').slice(0, 5) : (key || '').length === 1 && key !== ' ' ? key.toUpperCase() : code.replace(/^(Key|Digit)/, '')).trim();
-
   CS.Input = class Input {
     /* app gets: act(name, data) for one-off things. Read move, turn and firing each frame. */
     constructor(app, set) {
@@ -34,10 +27,38 @@
     }
 
     touchy(yes) {
+      if (this.isPad) this.padded(false);
       if (this.isTouch === yes) return;
       this.isTouch = yes;
       document.body.classList.toggle('touchy', yes);
       document.body.classList.toggle('mouse', !yes);
+      this.place();
+    }
+    /* Which key or button does this, for the labels on the screen. */
+    label(id) { return this.isPad ? CS.padName(id, this.padId) : (this.set.keys[id] || ['', ''])[1]; }
+    /* Puts the buttons where you dragged them. The ones you left alone stay where they always were. */
+    place() {
+      const w = innerWidth, h = innerHeight, mine = this.isTouch && this.set.spots ? this.set.spots[w > h ? 'wide' : 'tall'] : {};
+      this.stickAt = null;
+      for (const id of CS.SPOTS) {
+        const e = $(id), q = e.style;
+        let s = mine[id];
+        /* The bullets go along with the row of weapons, just above it, unless you moved them too. */
+        if (id === 'ammo' && !s && mine.slots) { const r = $('slots').getBoundingClientRect(); s = [(r.left + r.width / 2) / w, (r.top > 90 ? r.top - 20 : r.bottom + 20) / h, 1]; }
+        if (!s && !e.dataset.put) continue;
+        q.left = q.top = q.right = q.bottom = q.width = q.scale = '';
+        if (id !== 'stick') q.transform = '';
+        delete e.dataset.put;
+        if (!s) continue;
+        const wide = id === 'slots' ? Math.min(w - 8, [...e.children].reduce((n, c) => n + (c.offsetWidth ? c.offsetWidth + 6 : 0), -6)) : e.offsetWidth || 62, high = e.offsetHeight || 62, k = s[2], x = clamp(s[0] * w, (wide * k) / 2 + 4, Math.max(w / 2, w - (wide * k) / 2 - 4)), y = clamp(s[1] * h, (high * k) / 2 + 4, h - (high * k) / 2 - 4);
+        e.dataset.put = '1';
+        if (id === 'slots') q.width = wide + 'px';
+        if (id !== 'stick') q.transform = 'none';
+        q.right = q.bottom = 'auto';
+        q.left = x - wide / 2 + 'px'; q.top = y - high / 2 + 'px';
+        if (k !== 1) q.scale = k;
+        if (id === 'stick') this.stickAt = { x, y, k };
+      }
     }
     clear() {
       this.keys.clear();
@@ -45,6 +66,7 @@
       this.firing = this.holding = false;
       this.clicks = 0;
       if (this.squint) { this.squint = false; if (this.app.me) this.app.me.aim(false); }
+      this.padGun = this.keyGun = false;
       this.move.x = this.move.y = 0;
       this.turnX = this.turnY = this.edge = this.rush = this.held = 0;
       this.whirl = null;
@@ -91,8 +113,10 @@
         if (e.pointerType === 'mouse') { this.touchy(false); this.mouse(e); return; }
         this.touchy(true);
         grab(pad, e);
-        const w = innerWidth, left = this.set.lefty ? e.clientX > w * 0.58 : e.clientX < w * 0.42;
-        if (left && e.clientY > innerHeight * 0.3 && ![...this.fingers.values()].some((f) => f.job === 'stick')) { const f = start(e, 'stick'); this.stick({ x: e.clientX, y: e.clientY }); this.steer(f, e); } else start(e, 'look');
+        /* Your walking thumb works on the whole side its circle is on, and close around the circle. */
+        const w = innerWidth, own = this.stickAt, right = own ? own.x > w / 2 : this.set.lefty, near = own && Math.hypot(e.clientX - own.x, e.clientY - own.y) < 62 * own.k + 30;
+        const left = near || ((right ? e.clientX > w * 0.58 : e.clientX < w * 0.42) && e.clientY > innerHeight * 0.3);
+        if (left && ![...this.fingers.values()].some((f) => f.job === 'stick')) { const f = start(e, 'stick'); this.stick({ x: e.clientX, y: e.clientY }); this.steer(f, e); } else start(e, 'look');
       });
       const press = (id, job, down) => {
         const b = $(id);
@@ -130,7 +154,8 @@
       if (!at) { s.style.transform = ''; s.style.opacity = ''; s.firstElementChild.style.transform = ''; return; }
       s.style.transform = '';
       const r = s.getBoundingClientRect(), half = r.width / 2;
-      s.style.transform = `translate(${clamp(at.x, half * 0.7, innerWidth - half * 0.7) - r.left - half}px,${clamp(at.y, half, innerHeight - half * 0.7) - r.top - half}px)`;
+      const k = this.stickAt ? this.stickAt.k : 1;
+      s.style.transform = `translate(${(clamp(at.x, half * 0.7, innerWidth - half * 0.7) - r.left - half) / k}px,${(clamp(at.y, half, innerHeight - half * 0.7) - r.top - half) / k}px)`;
       s.style.opacity = 1;
     }
 
@@ -142,12 +167,18 @@
       if (now & held & ~this.clicks && this.app.playing) {
         this.clicks |= now;
         if (!this.locked) this.lock();
-        if (now === 1) { this.firing = true; this.app.act('trigger'); } else { this.squint = true; this.app.act('scope', true); }
+        if (now === 1) { this.firing = true; this.app.act('trigger'); } else this.sight(true);
       }
       const gone = this.clicks & ~held;
       this.clicks &= held;
-      if (gone & 1) this.firing = false;
-      if (gone & 2) { this.squint = false; this.app.act('scope', false); }
+      if (gone & 1) this.firing = Boolean(this.keyGun || this.padGun);
+      if (gone & 2) this.sight(false);
+    }
+    get aims() { return Boolean(this.app.me && this.app.me.wants); }
+    /* Aiming lasts as long as you hold the button. Or, if you chose that in Settings, one press is on and the next is off:
+       on a touchpad, holding it would leave no finger for shooting.                                                       */
+    sight(down) {
+      if (!this.set.aimTap) { this.squint = down; this.app.act('scope', down); } else if (down) this.app.act('scope', !this.aims);
     }
     lock() {
       if (this.isTouch || this.locked || this.noLock) return;
@@ -163,6 +194,7 @@
         this.wantFree = false;
       });
       document.addEventListener('mousemove', (e) => {
+        if (this.isPad && Math.abs(e.movementX) + Math.abs(e.movementY) > 3) this.padded(false);
         if (!this.app.playing || this.isTouch || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return;
         /* Some browsers report one wild jump when the pointer is caught. */
         if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
@@ -171,36 +203,96 @@
         const k = e.clientX / innerWidth;
         this.edge = this.locked ? 0 : k < 0.07 ? (k - 0.07) / 0.07 : k > 0.93 ? (k - 0.93) / 0.07 : 0;
       });
-      const map = { KeyR: 'reload', Escape: 'pause', KeyP: 'pause', KeyQ: 'last', KeyE: 'browse', Space: 'jump' };
       addEventListener('keydown', (e) => {
         if (!this.app.playing) { if (e.code === 'Escape') this.app.act('back'); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
-        const slides = e.code === this.set.slideKey;
-        if (slides || /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
+        const what = CS.actionOf(this.set.keys, e.code);
+        if (what || /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
         if (e.repeat) return;
-        if (this.isTouch) this.touchy(false);
+        if (this.isTouch || this.isPad) this.touchy(false);
         this.keys.add(e.code);
-        if (slides) this.app.act('slide'); else if (map[e.code]) this.app.act(map[e.code]);
-        if (/^(Digit|Numpad)[1-3]$/.test(e.code)) this.app.act('slot', +e.code.slice(-1) - 1);
-        if (e.code === 'KeyG' || e.code === 'Digit4') { if (this.app.act('kitdown') === 'hold') this.holding = true; }
+        this.does(what);
         this.fromKeys();
       });
       addEventListener('keyup', (e) => {
-        this.keys.delete(e.code);
-        if ((e.code === 'KeyG' || e.code === 'Digit4') && this.holding) { this.holding = false; if (this.app.playing) this.app.act('kit'); }
+        if (!this.keys.delete(e.code)) return;
+        this.ends(CS.actionOf(this.set.keys, e.code));
         this.fromKeys();
       });
-      let wheelAt = 0;
-      addEventListener('wheel', (e) => { const now = performance.now(); if (!this.app.playing || now - wheelAt < 130 || Math.abs(e.deltaY) < 4) return; wheelAt = now; this.app.act('wheel', Math.sign(e.deltaY)); }, { passive: true });
+      /* A wheel turns in clear steps. Two fingers on a touchpad send a stream of small ones: that is one change for each swipe,
+         and none for the little slip of a two-finger tap. */
+      let turned = 0, last = 0, sum = 0, spent = false;
+      addEventListener('wheel', (e) => {
+        const now = performance.now(), step = Math.abs(e.deltaY) >= 50 || e.deltaMode > 0;
+        if (now - last > 180) { sum = 0; spent = false; }
+        last = now; sum += e.deltaY;
+        if (!this.app.playing || !e.deltaY || now - turned < 130 || (!step && (spent || Math.abs(sum) < 40))) return;
+        turned = now; spent = !step;
+        this.app.act('wheel', Math.sign(e.deltaY));
+      }, { passive: true });
       addEventListener('blur', () => this.clear());
     }
-    fromKeys() {
-      if (this.isTouch) return;
-      const k = (...c) => (c.some((q) => this.keys.has(q)) ? 1 : 0);
-      this.move.x = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
-      this.move.y = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown');
-      this.move.run = Boolean(k('ShiftLeft', 'ShiftRight'));
+    /* What a key or a button on a controller sets off, and what letting it go ends. */
+    does(what) {
+      const { app } = this;
+      if (/^(jump|slide|reload|browse|last|about|pause)$/.test(what)) app.act(what);
+      else if (/^gun/.test(what)) app.act('slot', +what[3] - 1);
+      else if (what === 'kit') { if (app.act('kitdown') === 'hold') this.holding = true; }
+      else if (what === 'fire') { this.keyGun = this.firing = true; app.act('trigger'); }
+      else if (what === 'aim') this.sight(true);
+      /* Sprinting ends an aim that was switched on, as it does on a phone. */
+      else if (what === 'run' && this.aims && !this.squint) app.act('scope', false);
     }
+    ends(what) {
+      if (what === 'kit' && this.holding) { this.holding = false; if (this.app.playing) this.app.act('kit'); }
+      if (what === 'fire') { this.keyGun = false; this.firing = Boolean(this.clicks & 1 || this.padGun); }
+      if (what === 'aim') this.sight(false);
+    }
+    fromKeys() {
+      if (this.isTouch || this.isPad) return;
+      const on = new Set([...this.keys].map((c) => CS.actionOf(this.set.keys, c))), k = (id) => (on.has(id) ? 1 : 0);
+      this.move.x = k('right') - k('left');
+      this.move.y = k('forward') - k('back');
+      this.move.run = Boolean(k('run'));
+    }
+
+    /* ---------- a game controller ---------- */
+    padded(on) {
+      this.isPad = on;
+      document.body.classList.toggle('pad', on);
+      if (!on) { this.padX = this.padY = this.move.x = this.move.y = 0; this.move.run = this.padGun = false; this.firing = Boolean(this.clicks & 1 || this.keyGun); }
+      if (this.app.menu) this.app.menu.keycaps();
+    }
+    /* Looks at the controller once for every picture that is drawn. */
+    poll(dt) {
+      const g = CS.readPad(), { app } = this;
+      this.padX = this.padY = 0;
+      if (!g) { if (this.padId !== undefined) { this.padId = this.padWas = undefined; if (this.isPad) { this.padded(false); app.act('pause'); } app.menu.padNote(); } return; }
+      if (this.padId === undefined) { this.padId = g.id; app.menu.padNote(); }
+      const now = g.buttons, was = this.padWas || now, [mx, my] = CS.thumb(g.axes[0], g.axes[1]), [lx, ly] = CS.thumb(g.axes[2], g.axes[3], 0.14, 1.7);
+      this.padWas = now;
+      this.padRaw = g.raw;
+      if (!this.isPad) {
+        if (!now.some((b, i) => b && !was[i]) && Math.hypot(mx, my) < 0.4 && Math.hypot(lx, ly) < 0.3) return;
+        if (this.isTouch) { this.isTouch = false; document.body.classList.replace('touchy', 'mouse') || document.body.classList.add('mouse'); this.place(); }
+        this.padded(true);
+        app.sound.wake();
+      }
+      const hit = (i) => now[i] && !was[i], live = app.playing, me = app.me;
+      if (!live) { this.padGun = false; app.menu.steer(hit, now, mx, my, ly, dt); return; }
+      if (me && !me.alive) { if (hit(CS.PAD.fire) || hit(CS.PAD.jump)) app.act('trigger'); if (hit(CS.PAD.pause)) app.act('pause'); return; }
+      this.move.x = mx; this.move.y = -my;
+      /* One press on the stick is a sprint, until you let it go. */
+      if (hit(CS.PAD.run)) { this.move.run = !this.move.run; if (this.move.run) this.does('run'); } else if (-my < 0.35) this.move.run = false;
+      this.padX = lx; this.padY = ly;
+      for (const id in CS.PAD) {
+        const i = CS.PAD[id];
+        if (id === 'run' || now[i] === was[i]) continue;
+        if (id === 'fire') { this.padGun = now[i]; this.firing = Boolean(now[i] || this.clicks & 1 || this.keyGun); if (now[i]) app.act('trigger'); } else if (now[i]) this.does(id); else this.ends(id);
+        if (!app.playing) break;
+      }
+    }
+    rumble(ms) { try { const v = this.padRaw && this.padRaw.vibrationActuator; if (v && v.playEffect) v.playEffect('dual-rumble', { duration: Math.min(300, ms * 2.5), strongMagnitude: 0.6, weakMagnitude: 0.4 }).catch(() => {}); } catch (e) { /* this one cannot */ } }
 
     /* ---------- the phone's own movement ---------- */
     sensorsOn() {
@@ -269,7 +361,7 @@
       } else best = look(old.f);
       this.mark = best;
       if (!best) return 0;
-      const ease = clamp(best.near * 1.6, 0, 1), busy = this.firing || this.move.x || this.move.y || [...this.fingers.values()].some((f) => f.job === 'look' && f.slid);
+      const ease = clamp(best.near * 1.6, 0, 1), busy = this.firing || this.move.x || this.move.y || this.padX || [...this.fingers.values()].some((f) => f.job === 'look' && f.slid);
       if (busy && this.rush < 700) {
         const power = ease * (this.tilting ? 0.4 : 1) * (best.f.kind === 'human' ? 0.6 : 1);
         /* Go along with half of their movement, and lean in when just beside them. */
@@ -300,6 +392,13 @@
       } else {
         x = this.turnX * 0.0021 * s.sens + this.edge * 2.4 * dt;
         y = this.turnY * 0.0021 * s.sens;
+        if (this.isPad) {
+          /* Thumbs again, so the same help as on a phone. */
+          this.rush = 0;
+          const near = s.help && !real ? this.aid(dt, me, game, zoom) : 0, fine = 1 - Math.max(locked ? 0.4 : 0, near * 0.45);
+          x += this.padX * 3.5 * s.sens * dt * fine;
+          y += this.padY * 2.1 * s.sens * dt * fine;
+        }
       }
       this.turnX = this.turnY = 0;
       if (this.whirl) {

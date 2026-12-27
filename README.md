@@ -13,12 +13,16 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 ## What is in the game
 
-- **Waves:** alone or with friends, an upgrade after every wave and a boss every fifth one. A rocket launcher turns up in waves 2 and 4. If you go down, you watch your friends until you are back.
+- **Waves:** alone or with friends, an upgrade after every wave and a boss every fifth one. Each map has its own boss with its own tricks. A rocket launcher turns up in waves 2 and 4. If you go down, you watch your friends until you are back.
 - **Duels:** five rounds against a friend or a bot, with 3, 2, 1 before each. Whoever wins more rounds wins. After every round you see the other player for about three seconds. No rocket launcher here.
+- **Team battles:** two against two or three against three. In a team fight the first team to reach the score wins; in capture the flag you bring the other flag home three times. Friends join when they like, and bots fill the empty places. No upgrades from waves and no boots or vests here, so it is fair.
+- **Quick match:** one tap finds other players. No room code, and nobody can write to you. If nobody is there, you play with bots until somebody comes.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
-- **Missions:** 292 of them. Most pay coins, some unlock a gun: Uzi, crossbow, machine gun, ray gun, gold revolver, and the ARX for 500,000 enemies.
+- **Missions:** 337 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
+- **Daggers:** while they are your blade you can jump a second time in mid air. It is ready again when you land.
+- **Upgrades:** scopes, silencers, bigger magazines and more damage for your guns, bought with coins. More damage only counts in waves.
 - **Shop:** coins buy guns, blades, gadgets, gear for waves, gun paint and jackets. There is no real money anywhere.
 
 | | Phone | Computer |
@@ -29,6 +33,8 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 | Aim | crosshair (tap on, tap off) | hold the right mouse button |
 | Throw | hold to aim, let go to throw | hold G, let go |
 | Next weapon | the two arrows, or pick one from the row | E |
+
+Every key can be changed in Settings, and so can the place and size of every button on a phone. A game controller works as well.
 
 Every weapon's numbers are in `web/js/data.js`; the missions, awards, coins and the shop are in `web/js/progress.js`.
 
@@ -45,7 +51,7 @@ This uses Firebase, a free service from Google. Without it, waves and bot duels 
 1. Go to <https://console.firebase.google.com> and create a project. You can say no to Analytics.
 2. Open **Authentication**, press **Get started**, choose **Anonymous** and switch it on. Then **Add new provider > Email/Password**, switch on the first one and save.
 3. Open **Realtime Database** and press **Create database**. Pick the place nearest to you and start in **locked mode**.
-4. In the database, open the **Rules** tab. Replace everything there with the text of `online/database.rules.json`, then press **Publish**.
+4. In the database, open the **Rules** tab. Replace everything there with the text of `online/database.rules.json`, then press **Publish**. If you keep your own copy of the rules somewhere, use that one instead.
 5. Open **Project settings** (the gear), scroll to **Your apps**, press the **web** button (`</>`), type any name and register.
 6. Copy the part that looks like `{ apiKey: "...", ... databaseURL: "..." }` into `web/js/config.js`, in place of `null` after `firebase:`.
 
@@ -65,7 +71,7 @@ Scores are worked out on each player's own phone. The rules stop anyone from cha
 
 ## After changing the game
 
-    node --test test/rules.test.js
+    node --test test/rules.test.js test/teams.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.
