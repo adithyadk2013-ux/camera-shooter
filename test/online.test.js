@@ -66,10 +66,11 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
   const zoe = token('u-zoe', 'zoe' + AT), max = token('u-max', 'max' + AT), A = { k: key('open sesame'), t: NOW }, S = (n, p = 'the boss') => ({ n, k: key(p), t: NOW }), gift = (by) => ({ by, t: NOW });
   await t.test('without passwords in the rules nobody is an admin', async () => {
     for (const k of ['ADMIN-KEY', '', key(''), key('ADMIN-KEY'), null]) await no(ann, 'PUT', 'staff/admins/ann_7', { k, t: NOW });
-    for (const k of ['SUPER-KEY', '', key('SUPER-KEY')]) await no(ann, 'PUT', 'staff/owner', { n: 'ann_7', k, t: NOW });
+    for (const k of ['SUPER-KEY', '', key('SUPER-KEY')]) for (const n of ['ann_7', 'SUPER-NAME']) await no(ann, 'PUT', 'staff/owner', { n, k, t: NOW });
+    for (const who of [ann, zoe, guest]) await no(who, 'GET', 'staff/owner');
     await no(ann, 'PUT', 'gifts/ben/arx', gift('ann_7'));
   });
-  const mine = JSON.parse(execFileSync('node', [path.join(__dirname, '../tools/rules.js'), 'open sesame', 'the boss'], { encoding: 'utf8' }));
+  const mine = JSON.parse(execFileSync('node', [path.join(__dirname, '../tools/rules.js'), 'open sesame', 'the boss', 'Zoe'], { encoding: 'utf8' }));
   assert.equal(await call('owner', 'PUT', '.settings/rules', mine), 200);
   await t.test('an admin needs the password, and an account', async () => {
     await no(ann, 'PUT', 'gifts/ben/arx', gift('ann_7'));
@@ -85,7 +86,13 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     await yes(ben, 'GET', 'gifts/ben'); await no(ben, 'GET', 'gifts/zoe'); await no(guest, 'GET', 'gifts/ben'); await no(null, 'GET', 'gifts/ben');
     await yes(ann, 'DELETE', 'gifts/zoe/uzi');
   });
-  await t.test('there is one super admin: the first who knows the password', async () => {
+  await t.test('there is one super admin: the account named in the rules, with the password', async () => {
+    /* Others get nowhere, not even before the super admin was there, and not with the right password. */
+    for (const [who, n] of [[max, 'max'], [ann, 'ann_7'], [ben, 'ben']]) { await no(who, 'PUT', 'staff/owner', S(n)); await no(who, 'PUT', 'staff/owner', S('zoe')); await no(who, 'GET', 'staff/owner'); }
+    await no(zoe, 'PUT', 'staff/on', false); await no(zoe, 'PUT', 'bans/ben', true); await no(zoe, 'GET', 'staff/admins'); await yes(zoe, 'GET', 'staff/owner');
+    /* Somebody who got in under older rules is nobody now, and the real one takes the place back. */
+    assert.equal(await call('owner', 'PUT', 'staff/owner', { n: 'max', k: 'x', t: 1 }), 200);
+    await no(max, 'PUT', 'staff/on', false); await no(max, 'GET', 'staff/admins'); await no(max, 'PUT', 'bans/ben', true); await no(max, 'PUT', 'gifts/ben/arx', gift('max'));
     await no(zoe, 'PUT', 'staff/owner', S('zoe', 'wrong')); await no(guest, 'PUT', 'staff/owner', S('zoe')); await no(zoe, 'PUT', 'staff/owner', S('max'));
     /* An account called null is nobody special while there is no super admin yet. */
     await no(token('u-null', 'null' + AT), 'PUT', 'staff/on', false);

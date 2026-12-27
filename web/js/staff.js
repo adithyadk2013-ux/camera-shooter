@@ -34,12 +34,20 @@
     shut() { this.open = { key: '', admin: false, boss: false }; this.picked = new Set(); this.guns = new Set(); this.people = new Map(); this.gifts = {}; }
     can(kind) { if (this.open.key !== this.account.key) { this.shut(); this.open.key = this.account.key; } return Boolean(this.account.key) && (this.open[kind] || (kind === 'admin' && this.open.boss)); }
 
+    /* Only the super admin gets to see that button. Firebase says who it is. */
+    async peek() {
+      const { key } = this.account, show = (on) => { $('superbar').hidden = !on; };
+      show(Boolean(key) && this.chief === key);
+      if (!key || this.chief === key) return;
+      try { await this.account.ask('staff/owner'); if (this.account.key === key) { this.chief = key; show(true); } } catch (e) { if (!refused(e)) console.warn(e); }
+    }
+
     /* ---------- the password ---------- */
     door(kind) { this.want = kind; this.app.menu.open(this.can(kind) ? SCREEN[kind] : 'staff'); }
     ask() {
       const boss = this.want === 'boss', inn = Boolean(this.account.key);
       $('stafftitle').textContent = boss ? 'Super admin' : 'Admin';
-      $('staffline').textContent = !inn ? 'Log in to your account first. Then come back here.' : boss ? 'Only one account can open this bar: the first one that types the right password.' : 'Type the admin password. With it you can give guns to players.';
+      $('staffline').textContent = !inn ? 'Log in to your account first. Then come back here.' : boss ? 'Only one account in the whole game can open this bar.' : 'Type the admin password. With it you can give guns to players.';
       $('staffform').hidden = !inn; $('stafflogin').hidden = inn;
       $('staffnote').textContent = $('staffpass').value = '';
       $('staffshow').checked = false; $('staffpass').type = 'password';
@@ -71,7 +79,7 @@
         else await a.ask('staff/admins/' + key, { method: 'PUT', body: { k, t: NOW } });
       } catch (e) {
         if (!refused(e)) throw e;
-        return kind === 'boss' ? 'Wrong password, or another account is the super admin already.' : 'Wrong password.';
+        return kind === 'boss' ? 'Wrong password, or this account may not open it.' : 'Wrong password.';
       }
       return state === 'off' && kind === 'admin' ? 'The super admin switched the admin bar off for now.' : '';
     }

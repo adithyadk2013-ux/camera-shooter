@@ -293,6 +293,7 @@
       if (id === 'teams') this.teams();
       if (id === 'account') this.entry();
       if (id === 'leaders') this.leaders();
+      if (id === 'settings') this.staff.peek();
       if (id === 'staff') this.staff.ask();
       if (id === 'admin') this.staff.admin();
       if (id === 'chief') this.staff.boss();
