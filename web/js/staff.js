@@ -1,6 +1,7 @@
 /* Camera Shooter - the admin bar and the super admin bar, at the bottom of Settings.
    An admin gives guns to players. The super admin sees who the admins are, takes their access away or gives it
-   back, and switches the whole admin bar on and off. Firebase checks the passwords and who may do what
+   back, bans players, and switches the whole admin bar on and off. One account is the owner, and only the owner
+   adds more super admins. Firebase checks the passwords and who may do what
    (online/database.rules.json), so nothing here can be opened by changing the page.                          */
 (function () {
   const CS = window.CS, $ = (id) => document.getElementById(id), NOW = { '.sv': 'timestamp' };
@@ -15,6 +16,7 @@
     constructor(app) {
       this.app = app;
       this.want = 'admin';
+      this.rank = { key: '', kind: '' };
       this.shut();
       const click = (id, fn) => $(id).addEventListener('click', () => { app.sound.wake(); app.menu.tap(); fn(); });
       $('staffdoors').hidden = !app.account.on;
@@ -27,6 +29,7 @@
       $('findplayer').addEventListener('input', () => this.names());
       $('findplayer').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const b = $('playerlist').querySelector('button'); if (b) b.click(); } });
       $('findban').addEventListener('input', () => this.bans());
+      $('findchief').addEventListener('input', () => this.pick());
       $('barswitch').addEventListener('change', (e) => this.flip(e.target.checked));
     }
     get account() { return this.app.account; }
@@ -34,20 +37,27 @@
     shut() { this.open = { key: '', admin: false, boss: false }; this.picked = new Set(); this.guns = new Set(); this.people = new Map(); this.gifts = {}; }
     can(kind) { if (this.open.key !== this.account.key) { this.shut(); this.open.key = this.account.key; } return Boolean(this.account.key) && (this.open[kind] || (kind === 'admin' && this.open.boss)); }
 
-    /* Only the super admin gets to see that button. Firebase says who it is. */
+    /* Only super admins get to see that button. Firebase says who they are. owner: the one with the password. chief: added by the owner. */
     async peek() {
-      const { key } = this.account, show = (on) => { $('superbar').hidden = !on; };
-      show(Boolean(key) && this.chief === key);
-      if (!key || this.chief === key) return;
-      try { await this.account.ask('staff/owner'); if (this.account.key === key) { this.chief = key; show(true); } } catch (e) { if (!refused(e)) console.warn(e); }
+      const { account: a } = this, { key } = a, show = () => { $('superbar').hidden = !this.rank.kind; };
+      const may = async (at) => { try { return [await a.ask(at)]; } catch (e) { if (refused(e)) return null; throw e; } };
+      if (this.rank.key !== key) this.rank = { key, kind: '' };
+      show();
+      if (!key) return;
+      try {
+        const added = await may('staff/chiefs/' + key), kind = added && added[0] === true ? 'chief' : (await may('staff/owner')) ? 'owner' : '';
+        if (a.key === key) { this.rank = { key, kind }; show(); }
+      } catch (e) { console.warn(e); }
     }
+    get added() { return this.rank.kind === 'chief' && this.rank.key === this.account.key; }
 
     /* ---------- the password ---------- */
-    door(kind) { this.want = kind; this.app.menu.open(this.can(kind) ? SCREEN[kind] : 'staff'); }
+    /* An added super admin needs no password: the account is enough. */
+    door(kind) { this.want = kind; this.can(kind); if (this.added) this.open.boss = true; this.app.menu.open(this.can(kind) ? SCREEN[kind] : 'staff'); }
     ask() {
       const boss = this.want === 'boss', inn = Boolean(this.account.key);
       $('stafftitle').textContent = boss ? 'Super admin' : 'Admin';
-      $('staffline').textContent = !inn ? 'Log in to your account first. Then come back here.' : boss ? 'Only one account in the whole game can open this bar.' : 'Type the admin password. With it you can give guns to players.';
+      $('staffline').textContent = !inn ? 'Log in to your account first. Then come back here.' : boss ? 'This bar is only for the super admin.' : 'Type the admin password. With it you can give guns to players.';
       $('staffform').hidden = !inn; $('stafflogin').hidden = inn;
       $('staffnote').textContent = $('staffpass').value = '';
       $('staffshow').checked = false; $('staffpass').type = 'password';
@@ -91,9 +101,10 @@
     async fail(e, note) {
       console.warn(e);
       if (!refused(e)) { note.textContent = PROBLEM; return; }
-      const state = await this.state().catch(() => 'on');
+      const state = await this.state().catch(() => 'on'), lost = this.added;
       this.shut();
-      this.app.menu.toast(state === 'barred' ? 'The super admin took your access away.' : state === 'off' ? 'The super admin switched the admin bar off.' : 'That was not allowed.');
+      if (lost) this.rank = { key: '', kind: '' };
+      this.app.menu.toast(lost ? 'You are not a super admin any more.' : state === 'barred' ? 'The super admin took your access away.' : state === 'off' ? 'The super admin switched the admin bar off.' : 'That was not allowed.');
       if (['admin', 'chief'].includes(this.app.menu.at)) this.app.menu.back();
     }
 
@@ -180,22 +191,27 @@
       note.textContent = 'Loading';
       $('adminlist').textContent = '';
       try {
-        const [on, admins, barred, gifts, people, bans, board] = await Promise.all([...['staff/on', 'staff/admins', 'staff/barred', 'gifts', 'people', 'bans'].map((p) => a.ask(p)), a.board(100).catch(() => [])]);
+        /* Rules from before there could be more super admins do not know about them. */
+        const [on, admins, barred, gifts, people, bans, board, chiefs, owner] = await Promise.all([...['staff/on', 'staff/admins', 'staff/barred', 'gifts', 'people', 'bans'].map((p) => a.ask(p)), a.board(100).catch(() => []), a.ask('staff/chiefs').catch((e) => { if (refused(e) && !this.added) return false; throw e; }), this.added ? a.ask('staff/owner/n') : a.key]);
         for (const r of board) if (NAME.test(r.key)) this.people.set(r.key, { name: r.name, t: r.t });
         for (const [k, p] of Object.entries(people || {})) this.people.set(k, { name: String(p.n), t: +p.t || 0 });
         this.gifts = gifts || {};
-        this.team = { admins: admins || {}, barred: barred || {}, bans: bans || {} };
+        this.team = { admins: admins || {}, barred: barred || {}, bans: bans || {}, chiefs: chiefs || {}, owner };
         $('barswitch').checked = on !== false;
-        $('findban').value = '';
-        this.admins(); this.bans();
+        $('findban').value = $('findchief').value = '';
+        $('chiefs').hidden = chiefs === false;
+        this.admins(); this.chiefs(); this.bans();
       } catch (e) { this.fail(e, note); }
     }
     admins() {
-      const { admins, barred } = this.team, me = this.account.key, names = [...new Set([...Object.keys(admins), ...Object.keys(barred)])].filter((k) => k !== me).sort();
+      const { admins, barred, chiefs, owner } = this.team, me = this.account.key, names = [...new Set([...Object.keys(admins), ...Object.keys(barred)])].filter((k) => k !== me && k !== owner && !chiefs[k]).sort();
       const gave = (k) => Object.values(this.gifts).reduce((s, on) => s + Object.values(on || {}).filter((q) => q.by === k).length, 0);
       $('bossnote').textContent = names.length ? '' : 'Nobody else has opened the admin bar yet.';
       $('adminlist').replaceChildren(...names.map((k) => {
-        const out = Boolean(barred[k]), b = make('button', { type: 'button', textContent: out ? 'Let back in' : 'Take access away', className: out ? '' : 'main' });
+        const out = Boolean(barred[k]);
+        /* Only the owner gives access back. */
+        if (out && this.added) return make('li', { className: 'out' }, make('b', { textContent: this.nameOf(k) }), make('span', { textContent: `No access. Only ${this.nameOf(owner)} can let them back in.` }), make('i'));
+        const b = make('button', { type: 'button', textContent: out ? 'Let back in' : 'Take access away', className: out ? '' : 'main' });
         b.addEventListener('click', async () => {
           this.app.menu.tap(); b.disabled = true;
           try { await this.account.ask('staff/barred/' + k, out ? { method: 'DELETE' } : { method: 'PUT', body: true }); if (out) delete barred[k]; else barred[k] = true; this.admins(); } catch (e) { b.disabled = false; this.fail(e, $('bossnote')); }
@@ -203,13 +219,50 @@
         return make('li', { className: out ? 'out' : '' }, make('b', { textContent: this.nameOf(k) }), make('span', { textContent: out ? 'No access' : `Admin, gave ${many(gave(k), 'gun')}` }), b);
       }));
     }
+    /* The other super admins. Only the owner can change this list. */
+    chiefs() {
+      const { chiefs, owner } = this.team, mine = !this.added;
+      const row = (k, text, more = make('i')) => make('li', {}, make('b', { textContent: this.nameOf(k) }), make('span', { textContent: text }), more);
+      $('chieflist').replaceChildren(...(mine ? [] : [row(owner, 'The owner')]), ...Object.keys(chiefs).sort().map((k) => {
+        if (!mine) return row(k, k === this.account.key ? 'Super admin, you' : 'Super admin');
+        const b = make('button', { type: 'button', textContent: 'Remove' });
+        b.setAttribute('aria-label', `Remove ${this.nameOf(k)} as super admin`);
+        b.addEventListener('click', async () => {
+          this.app.menu.tap(); b.disabled = true;
+          try { await this.account.ask('staff/chiefs/' + k, { method: 'DELETE' }); delete chiefs[k]; this.app.menu.toast(`${this.nameOf(k)} is not a super admin any more`); this.admins(); this.chiefs(); this.bans(); } catch (e) { b.disabled = false; this.fail(e, $('chiefnote')); }
+        });
+        return row(k, 'Super admin', b);
+      }));
+      $('findchief').hidden = !mine;
+      $('chiefinfo').textContent = mine ? 'Super admins you add can ban, unban, give guns and take admin access away. They need no password. Only you can add or remove them, and only you can give admin access back.' : `Only ${this.nameOf(owner)} can add or remove super admins, and give admin access back.`;
+      this.pick();
+    }
+    /* Only accounts that are really there, so nobody can grab a name you typed wrong. */
+    pick() {
+      if (!this.team) return;
+      const { chiefs, bans } = this.team, typed = $('findchief').value.trim().toLowerCase(), me = this.account.key;
+      const rows = typed && !this.added ? [...this.people].filter(([k]) => k !== me && !chiefs[k] && !bans[k] && k.includes(typed)).sort((x, y) => (y[0] === typed) - (x[0] === typed) || y[1].t - x[1].t).slice(0, 5) : [];
+      $('chiefpick').replaceChildren(...rows.map(([k, p]) => {
+        const sure = this.sure === 'chief ' + k, b = make('button', { type: 'button', textContent: sure ? 'Tap again to add' : 'Add', className: 'main' });
+        b.setAttribute('aria-label', `${b.textContent}: ${p.name}`);
+        b.addEventListener('click', async () => {
+          this.app.menu.tap();
+          clearTimeout(this.sureT);
+          if (!sure) { this.sure = 'chief ' + k; this.sureT = setTimeout(() => { this.sure = ''; this.pick(); }, 4000); this.pick(); return; }
+          this.sure = ''; b.disabled = true;
+          try { await this.account.ask('', { method: 'PATCH', body: { ['staff/chiefs/' + k]: true, ['staff/barred/' + k]: null } }); chiefs[k] = true; delete this.team.barred[k]; $('findchief').value = ''; this.app.menu.toast(`${p.name} is a super admin now`); this.admins(); this.chiefs(); this.bans(); } catch (e) { b.disabled = false; this.fail(e, $('chiefnote')); }
+        });
+        return make('li', {}, make('b', { textContent: p.name }), b);
+      }));
+      $('chiefnote').textContent = !typed || rows.length || this.added ? '' : chiefs[typed] ? 'Already a super admin.' : bans[typed] ? 'That account is banned.' : typed === me ? 'That is you.' : 'No account with that name yet. They have to log in once in the new version first.';
+    }
     /* Everybody who is banned, then the players you can ban. A name that is not there can be typed. */
     bans() {
       if (!this.team) return;
-      const { bans } = this.team, me = this.account.key, typed = $('findban').value.trim().toLowerCase(), all = new Map(this.people);
+      const { bans, chiefs, owner } = this.team, me = this.account.key, typed = $('findban').value.trim().toLowerCase(), all = new Map(this.people);
       for (const k in bans) if (!all.has(k)) all.set(k, { name: k, t: 0 });
       if (NAME.test(typed) && !typed.startsWith('guest') && !all.has(typed)) all.set(typed, { name: typed, t: 0, extra: true });
-      const rows = [...all].filter(([k]) => k !== me && k.includes(typed)).sort((x, y) => Boolean(bans[y[0]]) - Boolean(bans[x[0]]) || y[1].t - x[1].t);
+      const rows = [...all].filter(([k]) => k !== me && k !== owner && !chiefs[k] && k.includes(typed)).sort((x, y) => Boolean(bans[y[0]]) - Boolean(bans[x[0]]) || y[1].t - x[1].t);
       $('banlist').replaceChildren(...rows.slice(0, typed ? 30 : 8 + Object.keys(bans).length).map(([k, p]) => {
         const out = Boolean(bans[k]), sure = this.sure === k, b = make('button', { type: 'button', textContent: out ? 'Unban' : sure ? 'Tap again to ban' : 'Ban', className: out ? '' : 'main' });
         b.setAttribute('aria-label', `${b.textContent}: ${p.name}`);

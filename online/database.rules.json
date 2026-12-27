@@ -22,7 +22,7 @@
       ".indexOn": "s",
       "$name": {
         ".read": true,
-        ".write": "auth != null && ((newData.exists() && auth.token.email === $name + '@camera-shooter.example.com' && !root.child('bans').child($name).exists()) || (!newData.exists() && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')))",
+        ".write": "auth != null && ((newData.exists() && auth.token.email === $name + '@camera-shooter.example.com' && !root.child('bans').child($name).exists()) || (!newData.exists() && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || ($name !== 'SUPER-NAME' && root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true))))",
         ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/) && !$name.beginsWith('guest') && newData.hasChildren(['n', 's', 'w', 't'])",
         "n": { ".validate": "newData.isString() && newData.val().toLowerCase() === $name" },
         "s": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > 0 && newData.val() <= 10000000 && (!data.exists() || newData.val() > data.val())" },
@@ -44,20 +44,28 @@
     "staff": {
       "on": {
         ".read": "auth != null",
-        ".write": "auth != null && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+        ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
         ".validate": "newData.isBoolean()"
       },
       "owner": {
         ".read": "auth != null && auth.token.email === 'SUPER-NAME@camera-shooter.example.com'",
         ".write": "auth != null && newData.exists() && newData.child('k').val() === 'SUPER-KEY' && newData.child('k').val().length === 64 && auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && newData.child('n').val() === 'SUPER-NAME'",
         ".validate": "newData.hasChildren(['n', 'k', 't'])",
-        "n": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,12}$/)" },
+        "n": { ".read": "auth != null && (root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)", ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,12}$/)" },
         "k": { ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)" },
         "t": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }
       },
+      "chiefs": {
+        ".read": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
+        "$name": {
+          ".read": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
+          ".write": "auth != null && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+          ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/) && newData.val() === true && $name !== 'SUPER-NAME' && !root.child('bans').child($name).exists()"
+        }
+      },
       "admins": {
-        ".read": "auth != null && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+        ".read": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
         "$name": {
           ".read": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
           ".write": "auth != null && newData.exists() && auth.token.email === $name + '@camera-shooter.example.com' && newData.child('k').val() === 'ADMIN-KEY' && newData.child('k').val().length === 64 && !root.child('staff/barred').child($name).exists() && !root.child('bans').child($name).exists()",
@@ -68,29 +76,29 @@
         }
       },
       "barred": {
-        ".read": "auth != null && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+        ".read": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
         "$name": {
           ".read": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
-          ".write": "auth != null && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+          ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || (newData.exists() && $name !== 'SUPER-NAME' && !root.child('staff/chiefs').child($name).exists() && root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true))",
           ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/) && newData.val() === true"
         }
       }
     },
     "bans": {
-      ".read": "auth != null && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+      ".read": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
       "$name": {
         ".read": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
-        ".write": "auth != null && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+        ".write": "auth != null && (!newData.exists() || !root.child('staff/chiefs').child($name).exists()) && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || ($name !== 'SUPER-NAME' && root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true))",
         ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/) && newData.val() === true && auth.token.email !== $name + '@camera-shooter.example.com'"
       }
     },
     "gifts": {
-      ".read": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || (root.child('staff/on').val() !== false && root.child('staff/admins').child(auth.token.email.replace('@camera-shooter.example.com', '')).child('k').val() === 'ADMIN-KEY' && !root.child('staff/barred').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))",
+      ".read": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true || (root.child('staff/on').val() !== false && root.child('staff/admins').child(auth.token.email.replace('@camera-shooter.example.com', '')).child('k').val() === 'ADMIN-KEY' && !root.child('staff/barred').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))",
       "$name": {
         ".read": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
         ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/)",
         "$gun": {
-          ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || (root.child('staff/on').val() !== false && root.child('staff/admins').child(auth.token.email.replace('@camera-shooter.example.com', '')).child('k').val() === 'ADMIN-KEY' && !root.child('staff/barred').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))",
+          ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true || (root.child('staff/on').val() !== false && root.child('staff/admins').child(auth.token.email.replace('@camera-shooter.example.com', '')).child('k').val() === 'ADMIN-KEY' && !root.child('staff/barred').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))",
           ".validate": "$gun.matches(/^[a-z]{2,14}$/) && newData.hasChildren(['by', 't'])",
           "by": { ".validate": "newData.isString() && auth.token.email === newData.val() + '@camera-shooter.example.com'" },
           "t": { ".validate": "newData.val() === now" },
@@ -99,7 +107,7 @@
       }
     },
     "people": {
-      ".read": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || (root.child('staff/on').val() !== false && root.child('staff/admins').child(auth.token.email.replace('@camera-shooter.example.com', '')).child('k').val() === 'ADMIN-KEY' && !root.child('staff/barred').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))",
+      ".read": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true || (root.child('staff/on').val() !== false && root.child('staff/admins').child(auth.token.email.replace('@camera-shooter.example.com', '')).child('k').val() === 'ADMIN-KEY' && !root.child('staff/barred').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))",
       "$name": {
         ".write": "auth != null && newData.exists() && auth.token.email === $name + '@camera-shooter.example.com'",
         ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/) && !$name.beginsWith('guest') && newData.hasChildren(['n', 't'])",

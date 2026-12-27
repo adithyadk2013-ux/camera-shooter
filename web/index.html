@@ -204,10 +204,14 @@
     <label class="field"><span>The admin bar is on for other admins</span><input id="barswitch" type="checkbox"></label>
     <div><h3>Admins</h3><ul id="adminlist" class="rows"></ul><p class="note" id="bossnote" role="status"></p></div>
     <button id="toadmin">Give guns to players</button>
+    <div id="chiefs"><h3>Super admins</h3><ul id="chieflist" class="rows"></ul>
+      <input id="findchief" type="text" maxlength="12" placeholder="Type a username to add one" aria-label="Type a username to add a super admin" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <ul id="chiefpick" class="rows"></ul><p class="note" id="chiefnote" role="status"></p></div>
     <div><h3>Ban players</h3>
       <input id="findban" type="text" maxlength="12" placeholder="Find a player or type a username" aria-label="Find a player to ban or type a username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <ul id="banlist" class="rows"></ul><p class="note" id="bannote" role="status"></p></div>
-    <p class="note">Only your account can open this bar, so only you can ban, unban, and take access away or give it back. A banned player keeps their progress, in case you let them back in.</p>
+    <p class="note" id="chiefinfo"></p>
+    <p class="note">A banned player keeps their progress, in case they are let back in.</p>
   </section>
 
   <section id="banned" class="screen sheet small" hidden>

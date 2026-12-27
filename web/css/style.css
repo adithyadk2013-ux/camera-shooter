@@ -211,8 +211,9 @@ input[type=checkbox]:checked::after { transform: translateX(22px); }
 #staffdoors { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
 #staffdoors button { min-height: 40px; padding: 0 14px; background: none; color: var(--soft); font-size: 15px; }
 #staffform { display: grid; gap: 12px; }
-#findplayer, #findban { width: min(100%, 340px); }
-#findban { margin-bottom: 10px; }
+#findplayer, #findban, #findchief { width: min(100%, 340px); }
+#findban, #findchief { margin-bottom: 10px; }
+#chieflist:not(:empty) { margin-bottom: 6px; }
 #playerlist { display: flex; flex-wrap: wrap; gap: 6px; max-height: 156px; overflow-y: auto; overscroll-behavior: contain; padding: 10px 3px 3px; }
 #playerlist button { min-height: 42px; padding: 0 14px; background: var(--fog); color: var(--ink); }
 #gunlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }

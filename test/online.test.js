@@ -133,5 +133,27 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     await yes(zoe, 'DELETE', 'bans/ben'); await yes(ben, 'PUT', at, { ...room, n: 'Ben' }); await yes(ben, 'PUT', 'board/ben', row('Ben', 700));
     await no(zoe, 'PUT', 'bans/zoe', true); await no(zoe, 'PUT', 'bans/x', true); await no(zoe, 'PUT', 'bans/ben', 'yes');
   });
+  await t.test('only the super admin adds more super admins', async () => {
+    const at = 'staff/chiefs/max';
+    for (const who of [ann, max, ben, guest, null]) await no(who, 'PUT', at, true);
+    await no(zoe, 'PUT', 'staff/chiefs/zoe', true); await no(zoe, 'PUT', at, 'yes'); await no(zoe, 'PUT', 'staff/chiefs/X!', true);
+    await yes(ben, 'PUT', 'staff/admins/ben', A); await no(max, 'GET', 'staff/chiefs'); await yes(max, 'GET', at); await no(max, 'GET', 'staff/owner/n');
+    await yes(zoe, 'PATCH', '', { [at]: true, 'staff/barred/max': null });
+    /* What an added one may do. */
+    for (const p of ['staff/chiefs', 'staff/admins', 'staff/barred', 'staff/owner/n', 'gifts', 'people', 'bans']) await yes(max, 'GET', p);
+    await yes(max, 'PUT', 'gifts/ben/arx', gift('max')); await yes(max, 'PUT', 'staff/on', false); await yes(max, 'PUT', 'gifts/ben/arx', gift('max')); await yes(max, 'PUT', 'staff/on', true);
+    await yes(max, 'PATCH', '', { 'bans/ben': true, 'board/ben': null }); await no(ben, 'PUT', 'board/ben', row('Ben', 700)); await yes(max, 'DELETE', 'bans/ben'); await yes(ben, 'PUT', 'board/ben', row('Ben', 700));
+    await yes(max, 'PUT', 'staff/barred/ben', true); await no(ben, 'GET', 'gifts');
+    /* And what stays with the owner. */
+    await no(max, 'DELETE', 'staff/barred/ben'); await yes(zoe, 'DELETE', 'staff/barred/ben');
+    await no(max, 'PUT', 'staff/chiefs/ann_7', true); await no(max, 'PUT', at, true); await no(max, 'DELETE', at); await no(max, 'DELETE', 'staff/chiefs');
+    await no(max, 'GET', 'staff/owner'); await no(max, 'PUT', 'staff/owner', S('max')); await no(max, 'PUT', 'staff/owner', S('zoe')); await no(max, 'DELETE', 'staff/owner'); await no(max, 'DELETE', 'staff');
+    await yes(zoe, 'PUT', 'board/zoe', row('Zoe', 500)); await no(max, 'PUT', 'bans/zoe', true); await no(max, 'PUT', 'staff/barred/zoe', true); await no(max, 'DELETE', 'board/zoe'); await no(max, 'PUT', 'bans/max', true);
+    await yes(zoe, 'PUT', 'staff/chiefs/ann_7', true); await no(max, 'PUT', 'bans/ann_7', true); await no(max, 'PUT', 'staff/barred/ann_7', true); await no(zoe, 'PUT', 'bans/ann_7', true); await no(max, 'DELETE', 'staff/chiefs/ann_7');
+    /* Taken away again: nobody special any more. */
+    await yes(zoe, 'DELETE', at); await yes(zoe, 'DELETE', 'staff/chiefs/ann_7'); await yes(zoe, 'PUT', 'bans/ann_7', true); await no(zoe, 'PUT', 'staff/chiefs/ann_7', true); await yes(zoe, 'DELETE', 'bans/ann_7');
+    for (const p of ['staff/chiefs', 'staff/admins', 'gifts', 'bans']) await no(max, 'GET', p);
+    await no(max, 'PUT', 'bans/ben', true); await no(max, 'PUT', 'staff/on', false); await no(max, 'PUT', 'gifts/ben/arx', gift('max'));
+  });
   await t.test('nothing else opened up', async () => { for (const who of [ann, zoe]) { await no(who, 'GET', ''); await no(who, 'GET', 'saves'); await no(who, 'GET', 'saves/u-ben'); await no(who, 'PUT', 'board/ben', row('Ben', 900)); } });
 });
