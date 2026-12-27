@@ -82,6 +82,7 @@ public class Checks extends Instrumentation {
             if (files < 20) throw new AssertionError("only " + files + " files");
             same("font/woff2", get(OURS + "fonts/archivo.woff2").getMimeType());
             same("text/javascript", get(OURS + "vendor/firebase.min.js").getMimeType());
+            for (String map : new String[] {"arena", "station", "desert", "neon", "moon", "jungle"}) same("image/jpeg", get(OURS + "maps/" + map + ".jpg").getMimeType());
         });
         check("nothing else is handed out", () -> {
             same(404, get(OURS + "nothing.js").getStatusCode());

@@ -910,3 +910,14 @@ test('the white mark is where the throw really lands', () => {
     assert.ok(see.path.length > 5 && Math.hypot(see.path[0][0] - n.x, 0) < 5);
   }
 });
+
+test('the Android app can open every kind of file the game uses, and every map has a picture', () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
+  const java = fs.readFileSync(path.join(root, 'android/app/src/main/java/app/camerashooter/Files.java'), 'utf8');
+  const known = [...java.matchAll(/TYPES\.put\("(\w+)"/g)].map((m) => m[1]);
+  /* These belong to the website alone. */
+  const site = ['sw.js', 'manifest.webmanifest'];
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of walk(path.join(root, 'web'))) if (!site.includes(path.basename(f)) && !path.basename(f).startsWith('.')) assert.ok(known.includes(path.extname(f).slice(1)), `the Android app does not know ${path.basename(f)}`);
+  for (const id of CS.PLACES) assert.ok(fs.existsSync(path.join(root, `web/maps/${id}.jpg`)), `no picture of ${id}`);
+});

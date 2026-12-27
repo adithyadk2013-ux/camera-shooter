@@ -22,6 +22,7 @@ final class Files {
         TYPES.put("css", "text/css");
         TYPES.put("woff2", "font/woff2");
         TYPES.put("png", "image/png");
+        TYPES.put("jpg", "image/jpeg");
         TYPES.put("txt", "text/plain");
     }
 
