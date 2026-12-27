@@ -921,3 +921,24 @@ test('the Android app can open every kind of file the game uses, and every map h
   for (const f of walk(path.join(root, 'web'))) if (!site.includes(path.basename(f)) && !path.basename(f).startsWith('.')) assert.ok(known.includes(path.extname(f).slice(1)), `the Android app does not know ${path.basename(f)}`);
   for (const id of CS.PLACES) assert.ok(fs.existsSync(path.join(root, `web/maps/${id}.jpg`)), `no picture of ${id}`);
 });
+
+test('a computer mouse can shoot while the right button is held to aim', () => {
+  /* This file expects a browser, but only looks at it when a game starts. */
+  globalThis.window = globalThis;
+  try { require('../web/js/input.js'); } finally { delete globalThis.window; }
+  const did = [], me = Object.assign(Object.create(CS.Input.prototype), { app: { playing: true, act: (...a) => did.push(a.join(' ')) }, clicks: 0, locked: true, firing: false });
+  /* What a browser sends: only the first press is a pointerdown and only the last release a pointerup. */
+  const send = (type, button, buttons) => { me.mouse({ type, button, buttons }); return `${me.firing ? 'fires' : 'quiet'} ${me.squint ? 'aims' : 'hip'}`; };
+  assert.equal(send('pointerdown', 2, 2), 'quiet aims');
+  assert.equal(send('pointermove', -1, 2), 'quiet aims');
+  assert.equal(send('pointermove', 0, 3), 'fires aims');
+  assert.equal(send('pointermove', -1, 3), 'fires aims');
+  assert.equal(send('pointermove', 0, 2), 'quiet aims');
+  assert.equal(send('pointermove', 0, 3), 'fires aims');
+  assert.equal(send('pointermove', 2, 1), 'fires hip');
+  assert.equal(send('pointerup', 0, 0), 'quiet hip');
+  assert.deepEqual(did, ['scope true', 'trigger', 'trigger', 'scope false']);
+  /* In a menu a press does nothing, and moving on with it into the game does not fire either. */
+  me.app.playing = false; assert.equal(send('pointerdown', 0, 1), 'quiet hip');
+  me.app.playing = true; assert.equal(send('pointermove', -1, 1), 'quiet hip');
+});

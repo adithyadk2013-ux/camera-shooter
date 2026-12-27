@@ -19,6 +19,7 @@
       this.move = { x: 0, y: 0, run: false };
       this.keys = new Set();
       this.fingers = new Map();
+      this.clicks = 0;
       this.turnX = this.turnY = 0;
       this.firing = false;
       this.holding = false;
@@ -42,6 +43,7 @@
       this.keys.clear();
       this.fingers.clear();
       this.firing = this.holding = false;
+      this.clicks = 0;
       if (this.squint) { this.squint = false; if (this.app.me) this.app.me.aim(false); }
       this.move.x = this.move.y = 0;
       this.turnX = this.turnY = this.edge = this.rush = this.held = 0;
@@ -86,7 +88,7 @@
       pad.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         if (!live()) return;
-        if (e.pointerType === 'mouse') { this.touchy(false); this.mouseDown(e); return; }
+        if (e.pointerType === 'mouse') { this.touchy(false); this.mouse(e); return; }
         this.touchy(true);
         grab(pad, e);
         const w = innerWidth, left = this.set.lefty ? e.clientX > w * 0.58 : e.clientX < w * 0.42;
@@ -106,8 +108,8 @@
       press('jump', 'press', () => this.app.act('jump'));
       press('slide', 'press', () => this.app.act('slide'));
       press('run', 'press', () => { if (!this.move.run) this.app.act('scope', false); this.sprint(!this.move.run); });
-      pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') return; slide(e); });
-      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, (e) => { if (e.pointerType === 'mouse') this.mouseUp(e); else drop(e); });
+      pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.mouse(e); else slide(e); });
+      for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, (e) => { if (e.pointerType === 'mouse') this.mouse(e); else drop(e); });
       $('pausebtn').addEventListener('click', () => this.app.act('pause'));
       for (const n of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(n, (e) => { if (!/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.id !== 'code') e.preventDefault(); });
       document.addEventListener('touchmove', (e) => { if (live() && e.cancelable) e.preventDefault(); }, { passive: false });
@@ -133,12 +135,20 @@
     }
 
     /* ---------- mouse ---------- */
-    mouseDown(e) {
-      if (!this.locked) this.lock();
-      if (e.button === 0) { this.firing = true; this.app.act('trigger'); }
-      if (e.button === 2) { this.squint = true; this.app.act('scope', true); }
+    /* While one button is down, a browser reports the other one as a movement: only the first press is a pointerdown
+       and only the last release a pointerup. So look at which button changed, and at what is still held. */
+    mouse(e) {
+      const held = e.type === 'pointercancel' ? 0 : e.buttons, now = e.button === 0 ? 1 : e.button === 2 ? 2 : 0;
+      if (now & held & ~this.clicks && this.app.playing) {
+        this.clicks |= now;
+        if (!this.locked) this.lock();
+        if (now === 1) { this.firing = true; this.app.act('trigger'); } else { this.squint = true; this.app.act('scope', true); }
+      }
+      const gone = this.clicks & ~held;
+      this.clicks &= held;
+      if (gone & 1) this.firing = false;
+      if (gone & 2) { this.squint = false; this.app.act('scope', false); }
     }
-    mouseUp(e) { if (e.button === 0 || e.type !== 'pointerup') this.firing = false; if (e.button === 2) { this.squint = false; this.app.act('scope', false); } }
     lock() {
       if (this.isTouch || this.locked || this.noLock) return;
       try { const p = $('pad').requestPointerLock(); if (p && p.catch) p.catch((e) => { if (e && e.name !== 'AbortError') this.noLock = this.noLock || e.name === 'SecurityError' || e.name === 'NotSupportedError'; }); } catch (e) { this.noLock = true; }

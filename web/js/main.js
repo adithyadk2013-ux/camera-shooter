@@ -406,7 +406,7 @@
       if (name === 'back') { this.goBack(); return ''; }
       if (!this.playing || !me) return '';
       /* Down: every tap or shot shows you somebody else. */
-      if (!me.alive && /^(tap|trigger|jump|slide|browse|wheel|scope)$/.test(name)) { this.watchNext(); return ''; }
+      if (!me.alive && /^(tap|trigger|jump|slide|browse|wheel|scope)$/.test(name)) { if (data !== false) this.watchNext(); return ''; }
       switch (name) {
         case 'trigger': me.fire(this.ray(), this.slack); break;
         case 'tap': me.fire(this.ray(data.x, data.y), this.slack); break;
