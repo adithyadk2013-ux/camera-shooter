@@ -5,5 +5,4 @@ key.properties
 *.p12
 *.jks
 *.apk
-!android/download/camera-shooter.apk
 claude/

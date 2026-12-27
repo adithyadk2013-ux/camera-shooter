@@ -78,9 +78,6 @@ The checks in `android/app/src/androidTest` run on a phone or emulator; the firs
 Updates only install over an app signed with the same key, so keep `camera-shooter.p12` and `key.properties` safe.
 Put both in `android/` before building. They are never uploaded to GitHub.
 
-To give people the new version, copy the finished file to `android/download/camera-shooter.apk` and upload that.
-It is then at the address of the game with `camera-shooter.apk` behind it.
-
 ## Made with
 
 [three.js](https://threejs.org) (MIT), the [Archivo](https://github.com/Omnibus-Type/Archivo) typeface (SIL Open Font License) and the Firebase web library (Apache 2.0).

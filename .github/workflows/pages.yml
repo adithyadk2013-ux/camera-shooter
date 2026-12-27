@@ -19,8 +19,6 @@ jobs:
         with: { node-version: 22 }
       - run: node --test test/rules.test.js
       - run: node tools/build.js
-      # The Android app, for people to download. Added last, so it is not part of the game's own files.
-      - run: cp android/download/camera-shooter.apk web/
       - uses: actions/upload-pages-artifact@v5
         with: { path: web }
   # A job of its own, so "Re-run failed jobs" does not upload the files a second time.
