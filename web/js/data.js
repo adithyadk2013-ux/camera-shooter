@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '2.0';
+  CS.VERSION = '2.5';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -32,37 +32,64 @@
      spread   how far bullets wander, in radians
      fall     damage starts fading at the first distance and bottoms out at the second
      assist   how forgiving a near miss is, in radians
+     zoom     how much closer things look while you aim. glass: you look through a scope
      kick     how much the view jumps                                            */
   CS.WEAPONS = {
-    rifle: { slot: 'primary', name: 'Rifle', dmg: 20, rate: 0.105, auto: true, mag: 30, spare: 150, reload: 1.7, spread: 0.007, bloom: 0.006, fall: [16, 34, 0.6], assist: 0.026, kick: 0.007, shake: 0.12, blurb: 'Fast and steady' },
-    shotgun: { slot: 'primary', name: 'Shotgun', dmg: 15, pellets: 8, rate: 0.72, mag: 6, spare: 36, reload: 0.42, shells: true, spread: 0.05, bloom: 0, fall: [4, 14, 0.25], assist: 0.03, kick: 0.045, shake: 0.6, blurb: 'Brutal up close' },
-    sniper: { slot: 'primary', name: 'Sniper', dmg: 130, rate: 1.1, mag: 5, spare: 30, reload: 2.2, spread: 0.022, scoped: 0, zoom: 3, pierce: 3, bloom: 0, assist: 0.012, kick: 0.06, shake: 0.7, blurb: 'Scope in, one shot' },
-    pistol: { slot: 'secondary', name: 'Pistol', dmg: 34, rate: 0.2, mag: 12, spare: Infinity, reload: 1.1, spread: 0.006, bloom: 0.008, fall: [14, 30, 0.6], assist: 0.03, kick: 0.013, shake: 0.18, blurb: 'Never runs dry' },
-    revolver: { slot: 'secondary', name: 'Revolver', dmg: 62, rate: 0.46, mag: 6, spare: Infinity, reload: 1.7, spread: 0.004, bloom: 0.012, fall: [18, 36, 0.7], assist: 0.026, kick: 0.034, shake: 0.4, blurb: 'Slow, heavy hits' },
+    rifle: { slot: 'primary', name: 'Rifle', dmg: 20, rate: 0.105, auto: true, mag: 30, spare: 150, reload: 1.7, spread: 0.007, zoom: 1.5, bloom: 0.006, fall: [16, 34, 0.6], assist: 0.026, kick: 0.007, shake: 0.12, blurb: 'Fast and steady' },
+    shotgun: { slot: 'primary', name: 'Shotgun', dmg: 15, pellets: 8, rate: 0.72, mag: 6, spare: 36, reload: 0.42, shells: true, spread: 0.05, zoom: 1.25, bloom: 0, fall: [4, 14, 0.25], assist: 0.03, kick: 0.045, shake: 0.6, blurb: 'Brutal up close' },
+    sniper: { slot: 'primary', name: 'Sniper', dmg: 130, rate: 1.1, mag: 5, spare: 30, reload: 2.2, spread: 0.022, scoped: 0, zoom: 3, glass: true, pierce: 3, bloom: 0, assist: 0.012, kick: 0.06, shake: 0.7, blurb: 'Scope in, one shot' },
+    pistol: { slot: 'secondary', name: 'Pistol', dmg: 34, rate: 0.2, mag: 12, spare: Infinity, reload: 1.1, spread: 0.006, zoom: 1.3, bloom: 0.008, fall: [14, 30, 0.6], assist: 0.03, kick: 0.013, shake: 0.18, blurb: 'Never runs dry' },
+    revolver: { slot: 'secondary', name: 'Revolver', dmg: 62, rate: 0.46, mag: 6, spare: Infinity, reload: 1.7, spread: 0.004, zoom: 1.35, bloom: 0.012, fall: [18, 36, 0.7], assist: 0.026, kick: 0.034, shake: 0.4, blurb: 'Slow, heavy hits' },
     katana: { slot: 'melee', name: 'Katana', dmg: 85, rate: 0.52, reach: 3.1, arc: 1.05, assist: 0, kick: 0, shake: 0.12, blurb: 'Wide, long swing' },
     knife: { slot: 'melee', name: 'Knife', dmg: 48, rate: 0.24, reach: 2.3, arc: 0.6, assist: 0, kick: 0, shake: 0.06, blurb: 'Very quick' },
     grenade: { slot: 'utility', name: 'Grenade', dmg: 170, radius: 4.2, rate: 0.7, count: 3, max: 5, blurb: 'Hold to aim, let go to throw' },
     medkit: { slot: 'utility', name: 'Medkit', heal: 45, rate: 0.8, count: 2, max: 4, blurb: 'Heals 45 health' },
     /* You cannot choose this one. It turns up twice in a run of waves, and never in a duel. */
-    rocket: { slot: 'special', name: 'Rocket launcher', short: 'Rocket', dmg: 650, radius: 6, launch: 30, rate: 0.9, mag: 1, spare: 2, reload: 1.5, spread: 0.004, bloom: 0, assist: 0.03, kick: 0.07, shake: 1.2, blurb: 'Three rockets, then it is gone' },
+    rocket: { slot: 'special', name: 'Rocket launcher', short: 'Rocket', dmg: 650, radius: 6, launch: 30, rate: 0.9, mag: 1, spare: 2, reload: 1.5, spread: 0.004, zoom: 1.35, bloom: 0, assist: 0.03, kick: 0.07, shake: 1.2, blurb: 'Three rockets, then it is gone' },
     /* These have to be earned: see MISSIONS. */
-    uzi: { slot: 'secondary', earn: true, name: 'Uzi', dmg: 14, rate: 0.066, auto: true, mag: 32, spare: 256, reload: 1.3, spread: 0.016, bloom: 0.0045, fall: [9, 22, 0.5], assist: 0.03, kick: 0.006, shake: 0.1, blurb: 'Tiny and very fast' },
-    crossbow: { slot: 'primary', earn: true, name: 'Crossbow', dmg: 230, rate: 0.4, mag: 1, spare: 30, reload: 1.05, spread: 0.003, pierce: 2, bloom: 0, assist: 0.03, kick: 0.02, shake: 0.25, blurb: 'One bolt, through two' },
-    lmg: { slot: 'primary', earn: true, name: 'Machine gun', dmg: 25, rate: 0.092, auto: true, mag: 100, spare: 200, reload: 3.6, spread: 0.014, bloom: 0.004, fall: [16, 34, 0.6], assist: 0.026, kick: 0.009, shake: 0.2, blurb: '100 bullets in one go' },
-    raygun: { slot: 'secondary', earn: true, name: 'Ray gun', dmg: 52, rate: 0.23, auto: true, mag: 20, spare: Infinity, reload: 1.4, spread: 0, pierce: 4, bloom: 0, assist: 0.034, kick: 0.012, shake: 0.2, blurb: 'Burns through a crowd' },
-    gold: { slot: 'secondary', earn: true, name: 'Gold revolver', short: 'Gold gun', dmg: 98, rate: 0.42, mag: 6, spare: Infinity, reload: 1.4, spread: 0.003, pierce: 2, bloom: 0.01, fall: [20, 38, 0.8], assist: 0.028, kick: 0.036, shake: 0.45, blurb: 'Shiny, and hits like a truck' },
+    uzi: { slot: 'secondary', earn: true, name: 'Uzi', dmg: 14, rate: 0.066, auto: true, mag: 32, spare: 256, reload: 1.3, spread: 0.016, zoom: 1.3, bloom: 0.0045, fall: [9, 22, 0.5], assist: 0.03, kick: 0.006, shake: 0.1, blurb: 'Tiny and very fast' },
+    crossbow: { slot: 'primary', earn: true, name: 'Crossbow', dmg: 230, rate: 0.4, mag: 1, spare: 30, reload: 1.05, spread: 0.003, zoom: 1.7, pierce: 2, bloom: 0, assist: 0.03, kick: 0.02, shake: 0.25, blurb: 'One bolt, through two' },
+    lmg: { slot: 'primary', earn: true, name: 'Machine gun', dmg: 25, rate: 0.092, auto: true, mag: 100, spare: 200, reload: 3.6, spread: 0.014, zoom: 1.45, bloom: 0.004, fall: [16, 34, 0.6], assist: 0.026, kick: 0.009, shake: 0.2, blurb: '100 bullets in one go' },
+    raygun: { slot: 'secondary', earn: true, name: 'Ray gun', dmg: 52, rate: 0.23, auto: true, mag: 20, spare: Infinity, reload: 1.4, spread: 0, zoom: 1.35, pierce: 4, bloom: 0, assist: 0.034, kick: 0.012, shake: 0.2, blurb: 'Burns through a crowd' },
+    gold: { slot: 'secondary', earn: true, name: 'Gold revolver', short: 'Gold gun', dmg: 98, rate: 0.42, mag: 6, spare: Infinity, reload: 1.4, spread: 0.003, zoom: 1.35, pierce: 2, bloom: 0.01, fall: [20, 38, 0.8], assist: 0.028, kick: 0.036, shake: 0.45, blurb: 'Shiny, and hits like a truck' },
+    arx: { slot: 'primary', earn: true, vs: 0.75, name: 'ARX', dmg: 42, rate: 0.082, auto: true, mag: 50, spare: 350, reload: 1.2, spread: 0.003, zoom: 1.7, bloom: 0.0025, pierce: 2, fall: [30, 60, 0.85], assist: 0.03, kick: 0.005, shake: 0.14, blurb: 'The best gun there is' },
+    /* These are for sale: see GOODS in progress.js.
+       vs      how much of the damage counts against a person, to keep duels fair
+       burst   bullets for one press, gap seconds apart
+       cone    how far a flame reaches. It hurts everything in front of you
+       burn    damage per second, and for how long
+       spin    seconds before the barrels are fast enough to fire                  */
+    burst: { slot: 'primary', shop: true, name: 'Burst rifle', dmg: 27, burst: 3, gap: 0.055, rate: 0.34, auto: true, mag: 36, spare: 180, reload: 1.5, spread: 0.004, zoom: 1.6, bloom: 0.003, fall: [20, 42, 0.7], assist: 0.026, kick: 0.008, shake: 0.14, blurb: 'Three bullets at a time' },
+    double: { slot: 'primary', shop: true, vs: 0.55, name: 'Double barrel', dmg: 17, pellets: 14, rate: 0.28, mag: 2, spare: 60, reload: 1.35, spread: 0.075, zoom: 1.2, bloom: 0, fall: [4, 13, 0.2], assist: 0.03, kick: 0.07, shake: 0.9, blurb: 'Two huge shots, then reload' },
+    flame: { slot: 'primary', shop: true, vs: 0.7, name: 'Flamethrower', short: 'Flame', dmg: 11, rate: 0.07, auto: true, cone: 7.5, arc: 0.26, burn: [28, 2.4], mag: 120, spare: 240, reload: 2.3, spread: 0, zoom: 1.15, bloom: 0, assist: 0.05, kick: 0.001, shake: 0.05, blurb: 'Sets everything near you on fire' },
+    minigun: { slot: 'primary', shop: true, vs: 0.65, name: 'Minigun', dmg: 20, rate: 0.045, auto: true, spin: 0.6, slow: 0.78, mag: 250, spare: 250, reload: 4.2, spread: 0.02, zoom: 1.2, bloom: 0.0006, fall: [16, 34, 0.6], assist: 0.026, kick: 0.005, shake: 0.2, blurb: 'Slow to start, then nothing is left' },
+    rail: { slot: 'primary', shop: true, vs: 0.19, name: 'Rail gun', dmg: 480, rate: 1.2, mag: 4, spare: 24, reload: 2.1, spread: 0, zoom: 1.8, bloom: 0, pierce: 99, assist: 0.024, kick: 0.07, shake: 0.9, blurb: 'One line of light through all of them' },
+    twin: { slot: 'secondary', shop: true, name: 'Twin pistols', short: 'Twins', dmg: 25, rate: 0.1, auto: true, mag: 30, spare: Infinity, reload: 1.5, spread: 0.014, zoom: 1.2, bloom: 0.005, fall: [11, 24, 0.5], assist: 0.03, kick: 0.008, shake: 0.14, blurb: 'One in each hand' },
+    flare: { slot: 'secondary', shop: true, vs: 0.8, name: 'Flare gun', dmg: 90, radius: 2.4, launch: 26, burn: [38, 3.5], rate: 0.3, mag: 1, spare: Infinity, reload: 0.95, spread: 0.002, zoom: 1.3, bloom: 0, assist: 0.03, kick: 0.03, shake: 0.35, blurb: 'A burning star that never runs out' },
+    bat: { slot: 'melee', shop: true, name: 'Baseball bat', short: 'Bat', dmg: 70, rate: 0.42, reach: 2.8, arc: 0.95, push: 3.2, assist: 0, kick: 0, shake: 0.2, blurb: 'Knocks them flying' },
+    axe: { slot: 'melee', shop: true, vs: 0.62, name: 'Fire axe', short: 'Axe', dmg: 135, rate: 0.68, reach: 2.8, arc: 0.8, assist: 0, kick: 0, shake: 0.26, blurb: 'Heavy chops' },
+    hammer: { slot: 'melee', shop: true, vs: 0.42, name: 'War hammer', short: 'Hammer', dmg: 210, rate: 0.95, reach: 3.3, arc: 1.5, push: 4.5, assist: 0, kick: 0.02, shake: 0.7, blurb: 'Hits everything around you' },
+    saber: { slot: 'melee', shop: true, vs: 0.6, name: 'Light blade', dmg: 150, rate: 0.4, reach: 3.5, arc: 1.15, assist: 0, kick: 0, shake: 0.12, blurb: 'Cuts through anything' },
+    firebomb: { slot: 'utility', shop: true, name: 'Fire bomb', dmg: 45, radius: 3.1, burn: [55, 7], rate: 0.7, count: 3, max: 5, throws: 'fire', blurb: 'Burns the ground for 7 seconds' },
+    icebomb: { slot: 'utility', shop: true, name: 'Freeze bomb', dmg: 12, radius: 5, freeze: 4.5, rate: 0.7, count: 3, max: 5, throws: 'ice', blurb: 'Nobody near it moves for 4 seconds' },
+    mine: { slot: 'utility', shop: true, name: 'Mine', dmg: 280, radius: 4.4, rate: 0.6, count: 3, max: 5, blurb: 'Put it down and walk away' },
+    shield: { slot: 'utility', shop: true, name: 'Shield', holds: 120, lasts: 14, rate: 0.8, count: 2, max: 3, blurb: 'Stops the next 120 damage' },
   };
   CS.WEAPON_IDS = Object.keys(CS.WEAPONS); /* Their order travels between phones, so only add at the end. */
   CS.EARNED = CS.WEAPON_IDS.filter((id) => CS.WEAPONS[id].earn);
+  /* Not there from the start: unlocked with missions, or bought. */
+  CS.locked = (id) => Boolean(CS.WEAPONS[id].earn || CS.WEAPONS[id].shop);
   CS.ROCKET_WAVES = [2, 4];
   CS.DUEL_ROUNDS = 5;
+  /* From the last shot of a round to the start of the next: time to watch the other one, then 3, 2, 1. */
+  CS.DUEL_PAUSE = 6.9;
   /* Where the two of you stand when a round starts. A bot takes the last one. */
   CS.DUEL_SPOTS = [{ x: 1.6, z: 7.6, yaw: 0 }, { x: -1.6, z: -9.2, yaw: Math.PI }, { x: -1.2, z: -9.4, yaw: 0 }];
   CS.SLOTS = [
-    { id: 'primary', name: 'Primary', picks: ['rifle', 'shotgun', 'sniper', 'crossbow', 'lmg'] },
-    { id: 'secondary', name: 'Secondary', picks: ['pistol', 'revolver', 'uzi', 'raygun', 'gold'] },
-    { id: 'melee', name: 'Melee', picks: ['katana', 'knife'] },
-    { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit'] },
+    { id: 'primary', name: 'Primary', picks: ['rifle', 'shotgun', 'sniper', 'crossbow', 'lmg', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx'] },
+    { id: 'secondary', name: 'Secondary', picks: ['pistol', 'revolver', 'uzi', 'raygun', 'gold', 'twin', 'flare'] },
+    { id: 'melee', name: 'Melee', picks: ['katana', 'knife', 'bat', 'axe', 'hammer', 'saber'] },
+    { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield'] },
   ];
 
   /* The order you go through them while playing: long guns, handguns, blades, and the rocket launcher last. */
@@ -105,6 +132,8 @@
     human: {
       name: 'Player', hp: 100, speed: 2.4, dmg: 8, size: 0.34, height: 1.82, points: 0, rise: 0.4, stun: 9999,
       zones: [ball('head', 0, 1.64, 0.06, 0.155, 2), rod('body', [0, 1, 0], [0, 1.38, 0], 0.23, 1), rod('legs', [0, 0.12, 0], [0, 0.85, 0], 0.19, 0.8), ...two(rod('arm', [0.2, 1.42, 0.02], [0.07, 1.31, 0.5], 0.08, 0.7))],
+      /* Where the same parts are while sliding. */
+      low: [[[0, 0.88, -0.34], [0, 0.88, -0.34]], [[0, 0.36, -0.06], [0, 0.66, -0.27]], [[0, 0.17, 0.82], [0, 0.22, 0.05]], [[0.2, 0.66, -0.24], [0.07, 0.56, 0.24]], [[-0.2, 0.66, -0.24], [-0.07, 0.56, 0.24]]],
     },
   };
   CS.ENEMY_IDS = Object.keys(CS.ENEMIES);
@@ -160,6 +189,35 @@
     pillar: { round: 0.42, h: 3.3, tall: true },
     cactus: { round: 0.2, h: 1.9, tall: true },
     palm: { round: 0.2, h: 2.6, tall: true },
+    /* Neon city. A bar has a cooling unit beside it to climb on, a kiosk a stack of boxes. */
+    bar: { boxes: [[0, 0, 5, 4, 3, 0], [-1.75, 2.5, 1.3, 1, 1.45, 0]] },
+    kiosk: { boxes: [[0, 0, 3.1, 1.7, 2.35, 0], [2, 0.1, 0.9, 1, 1.15, 0]] },
+    vending: { boxes: [[0, 0, 1, 0.8, 1.9, 0]] },
+    dumpster: { boxes: [[0, 0, 2, 1.15, 1.25, 0]] },
+    planter: { boxes: [[0, 0, 0.75, 2.4, 0.7, 0]] },
+    holo: { round: 0.95, h: 0.75 },
+    streetlight: { round: 0.1, h: 4, tall: true },
+    pad: { round: 0.62, h: 0.4, bounce: 9 },
+    /* Moon base. The lander stands on legs: you can shoot under it. */
+    hab: { boxes: [[0, 0, 2.9, 6.6, 2.7, 0]] },
+    lander: { boxes: [[0, 0, 3.1, 3.1, 1.75, 0.95], [0, 0, 1.9, 1.9, 1.15, 2.7], [1.75, 1.75, 0.4, 0.4, 0.95, 0], [-1.75, 1.75, 0.4, 0.4, 0.95, 0], [1.75, -1.75, 0.4, 0.4, 0.95, 0], [-1.75, -1.75, 0.4, 0.4, 0.95, 0]] },
+    rover: { boxes: [[0, 0, 1.9, 3.3, 0.85, 0.2], [0, -0.35, 1.5, 1.4, 0.6, 1.05]] },
+    solar: { boxes: [[0, 0, 3.4, 1.5, 1.05, 0]] },
+    tank: { round: 0.85, h: 2.2 },
+    rock: { round: 1.05, h: 0.95 },
+    'case': { boxes: [[0, 0, 1, 1, 1, 0]] },
+    plate: { boxes: [[0, 0, 0.4, 2.4, 1.05, 0]] },
+    mast: { round: 0.12, h: 4.5, tall: true },
+    /* Jungle temple. */
+    temple: { boxes: [[0, 0, 7, 7, 0.95, 0], [0, 0, 5, 5, 0.95, 0.95], [0, 0, 3, 3, 0.95, 1.9]] },
+    shrine: { boxes: [[0, 0, 4.4, 3.8, 2.8, 0], [1.5, 2.4, 1.3, 1, 1.4, 0]] },
+    ruin: { boxes: [[0, -2.4, 0.6, 1.2, 2.3, 0], [0, -1.3, 0.6, 1, 1.5, 0], [0, -0.35, 0.6, 0.9, 0.75, 0], [0, 0.9, 0.6, 1.6, 1.1, 0], [0, 2.25, 0.6, 1.1, 1.9, 0]] },
+    trunk: { boxes: [[0, 0, 1, 5, 0.95, 0]] },
+    idol: { boxes: [[0, 0, 1.4, 1.3, 2.3, 0]] },
+    bigtree: { round: 0.42, h: 3.2, tall: true },
+    torch: { round: 0.1, h: 1.7, tall: true },
+    mushroom: { round: 0.62, h: 0.62, bounce: 9 },
+    fern: { boxes: [] },
   };
 
   const deg = Math.PI / 180;
@@ -323,6 +381,163 @@
         at('tyres', -8.6, 12.4),
       ],
     },
+    /* A crossing in the middle of a city that never sleeps. It is always night here. */
+    neon: {
+      name: 'Neon city',
+      where: 'in the neon city',
+      load: 'Switching on the lights',
+      line: 'Something is coming between the lights. Hold the crossing.',
+      half: 16.4,
+      start: { x: 0, z: 3.5 },
+      walk: [['zombie', 1.7, -9.7, 2.3, 0.3, 0.42, 3], ['zombie', 4.2, -12.5, 3.6, -1.6, 0.36, 12], ['brute', 3, -15.2, 3.4, -6.4, 0.3, 4], ['runner', -1.4, -13, -0.6, -3.2, 0.38, 8], ['drone', 6, -9, 3, -3, 0.5, 5]],
+      props: [
+        at('holo', 0.5, -5.8),
+        at('bar', -9, -8.7, 14, { look: 0 }),
+        at('bar', 9.7, -10, -16, { look: 1 }),
+        at('bar', 12.5, 4.2, -86, { look: 2 }),
+        at('bar', -11.6, 10, 116, { look: 3 }),
+        at('kiosk', -5.4, 6.2, 152, { look: 0 }),
+        at('kiosk', 5.7, 6.3, 204, { look: 1 }),
+        at('car', 5.6, -3, 24, { color: 'taxi' }),
+        at('car', 1.6, 12, 96, { color: 'pink' }),
+        at('van', 13.4, -3.8, 174, { color: 'white' }),
+        at('car', -12.9, -1.6, 4, { color: 'teal' }),
+        at('dumpster', -4.7, -1.6, 24),
+        at('dumpster', 8.4, 11.8, 64),
+        at('vending', -13.9, 3.4, 90, { look: 0 }),
+        at('vending', -13.9, 4.6, 90, { look: 1 }),
+        at('vending', 5.6, -13.6, -8, { look: 2 }),
+        at('crate', 8.6, 2.2, 8, { size: 1.3 }),
+        at('crate', -5.4, -11.4, -14, { size: 1.3 }),
+        at('planter', -2, -11.6, 97),
+        at('planter', 2.4, -12.1, 82),
+        at('planter', 9.9, 8.5, 30),
+        at('planter', -8.4, 3.1, 84),
+        at('streetlight', -3, -4.4, 90, { color: 'pink' }),
+        at('streetlight', 4, 3.7, -90, { color: 'blue' }),
+        at('streetlight', 11, -5.6, -150, { color: 'pink' }),
+        at('streetlight', -7.6, 10.4, 40, { color: 'blue' }),
+        at('streetlight', -4.2, -14, 160, { color: 'violet' }),
+        at('streetlight', 5.6, 14.4, -20, { color: 'violet' }),
+        at('barrel', -2.7, -7.7),
+        at('barrel', -2.1, -8.3),
+        at('barrel', 9.4, -5.2),
+        at('barrel', -9.4, 5.6),
+        at('barrel', 3.4, 9),
+        at('pad', -5.6, -5.2),
+        at('pad', 7.9, 0),
+        at('pad', -7.6, 12.6),
+      ],
+    },
+    /* A base on the moon. You weigh next to nothing: pull is how much of the usual gravity there is. */
+    moon: {
+      name: 'Moon base',
+      where: 'on the moon base',
+      load: 'Counting down',
+      line: 'Something is walking across the moon. Hold the base.',
+      half: 16.4,
+      pull: 0.48,
+      start: { x: 0, z: 3.5 },
+      walk: [['zombie', 1.7, -9.7, 2.3, 0.3, 0.42, 3], ['zombie', 4.2, -12.5, 3.6, -1.6, 0.36, 12], ['brute', 3, -15.2, 3.4, -6.4, 0.3, 4], ['runner', -1.4, -13, -0.6, -3.2, 0.38, 8], ['drone', 6, -9, 3, -3, 0.5, 5]],
+      props: [
+        at('rock', 0.5, -5.8, 0, { look: 1 }),
+        at('hab', -8.9, -8.6, 72, { look: 0 }),
+        at('hab', 12.4, 3.4, 6, { look: 1 }),
+        at('hab', -11.4, 9.8, 104, { look: 2 }),
+        at('lander', 9.6, -9.8, 18),
+        at('rover', 5.4, -2.6, -36),
+        at('rover', 1.6, 12, 98),
+        at('solar', -5.4, 6.4, 24),
+        at('solar', 5.8, 6.6, -26),
+        at('solar', 7.6, 12.6, 40),
+        at('tank', -13, -1.6),
+        at('tank', -13, 0.6),
+        at('tank', 14, -3.6),
+        at('case', -4.4, -1.6, 20, { size: 1.25, look: 0 }),
+        at('case', -5.7, -2.2, -8, { size: 1.3, look: 1 }),
+        at('case', -5.6, -2.3, 33, { size: 0.85, y: 1.3, look: 2 }),
+        at('case', 9.7, 1.2, 6, { size: 1.35, look: 0 }),
+        at('case', 6.1, -7, -18, { size: 1.3, look: 1 }),
+        at('case', -5.2, -11.6, 10, { size: 1.3, look: 2 }),
+        at('plate', -2, -11.6, 97),
+        at('plate', 2.4, -12.1, 82),
+        at('plate', 10, 9.2, 34),
+        at('plate', -8.6, 3.1, 84),
+        at('rock', -4.4, -14.2, 0, { look: 2, size: 0.9 }),
+        at('rock', 5.4, -14.2, 0, { look: 3, size: 1.1 }),
+        at('rock', 14.2, -13.8, 0, { look: 4, size: 1.2 }),
+        at('rock', -3.6, 10.6, 0, { look: 5, size: 0.8 }),
+        at('mast', -3, -4.4, 0, { look: 0 }),
+        at('mast', 4.1, 3.7, 0, { look: 1 }),
+        at('mast', 13.6, -7, 0, { look: 0 }),
+        at('mast', -7.6, 13.2, 0, { look: 1 }),
+        at('barrel', -2.7, -7.7),
+        at('barrel', -2.1, -8.3),
+        at('barrel', 9.4, -4.6),
+        at('barrel', -9.4, 5.4),
+        at('barrel', 3.4, 9),
+        at('pad', -5.3, -5.3),
+        at('pad', 8.2, -0.8),
+        at('pad', -7.9, 7.2),
+      ],
+    },
+    /* What is left of a temple, with the forest growing over it. */
+    jungle: {
+      name: 'Jungle temple',
+      where: 'at the jungle temple',
+      load: 'Cutting through the vines',
+      line: 'Something is moving between the trees. Hold the temple.',
+      half: 16.4,
+      start: { x: 0, z: 3.5 },
+      walk: [['zombie', 1.7, -9.7, 2.3, 0.3, 0.42, 3], ['zombie', 4.2, -12.5, 3.6, -1.6, 0.36, 12], ['brute', 3, -15.2, 3.4, -6.4, 0.3, 4], ['runner', -1.4, -13, -0.6, -3.2, 0.38, 8], ['drone', 6, -9, 3, -3, 0.5, 5]],
+      props: [
+        at('blocks', 0.6, -5.8, 14, { color: 'moss' }),
+        at('temple', -9.3, -9.2, 8),
+        at('shrine', 9.7, -9.9, -18, { look: 0 }),
+        at('shrine', 12.5, 4.4, -86, { look: 1 }),
+        at('ruin', -12.5, 1.4, 6),
+        at('ruin', 1.6, 12.2, 93),
+        at('ruin', 13.4, -3.4, -4),
+        at('trunk', 5.6, -2.8, 64),
+        at('trunk', -5.6, 6.4, 34),
+        at('trunk', -10.6, 11.6, 100),
+        at('idol', -4.6, -14.2, 20, { look: 0 }),
+        at('idol', 5.6, -14.4, -20, { look: 1 }),
+        at('idol', -4.6, -1.8, 58, { look: 2 }),
+        at('blocks', 5.7, 6.2, 24, { color: 'moss' }),
+        at('blocks', 9.4, 11.2, -12, { color: 'moss' }),
+        at('blocks', 5.7, -7.2, 40, { color: 'moss' }),
+        at('blocks', -5.9, -2.4, 12, { color: 'moss' }),
+        at('pillar', -2, -11.8, 0, { look: 1, color: 'moss' }),
+        at('pillar', 2.6, -12.2, 0, { look: 2, color: 'moss' }),
+        at('pillar', -13.8, -14, 0, { look: 3, color: 'moss' }),
+        at('pillar', 9.2, 1.4, 0, { look: 4, color: 'moss' }),
+        at('bigtree', -13.4, 6, 0, { look: 1 }),
+        at('bigtree', 14.2, -14, 0, { look: 2 }),
+        at('bigtree', 4.6, 14.4, 0, { look: 3 }),
+        at('bigtree', -4, 10.6, 0, { look: 4 }),
+        at('bigtree', 14, 12.6, 0, { look: 5 }),
+        at('torch', -3, -4.4),
+        at('torch', 4.1, 3.7),
+        at('torch', 11.4, -5.9),
+        at('torch', -7.6, 9.4),
+        at('torch', -4.9, -9.4),
+        at('fern', -2.6, 1.6, 20, { look: 1 }),
+        at('fern', 7.6, 8.8, 80, { look: 2 }),
+        at('fern', -8.4, 1.8, 140, { look: 3 }),
+        at('fern', 3.6, -9.8, 200, { look: 4 }),
+        at('fern', 7.8, -5.4, 260, { look: 5 }),
+        at('fern', -1.8, 9.4, 310, { look: 6 }),
+        at('barrel', -2.7, -7.7),
+        at('barrel', -2.1, -8.3),
+        at('barrel', 9.4, -5.2),
+        at('barrel', -9.4, 5.2),
+        at('barrel', 3.4, 9),
+        at('mushroom', -4.9, -5.2),
+        at('mushroom', 8.8, -1.2),
+        at('mushroom', -8, 13.4),
+      ],
+    },
     /* Camera mode: a few crates standing on your real floor, like the original. */
     camera: {
       half: 0,
@@ -335,7 +550,7 @@
   };
 
   /* The maps you can choose, in order. Their place in this list travels between phones, so only add at the end. */
-  CS.PLACES = ['arena', 'station', 'desert'];
+  CS.PLACES = ['arena', 'station', 'desert', 'neon', 'moon', 'jungle'];
 
   /* Turns the props of a map into the solid shapes the rules work with. */
   CS.makeSolids = (props) => {
@@ -370,57 +585,4 @@
     return '';
   };
   CS.guestName = (id) => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 'Guest' + (1000 + (h % 9000)); };
-
-  /* ---------- awards and missions ---------- */
-  CS.AWARDS = [
-    ['First Blood', 'Beat your first enemy'], ['Squad Up', 'Play with a friend'], ['Survivor', 'Reach wave 5'], ['Night Shift', 'Reach wave 10'],
-    ['Headhunter', '10 headshots in one game'], ['Slayer', '50 kills in one game'], ['Unstoppable', '20 kills in a row without being hit'], ['Not a Scratch', 'Clear wave 3 or later without being hit'],
-    ['Boss Down', 'Beat the Scrap Titan'], ['Big Bang', 'Beat 5 enemies with one blast'], ['Roof Party', 'Beat 10 enemies from up high in one game'], ['Blade Master', '15 kills with a katana or knife in one game'],
-    ['Duelist', 'Win a duel'], ['Flawless', 'Win a duel without losing a round'], ['Regular', 'Play 20 games'], ['New Toy', 'Unlock a new gun'], ['Collector', 'Unlock the Uzi, the crossbow, the machine gun and the ray gun'],
-  ];
-  /* Finish every mission of a gun and it is yours. k is what is counted, n how much of it you need.
-     A finished one is kept among the awards as its gun and number (uzi1), which every version of the app keeps safe. */
-  CS.MISSIONS = {
-    uzi: [{ k: 'kills', n: 75, text: 'Beat 75 enemies' }, { k: 'heads', n: 25, text: 'Make 25 headshots' }, { k: 'wave', n: 4, text: 'Reach wave 4' }],
-    crossbow: [{ k: 'sniper', n: 30, text: 'Beat 30 enemies with the sniper' }, { k: 'blades', n: 20, text: 'Beat 20 enemies with the katana or knife' }, { k: 'duels', n: 3, text: 'Win 3 duels' }],
-    lmg: [{ k: 'high', n: 30, text: 'Beat 30 enemies while standing on something' }, { k: 'blast', n: 4, text: 'Beat 4 enemies with one blast' }, { k: 'boss', n: 1, text: 'Beat the Scrap Titan in wave 5' }],
-    raygun: [{ k: 'drones', n: 30, text: 'Shoot down 30 drones' }, { k: 'kills', n: 500, text: 'Beat 500 enemies' }, { k: 'wave', n: 10, text: 'Reach wave 10' }],
-    gold: [{ k: 'awards', n: 10, text: 'Earn 10 awards' }],
-  };
-  CS.TALLY = ['heads', 'sniper', 'blades', 'high', 'blast', 'boss', 'drones'];
-  CS.awardsIn = (got) => CS.AWARDS.filter(([name]) => got.includes(name)).length;
-  /* How far along each mission of a gun is. save: { best, total, tally, got } */
-  CS.progressOf = (id, save) => {
-    const have = { ...save.tally, ...save.total, wave: save.best.wave, awards: CS.awardsIn(save.got) };
-    return CS.MISSIONS[id].map((m, i) => { const tag = id + (i + 1), done = save.got.includes(tag) || (have[m.k] || 0) >= m.n; return { ...m, tag, done, at: done ? m.n : have[m.k] || 0 }; });
-  };
-  CS.earnedGuns = (save) => CS.EARNED.filter((id) => CS.progressOf(id, save).every((m) => m.done));
-
-  /* Everything that belongs to a player rather than to a phone, with anything odd put right. */
-  const count = (v) => (Number.isFinite(+v) && +v > 0 ? Math.min(Math.round(+v), 1e7) : 0);
-  CS.tidySave = (p) => {
-    p = p && typeof p === 'object' ? p : {};
-    const best = p.best || {}, total = p.total || {}, tally = p.tally || {}, mine = p.loadout || {};
-    const s = {
-      best: { wave: count(best.wave), score: count(best.score), at: count(best.at) || count(best.wave) },
-      total: { kills: count(total.kills), duels: count(total.duels), games: count(total.games) },
-      tally: Object.fromEntries(CS.TALLY.map((k) => [k, count(tally[k])])),
-      got: Array.isArray(p.got) ? [...new Set(p.got.filter((g) => typeof g === 'string' && g.length < 40))].slice(0, 80) : [],
-      look: Number.isInteger(+p.look) && p.look >= 0 && p.look < 8 ? +p.look : 0,
-      loadout: {},
-      when: Number.isFinite(p.when) ? p.when : 0,
-    };
-    for (const id of CS.EARNED) for (const m of CS.progressOf(id, s)) if (m.done && !s.got.includes(m.tag)) s.got.push(m.tag);
-    const open = CS.earnedGuns(s);
-    for (const { id, picks } of CS.SLOTS) { const w = mine[id]; s.loadout[id] = picks.includes(w) && (!CS.WEAPONS[w].earn || open.includes(w)) ? w : picks[0]; }
-    return s;
-  };
-  /* The same account may have been played on two phones: keep the best of both, and the newest choices.
-     a is this phone and b the account, which also wins when neither was changed since. */
-  CS.mergeSaves = (a, b) => {
-    a = CS.tidySave(a); b = CS.tidySave(b);
-    const top = b.best.score > a.best.score ? b.best : a.best, last = b.when >= a.when ? b : a, most = (k) => Math.max(a.total[k], b.total[k]);
-    const tally = Object.fromEntries(CS.TALLY.map((k) => [k, Math.max(a.tally[k], b.tally[k])]));
-    return { best: { wave: Math.max(a.best.wave, b.best.wave), score: top.score, at: top.at }, total: { kills: most('kills'), duels: most('duels'), games: most('games') }, tally, got: [...new Set([...a.got, ...b.got])], look: last.look, loadout: last.loadout, when: last.when };
-  };
 })(typeof window === 'undefined' ? globalThis : window);

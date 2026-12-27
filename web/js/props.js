@@ -401,19 +401,20 @@
 
   /* Two big cut stones, one on the other: stairs for jumpers. */
   MAKE.blocks = (k, o, r) => {
-    const stone = { color: '#a78c67', rough: 0.98 };
+    const wet = o.color === 'moss', stone = { color: wet ? '#71746a' : '#a78c67', rough: 0.98 }, cut = wet ? '#4b5046' : '#7a6346';
     k.box(1.7, 0.62, 1.7, { at: [0, 0.31, 0], bevel: 0.06, ...stone, dim: 0.92 });
     k.box(1.1, 0.55, 1.1, { at: [-0.22, 0.895, 0.2], bevel: 0.055, ...stone, dim: 1.04 });
     /* Old carvings around the lower one. */
     for (let side = 0; side < 4; side++) k.place({ rot: [0, (side * Math.PI) / 2, 0] }, () => {
-      for (const y of [0.13, 0.49]) k.box(1.5, 0.025, 0.012, { at: [0, y, 0.85], bevel: 0.003, color: '#7a6346', rough: 1 });
-      for (let i = 0; i < 7; i++) { const x = -0.6 + i * 0.2, a = (i * 3 + side) % 4; if (a === 0) k.can(0.05, 0.05, 0.012, { at: [x, 0.31, 0.85], rot: [Math.PI / 2, 0, 0], seg: 10, color: '#7a6346', rough: 1 }); else if (a === 1) k.box(0.03, 0.2, 0.012, { at: [x, 0.31, 0.85], bevel: 0.003, color: '#7a6346', rough: 1 }); else if (a === 2) k.slab([[-0.07, -0.08], [0.07, -0.08], [0, 0.09]], 0.012, { at: [x, 0.31, 0.85], bevel: 0.003, color: '#7a6346', rough: 1 }); else for (const q of [-0.05, 0.05]) k.box(0.12, 0.028, 0.012, { at: [x, 0.31 + q, 0.85], bevel: 0.003, color: '#7a6346', rough: 1 }); }
+      for (const y of [0.13, 0.49]) k.box(1.5, 0.025, 0.012, { at: [0, y, 0.85], bevel: 0.003, color: cut, rough: 1 });
+      for (let i = 0; i < 7; i++) { const x = -0.6 + i * 0.2, a = (i * 3 + side) % 4; if (a === 0) k.can(0.05, 0.05, 0.012, { at: [x, 0.31, 0.85], rot: [Math.PI / 2, 0, 0], seg: 10, color: cut, rough: 1 }); else if (a === 1) k.box(0.03, 0.2, 0.012, { at: [x, 0.31, 0.85], bevel: 0.003, color: cut, rough: 1 }); else if (a === 2) k.slab([[-0.07, -0.08], [0.07, -0.08], [0, 0.09]], 0.012, { at: [x, 0.31, 0.85], bevel: 0.003, color: cut, rough: 1 }); else for (const q of [-0.05, 0.05]) k.box(0.12, 0.028, 0.012, { at: [x, 0.31 + q, 0.85], bevel: 0.003, color: cut, rough: 1 }); }
     });
+    if (wet) for (const [x, y, z, a, q] of [[0.5, 0.625, -0.45, 0.3, 0.24], [0.55, 0.625, 0.4, 0.22, 0.4], [-0.2, 1.175, 0.3, 0.42, 0.3], [-0.45, 1.175, 0.0, 0.25, 0.3], [-0.3, 0.625, -0.62, 0.4, 0.16]]) k.loft([[-0.02, a, q], [0.02, a * 0.7, q * 0.7]], { at: [x, y, z], seg: 10, color: '#4d6b33', rough: 1, dim: 0.8 + r() * 0.4 });
     for (let i = 0; i < 6; i++) k.block(0.09 + r() * 0.14, 0.08, 0.1 + r() * 0.1, { at: [(r() - 0.5) * 2.3, 0.03, (r() < 0.5 ? 1 : -1) * (0.95 + r() * 0.2)], rot: [r(), r() * 6, r()], ...stone, dim: 0.8 });
   };
 
   MAKE.pillar = (k, o, r) => {
-    const stone = { color: '#b29872', rough: 0.95 }, tall = 3.3, n = 6;
+    const stone = { color: o.color === 'moss' ? '#777a6c' : '#b29872', rough: 0.95 }, tall = 3.3, n = 6;
     k.box(1.02, 0.2, 1.02, { at: [0, 0.1, 0], bevel: 0.03, ...stone, dim: 0.85 });
     for (let i = 0; i < n; i++) { const h = (tall - 0.2) / n, a = 0.42 - i * 0.006, b = 0.42 - (i + 1) * 0.006; k.loft([[0, a * 0.97, a * 0.97], [0.03, a, a], [h - 0.03, b, b], [h, b * 0.97, b * 0.97]], { at: [(r() - 0.5) * 0.02, 0.2 + i * h, (r() - 0.5) * 0.02], rot: [0, r() * 6, 0], seg: 16, crisp: true, ...stone, dim: 0.84 + r() * 0.24 }); }
     if ((o.look || 0) % 2) { k.loft([[0, 0.36, 0.36], [0.14, 0.5, 0.5], [0.22, 0.52, 0.52]], { at: [0, tall, 0], seg: 16, ...stone }); k.box(1.08, 0.16, 1.08, { at: [0, tall + 0.29, 0], bevel: 0.02, ...stone, dim: 0.95 }); } else k.loft([[0, 0.38, 0.38], [0.2, 0.3, 0.26, 0.06, 0], [0.42, 0.1, 0.12, 0.16, -0.05]], { at: [0, tall, 0], seg: 9, flat: true, ...stone, dim: 0.95 });
@@ -449,6 +450,9 @@
     }
     if (!far) for (let i = 0; i < 9; i++) { const a = i * 0.7; k.ball(0.055, { at: [tx + Math.sin(a) * 0.2, ty - 0.22 - (i % 3) * 0.08, tz + Math.cos(a) * 0.2], seg: 6, rows: 4, color: '#7d431d', rough: 0.6 }); }
   };
+
+  /* For the places in places.js. */
+  CS.yard = { MAKE, wheel, PAINT, STEEL, GLASS };
 
   /* Adds one prop to a model, exactly where the rules think it is. */
   CS.addProp = function (k, p) {

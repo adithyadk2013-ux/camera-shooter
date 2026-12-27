@@ -15,7 +15,7 @@
   };
 
   CS.View = class View {
-    /* opt: { renderer, kind, game, quality, sound, hud, color } */
+    /* opt: { renderer, kind, game, quality, sound, hud, color, paint } */
     constructor(opt) {
       Object.assign(this, opt);
       this.scene = new T.Scene();
@@ -23,7 +23,7 @@
       this.camera.rotation.order = 'YXZ';
       this.world = new CS.World({ scene: this.scene, renderer: this.renderer, kind: this.kind, game: this.game, quality: this.quality });
       this.fx = new CS.Fx({ scene: this.scene, world: this.world, quality: this.quality });
-      this.arms = new CS.Arms(this.color);
+      this.arms = new CS.Arms(this.color, this.paint);
       this.pool = {};
       this.bodies = new Map();
       this.peers = new Map();
@@ -53,12 +53,14 @@
       this.bodies.clear();
       this.peers.clear();
       this.dead = [];
+      this.lying(false);
+      this.watchK = 0;
       for (const [, m] of this.world.barrels) m.visible = true;
       this.fx.holes.wipe(); this.fx.splats.wipe();
       this.listen(game);
     }
     /* A new round: the fallen are cleared away. */
-    sweep() { for (const d of this.dead) this.store(d.body); this.dead = []; for (const [, b] of this.bodies) this.store(b); this.bodies.clear(); this.peers.forEach((q) => { q.fallen = 0; }); this.fall = 0; }
+    sweep() { for (const d of this.dead) this.store(d.body); this.dead = []; for (const [, b] of this.bodies) this.store(b); this.bodies.clear(); this.peers.forEach((q) => { q.fallen = 0; }); this.fall = this.watchK = 0; this.lying(false); }
 
     resize(w, h, ratio) {
       this.size = { w, h };
@@ -84,6 +86,7 @@
       const b = i >= 0 ? list.splice(i, 1)[0] : new CS.Body(kind, look);
       b.own.uGone.value = 0;
       b.own.uFlash.value = 0;
+      b.own.uIce.value = 0;
       b.mesh.rotation.set(0, 0, 0);
       b.mesh.position.set(0, 0, 0);
       b.root.visible = true;
@@ -92,10 +95,11 @@
     }
     store(b) { this.scene.remove(b.root); (this.pool[b.kind] = this.pool[b.kind] || []).push(b); }
     /* Build one of everything early, so nothing hitches when it first shows up. */
-    warm() {
+    /* have: the weapons this player owns. The others are only built if they are ever picked up. */
+    warm(have = CS.WEAPON_IDS) {
       const made = ['zombie', 'zombie', 'runner', 'drone', 'brute', 'boss', 'human'].map((k, i) => this.borrow(k, i));
       made.forEach((b, i) => { b.root.position.set((i - 3) * 2, 0, -9); b.own.uGone.value = 0.2; });
-      for (const id of CS.WEAPON_IDS) if (CS.WEAPONS[id].slot !== 'utility') this.arms.gun(id); else this.arms.kit(id);
+      for (const id of have) if (CS.WEAPONS[id].slot !== 'utility') this.arms.gun(id); else this.arms.kit(id);
       for (const id in this.arms.guns) this.arms.guns[id].root.visible = true;
       this.fx.blast(0, -50, 0, 1);
       this.fx.update(0.001, this.eye);
@@ -136,7 +140,16 @@
       this.sound.play('fizz', { x: b.x, z: b.z, vol: 0.45 });
     }
     on_bounce({ nade: n }) { this.sound.play('ping', { x: n.x, z: n.z, vol: 0.35, rate: 0.6 }); }
-    on_blast({ x, y, z, radius }) { this.fx.blast(x, y, z, radius); this.sound.play('boom', { x, z, vol: 1.7, far: 70, echo: true, gap: 0.06 }); }
+    on_blast({ x, y, z, radius, kind }) {
+      if (kind === 'fire' || kind === 'flare') { this.fx.fireball(x, y, z, radius); this.sound.play('fireup', { x, z, vol: kind === 'fire' ? 1.3 : 0.9, far: 45, echo: true, gap: 0.05, rate: kind === 'fire' ? 1 : 1.3 }); return; }
+      if (kind === 'ice') { this.fx.frost(x, y, z, radius); this.sound.play('freeze', { x, z, vol: 1.4, far: 50, echo: true, gap: 0.05 }); return; }
+      this.fx.blast(x, y, z, radius); this.sound.play('boom', { x, z, vol: 1.7, far: 70, echo: true, gap: 0.06 });
+    }
+    on_thaw({ foe: f }) { this.fx.thaw(f.x, f.y, f.z, CS.ENEMIES[f.kind].height); this.sound.play('crack', { x: f.x, z: f.z, vol: 0.7, gap: 0.06 }); }
+    on_laid({ mine: m }) { this.arms.used('mine'); this.sound.play('clunk', { x: m.x, z: m.z, vol: 0.9 }); }
+    on_guard({ on }) { if (on) this.arms.used('shield'); this.sound.play('guard', { vol: on ? 0.7 : 0.45, rate: on ? 1 : 0.6 }); }
+    on_blocked() { this.sound.play('block', { vol: 0.8 }); this.hud.block(); }
+    on_spin() { this.sound.play('spin', { vol: 0.5 }); }
     on_barrel({ solid: s }) { this.world.barrel(s.prop, false); this.fx.holes.clearOn(s); }
     on_restock({ solid: s }) { this.world.barrel(s.prop, true); }
     on_clang({ solid: s }) { this.sound.play('clang', { x: s.x, z: s.z, vol: 0.5 }); }
@@ -144,10 +157,12 @@
     on_hurt({ foe: f, dmg, info }) {
       const at = info.at || [f.x, f.y + 1.2, f.z], head = info.part === 'head' || info.part === 'eye' || info.part === 'core';
       f.seenHurt = this.t;
-      if (info.weapon === 'katana' || info.weapon === 'knife') { this.sound.play('slice', { vol: 0.8 }); }
+      if (info.part === 'burn') { if (info.by === (this.me && this.me.id)) this.hud.pop(at, dmg, 'burn'); return; }
+      const blade = CS.WEAPONS[info.weapon] && CS.WEAPONS[info.weapon].reach;
+      if (blade) this.sound.play(/bat|hammer/.test(info.weapon) ? 'whack' : 'slice', { vol: 0.8 });
       else if (f.kind === 'drone' || info.part === 'core') this.sound.play('ping', { x: f.x, z: f.z, vol: 0.4 });
       else this.sound.play('thud', { x: f.x, z: f.z, vol: 0.7 });
-      if (info.part !== 'blast') this.fx.hit(f, at, info.dir || [0, 0, -1], dmg > 60);
+      if (info.part !== 'blast' && info.weapon !== 'flame') this.fx.hit(f, at, info.dir || [0, 0, -1], dmg > 60);
       const mine = info.by === (this.me && this.me.id);
       if (mine) { this.sound.play(head ? 'crit' : 'tick', { vol: head ? 0.6 : 0.4, vary: 0.05 }); this.hud.hit(head); this.hud.pop(at, dmg, head ? 'head' : info.part === 'blast' ? 'blast' : ''); }
     }
@@ -163,7 +178,13 @@
       else if (f.kind !== 'human') this.sound.play(f.kind === 'brute' ? 'grunt' : f.kind === 'runner' ? 'shriek' : pick(['moan1', 'moan2']), { ...at, vol: 0.8, rate: f.kind === 'brute' ? 0.7 : 1.25 });
     }
     on_launch({ rocket: r, by }) {
-      const mine = r.mine && by === (this.me && this.me.id), v = Math.hypot(r.vx, r.vy, r.vz) || 1, d = [r.vx / v, r.vy / v, r.vz / v];
+      const mine = r.mine && by === (this.me && this.me.id), flare = r.weapon === 'flare', v = Math.hypot(r.vx, r.vy, r.vz) || 1, d = [r.vx / v, r.vy / v, r.vz / v];
+      if (flare) {
+        this.sound.play('flare', mine ? { vol: 1.1, echo: true } : { x: r.x, z: r.z, vol: 1.1, far: 50, echo: true });
+        this.fx.muzzle(r.x, r.y, r.z, 1.4);
+        if (mine) { this.arms.fired('flare'); this.kickUp = (this.kickUp || 0) + CS.WEAPONS.flare.kick; this.fx.shake = Math.max(this.fx.shake, 0.25); }
+        return;
+      }
       if (!mine) { this.sound.play('rocket', { x: r.x, z: r.z, vol: 1.3, far: 60, echo: true }); this.fx.muzzle(r.x, r.y, r.z, 1.6); this.fx.backblast(r.x - d[0], r.y, r.z - d[2], d); return; }
       this.arms.fired('rocket');
       this.sound.play('rocket', { vol: 1.3, echo: true });
@@ -174,6 +195,8 @@
       this.fx.backblast(this.eye.x - d[0] * 1.1, this.eye.y - 0.2, this.eye.z - d[2] * 1.1, d);
     }
     on_jump({ by }) { if (by === (this.me && this.me.id)) this.sound.play('hop', { vol: 0.35 }); }
+    on_skid({ by }) { if (by !== (this.me && this.me.id)) return; this.sound.play('skid', { vol: 0.75, vary: 0.15 }); this.tiltV = (this.tiltV || 0) + 0.9; }
+    on_foeskid({ foe: f }) { this.sound.play('skid', { x: f.x, z: f.z, vol: 0.6, far: 22, vary: 0.2 }); }
     on_foejump({ foe: f }) { this.sound.play('hop', { x: f.x, z: f.z, vol: 0.5 }); }
     on_spring({ solid: s }) { this.sound.play('spring', { vol: 0.75, vary: 0.12 }); this.fx.puff(s.x, s.y1, s.z, [0, 0.5, 0], 4, [0.3, 0.27, 0.23], 0.2, 0.3); this.dipV = -1.6; }
     on_landed({ fast }) {
@@ -197,26 +220,28 @@
       const def = CS.WEAPONS[weapon], mine = by === (this.me && this.me.id);
       if (!mine) return;
       this.arms.fired(weapon);
-      this.sound.play(weapon, { vol: def.auto ? 0.85 : 1.15, vary: 0.07, echo: true, gap: 0.02 });
+      this.sound.play(weapon, { vol: def.cone ? 0.6 : def.auto ? 0.85 : 1.15, vary: 0.07, echo: !def.cone, gap: def.cone ? 0.11 : def.spin ? 0.06 : 0.02 });
       this.kickUp = (this.kickUp || 0) + def.kick * (this.me.scoped ? 0.6 : 1);
       this.kickSide = (this.kickSide || 0) + (Math.random() - 0.5) * def.kick * 0.8;
       this.fx.shake = Math.max(this.fx.shake, def.shake * 0.35);
       const m = this.arms.muzzleIn(this.camera, this.v).clone(), from = [m.x, m.y, m.z];
-      const zap = weapon === 'raygun', bolt = weapon === 'crossbow', quick = def.auto && !zap;
+      if (def.cone) { this.fx.stream(from, lines[0].end); this.fx.muzzle(m.x, m.y, m.z, 0.5); return; }
+      const zap = weapon === 'raygun' || weapon === 'rail', bolt = weapon === 'crossbow', quick = def.auto && !zap;
       if (!bolt) this.fx.muzzle(m.x, m.y, m.z, def.pellets ? 1.7 : quick ? 0.8 : 1.2);
       lines.forEach((l, i) => {
-        if (zap) this.fx.beam(from, l.end);
+        if (weapon === 'rail') { this.fx.beam(from, l.end, [0.7, 1.7, 3.2]); this.fx.beam(from, l.end, [0.5, 1.2, 2.8]); } else if (zap) this.fx.beam(from, l.end);
         else if (!quick || this.me.gun.mag % 2) this.fx.tracer(from, l.end, bolt ? [0.9, 0.86, 0.74] : undefined, weapon === 'sniper' ? 0.03 : bolt ? 0.022 : 0.014, def.pellets ? 0.4 : 0.8);
         if (!l.hit && l.wall) { this.fx.impact(l.end, l.wall); if (i < 2) this.sound.play(l.wall.solid && /bus|car|van|barrel/.test(l.wall.solid.kind) ? 'ping' : 'thud', { x: l.end[0], z: l.end[2], vol: 0.35, vary: 0.4 }); }
       });
       const s = Math.sin(this.me.yaw), c = Math.cos(this.me.yaw);
-      if (['rifle', 'pistol', 'uzi', 'lmg'].includes(weapon)) this.fx.shell(this.eye.x + c * 0.16 - s * 0.35, this.eye.y - 0.12, this.eye.z - s * 0.16 - c * 0.35, [c, -s], Math.random() < 0.5 ? () => this.sound.play('ping', { vol: 0.07, rate: 1.7, vary: 0.4 }) : null);
+      if (['rifle', 'pistol', 'uzi', 'lmg', 'arx', 'burst', 'minigun', 'twin'].includes(weapon) && (!def.spin || this.me.gun.mag % 2)) this.fx.shell(this.eye.x + c * 0.16 - s * 0.35, this.eye.y - 0.12, this.eye.z - s * 0.16 - c * 0.35, [c, -s], Math.random() < 0.5 ? () => this.sound.play('ping', { vol: 0.07, rate: 1.7, vary: 0.4 }) : null);
     }
-    on_slash({ weapon, by }) { if (by !== (this.me && this.me.id)) return; this.arms.slashed(weapon); this.sound.play('swish', { vol: 0.75, rate: weapon === 'knife' ? 1.35 : 0.95 }); }
+    on_slash({ weapon, by }) { if (by !== (this.me && this.me.id)) return; this.arms.slashed(weapon); this.sound.play(weapon === 'saber' ? 'hum' : 'swish', { vol: 0.75, rate: { knife: 1.35, axe: 0.8, hammer: 0.65 }[weapon] || 0.95 }); if (weapon === 'hammer') setTimeout(() => { if (this.me && this.me.alive && this.me.gun.id === 'hammer') { this.sound.play('slam', { vol: 0.6 }); this.fx.shake = Math.max(this.fx.shake, 0.3); } }, 300); }
     /* Somebody else's gun: bots, rivals and friends. */
     on_foeshot({ foe: f, from, to, hit, weapon }) {
-      if (weapon === 'raygun') this.fx.beam(from, to); else this.fx.tracer(from, to, [2.6, 1.3, 0.6], 0.02, 0.9);
-      if (weapon !== 'crossbow') { this.fx.muzzle(from[0], from[1], from[2], 0.7); this.fx.dot(from[0], from[1], from[2], 0.42, weapon === 'raygun' ? [0.8, 2.8, 1.4] : [2.6, 1.7, 0.8], 1, 'flash'); }
+      if (weapon === 'flame') { this.fx.stream(from, to); this.sound.play('flame', { x: from[0], z: from[2], vol: 0.8, gap: 0.11 }); if (f && f.kick !== undefined) f.kick = 1; return; }
+      if (weapon === 'raygun') this.fx.beam(from, to); else if (weapon === 'rail') this.fx.beam(from, to, [0.7, 1.7, 3.2]); else this.fx.tracer(from, to, [2.6, 1.3, 0.6], 0.02, 0.9);
+      if (weapon !== 'crossbow') { this.fx.muzzle(from[0], from[1], from[2], 0.7); this.fx.dot(from[0], from[1], from[2], 0.42, weapon === 'raygun' ? [0.8, 2.8, 1.4] : weapon === 'rail' ? [0.7, 1.7, 3.2] : [2.6, 1.7, 0.8], 1, 'flash'); }
       if (f && f.kick !== undefined) f.kick = 1;
       this.sound.play(weapon && CS.WEAPONS[weapon] && CS.WEAPONS[weapon].mag ? weapon : 'pistol', { x: from[0], z: from[2], vol: 0.95, far: 45, echo: true });
       if (!hit) { const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(...d) || 1, w = this.game.rayWorld(from, d.map((v) => v / l), l + 0.3); if (w) this.fx.impact(to, w); if (this.me && this.me.alive) { const e = this.eye, t = clamp(((e.x - from[0]) * d[0] + (e.z - from[2]) * d[2]) / (l * l), 0, 1), near = Math.hypot(from[0] + d[0] * t - e.x, from[2] + d[2] * t - e.z); if (near < 1.2) this.sound.play('swish', { vol: 0.3, rate: 2.4 }); } }
@@ -226,6 +251,7 @@
     on_reload({ weapon, time }) {
       const def = CS.WEAPONS[weapon], cue = (at, id, v = 0.6) => setTimeout(() => { if (this.me && this.me.gun.id === weapon && this.me.alive) this.sound.play(id, { vol: v }); }, time * at * 1000);
       if (def.shells) return;
+      if (weapon === 'double' || weapon === 'flare') { cue(0.1, 'rack', 0.5); cue(0.56, 'in'); cue(0.82, 'rack'); return; }
       if (weapon === 'crossbow') { cue(0.3, 'out', 0.4); cue(0.78, 'in'); return; }
       if (weapon === 'revolver' || weapon === 'gold') { cue(0.12, 'rack', 0.45); cue(0.32, 'ping', 0.3); cue(0.58, 'in', 0.5); cue(0.86, 'rack'); return; }
       cue(0.17, 'out'); cue(0.56, 'in'); cue(0.78, 'rack');
@@ -234,7 +260,7 @@
     on_loaded({ weapon }) { if (CS.WEAPONS[weapon].shells) { this.sound.play('in', { vol: 0.6 }); setTimeout(() => this.sound.play('rack', { vol: 0.7 }), 150); } }
     on_empty() { this.sound.play('empty', { vol: 0.7 }); }
     on_equip() { this.arms.equipped(); this.sound.play('out', { vol: 0.35, rate: 1.2 }); }
-    on_throw({ by }) { if (by === (this.me && this.me.id)) this.arms.used('grenade'); this.sound.play('swish', { vol: 0.5, rate: 0.7 }); }
+    on_throw({ by }) { if (by === (this.me && this.me.id)) this.arms.used(this.me.kit.id); this.sound.play('swish', { vol: 0.5, rate: 0.7 }); }
     on_heal() { this.arms.used('medkit'); this.sound.play('heal', { vol: 0.8 }); this.fx.healed(this.eye.x, this.eye.z); }
     on_nokit() { this.sound.play('empty', { vol: 0.5, rate: 0.7 }); }
     on_ouch({ dmg, x, z }) {
@@ -249,6 +275,44 @@
 
     /* ================= every frame ================= */
 
+    /* Your own body on the ground, for when you look on from somewhere else. */
+    lying(on) {
+      if (!on) { if (this.self) { this.store(this.self); this.self = null; } return; }
+      const { me } = this;
+      if (!this.self) { this.self = this.borrow('human', this.look || 0); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); }
+      const b = this.self;
+      b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
+      b.mesh.rotation.x = -1.45; b.mesh.position.y = 0.14;
+    }
+    /* Which way a sliding person's legs point, seen from where they look. */
+    legs(q, o, yaw, dt) {
+      const dx = o.x - q.px, dz = o.z - q.pz;
+      q.px = o.x; q.pz = o.z;
+      if (!(o.low > 0.05)) return (q.lean = 0);
+      if (dx * dx + dz * dz > 1e-4) { const a = CS.wrap(Math.atan2(dx, dz) - yaw); q.lean = damp(q.lean || 0, Math.abs(a) > 2.2 ? 0 : clamp(a, -1.3, 1.3), 12, dt); }
+      if (o.skid && (q.dust = (q.dust || 0) - dt) < 0) { q.dust = 0.05; this.scrape(o.x, o.z, o.up === undefined ? o.y : o.up); }
+      return q.lean || 0;
+    }
+    /* What a slide kicks up. */
+    scrape(x, z, y) { if (!this.world.real) this.fx.puff(x, y + 0.06, z, [0, 0.3, 0], 2, y > 0.3 ? [0.3, 0.29, 0.27] : this.world.soil, 0.26, 0.32, 0.5); }
+    /* While you are down: a camera on somebody who is not. w: { x, y, z, yaw, orbit }, yaw 0 looks along -z.
+       orbit walks around them, otherwise it follows behind their shoulder. Walls push it closer.          */
+    follow(w, dt) {
+      const c = this.cam2 || (this.cam2 = { x: 0, y: 0, z: 0, yaw: 0, far: 3 }), jump = this.watchId !== w.id;
+      if (jump) { this.watchId = w.id; c.yaw = w.orbit ? w.yaw + Math.PI - 0.7 : w.yaw; c.x = w.x; c.y = w.y; c.z = w.z; c.far = 2; }
+      const near = Math.hypot(w.x - c.x, w.z - c.z) < 5;
+      c.x = near ? damp(c.x, w.x, 12, dt) : w.x; c.y = damp(c.y, w.y, 9, dt); c.z = near ? damp(c.z, w.z, 12, dt) : w.z;
+      if (w.orbit) c.yaw += dt * 0.42; else c.yaw += CS.wrap(w.yaw - c.yaw) * (1 - Math.exp(-5 * dt));
+      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), side = w.orbit ? 0 : 0.5, want = w.orbit ? 3.3 : 3, hy = c.y + 1.55, up = w.orbit ? 0.18 : 0.3;
+      const d = [s * want + k * side, up * want, k * want - s * side], len = Math.hypot(...d), u = d.map((q) => q / len), wall = this.game.rayWorld([c.x, hy, c.z], u, len + 0.3);
+      let far = wall && wall.solid ? Math.max(0.7, wall.t - 0.3) : len;
+      const half = this.game.half ? this.game.half + 0.4 : 99;
+      for (const [p, q] of [[c.x, u[0]], [c.z, u[2]]]) if (Math.abs(p + q * far) > half && Math.abs(q) > 1e-3) far = Math.max(0.7, Math.min(far, (Math.sign(q) * half - p) / q));
+      c.far = far < c.far ? damp(c.far, far, 22, dt) : damp(c.far, far, 3, dt);
+      const eye = [c.x + u[0] * c.far, Math.max(0.35, hy + u[1] * c.far), c.z + u[2] * c.far], look = [c.x - eye[0] + k * side * 0.6, hy - 0.2 - eye[1], c.z - eye[2] - s * side * 0.6];
+      return { eye, yaw: Math.atan2(-look[0], -look[2]), pitch: Math.atan2(look[1], Math.hypot(look[0], look[2])) };
+    }
+
     update(dt, me, o) {
       const { fx, world, camera, game } = this, t = (this.t += dt);
       this.me = me;
@@ -260,7 +324,10 @@
         const f = this.fall * this.fall * (3 - 2 * this.fall);
         /* Knees bend when you land, and the lens opens a little when you sprint. */
         for (let left = Math.min(dt, 0.05); left > 1e-4;) { const h = Math.min(left, 0.008); left -= h; this.dipV = (this.dipV || 0) + (-(this.dip || 0) * 170 - (this.dipV || 0) * 19) * h; this.dip = (this.dip || 0) + this.dipV * h; }
-        this.rush = damp(this.rush || 0, me.running && go > 0.6 ? 1 : 0, 7, dt);
+        this.rush = damp(this.rush || 0, me.skidding > 0 ? 1.6 : me.running && go > 0.6 ? 1 : 0, 7, dt);
+        /* Sliding leans you a little, and throws up dust in front. */
+        this.sled = damp(this.sled || 0, me.low, 14, dt);
+        if (me.skidding > 0 && (this.dust = (this.dust || 0) - dt) < 0) { const d = me.skidDir; this.dust = 0.045; this.scrape(me.x + d.x * 0.9 + rand(-0.25, 0.25), me.z + d.z * 0.9 + rand(-0.25, 0.25), me.y); }
         this.eye.set(me.x, lerp(me.eye + this.dip + (world.real || !me.grounded ? 0 : Math.abs(Math.cos(walk)) * (0.03 + 0.025 * this.rush) * go), me.y + 0.4, f), me.z);
         /* Recoil lifts the view, then most of it settles back by itself. */
         const up = (this.kickUp || 0) * Math.min(1, dt * 22), side = (this.kickSide || 0) * Math.min(1, dt * 22);
@@ -271,9 +338,20 @@
         this.tilt = damp(this.tilt || 0, (this.tiltV || 0) * 0.06, 14, dt);
         const s = fx.shake * fx.shake * 0.024, n = (k) => (Math.sin(t * 61 * k) + Math.sin(t * 37.7 * k + 2)) * 0.5;
         me.lift = this.lift; me.veer = this.veer;
-        camera.rotation.set(me.pitch + this.lift + n(1) * s, me.yaw + this.veer + n(1.17) * s, (o.roll || 0) + this.tilt + n(0.9) * s * 0.8 + f * 0.5);
+        camera.rotation.set(me.pitch + this.lift + n(1) * s, me.yaw + this.veer + n(1.17) * s, (o.roll || 0) + this.tilt + this.sled * 0.045 + n(0.9) * s * 0.8 + f * 0.5);
         camera.position.copy(this.eye);
         this.sound.ear = { x: me.x, z: me.z, yaw: me.yaw };
+        /* Down: first you fall, then you look on. */
+        const on = !me.alive && o.watch && this.fall >= 1;
+        this.watchK = me.alive ? 0 : clamp((this.watchK || 0) + (on ? dt / 0.5 : -dt / 0.3), 0, 1);
+        if (o.watch && !me.alive && this.watchK > 0) {
+          const g = this.follow(o.watch, dt), q = this.watchK * this.watchK * (3 - 2 * this.watchK), at = this.w.set(...g.eye);
+          this.eye.lerp(at, q);
+          camera.position.copy(this.eye);
+          camera.rotation.set(lerp(me.pitch, g.pitch, q), me.yaw + CS.wrap(g.yaw - me.yaw) * q, 0.5 * (1 - q));
+          this.sound.ear = { x: this.eye.x, z: this.eye.z, yaw: g.yaw };
+          this.lying(q > 0.35);
+        } else { this.lying(false); if (!o.watch) this.watchId = null; }
         this.zoom = damp(this.zoom, me.scoped ? me.gun.def.zoom || 1 : 1, 18, dt);
         const gait = Math.floor(walk / Math.PI);
         if (gait !== this.steps && me.alive && me.grounded && go > 0.15) { this.steps = gait; this.sound.play(this.steps0(gait), { vol: (0.32 + 0.14 * this.rush) * go, vary: 0.2 }); }
@@ -290,10 +368,14 @@
       for (const f of game.foes) {
         let b = this.bodies.get(f);
         if (!b) { if (f.dead) continue; b = this.borrow(f.kind, f.look); this.bodies.set(f, b); }
-        CS.pose(b, f, t + (f.look % 50));
+        if (f.kind === 'human') f.lean = this.legs(b, f, f.yaw, dt);
+        if (!(f.ice > 0 && b.own.uIce.value > 0.4)) CS.pose(b, f, t + (f.look % 50));
         b.root.position.set(f.x, f.y, f.z);
         b.root.rotation.y = f.yaw;
         b.own.uFlash.value = f.flash > 0 ? 0.5 * clamp(f.flash / 0.1, 0, 1) : 0;
+        b.own.uIce.value = damp(b.own.uIce.value, f.ice > 0 ? 1 : 0, f.ice > 0 ? 20 : 9, dt);
+        if (f.fire && dt) fx.burning(f, CS.ENEMIES[f.kind].height, CS.ENEMIES[f.kind].size * 0.6);
+        if (f.kind === 'human' && f.guard) fx.bubble(f.x, f.y, f.z);
         const dx = f.x - this.eye.x, dz = f.z - this.eye.z, d = Math.hypot(dx, dz);
         fear = Math.max(fear, 1 - d / 14);
         b.root.visible = f.y > -CS.ENEMIES[f.kind].height;
@@ -328,12 +410,13 @@
         if (went < 1) q.pace += went;
         q.speed = damp(q.speed, went / Math.max(dt, 1e-4), 10, dt);
         q.fallen = damp(q.fallen || 0, p.alive ? 0 : 1, 6, dt);
-        CS.pose(q.body, { kind: 'human', look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0 }, t);
+        CS.pose(q.body, { kind: 'human', look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
         q.y = damp(q.y === undefined ? p.y || 0 : q.y, p.y || 0, 24, dt);
         q.body.root.position.set(p.x, q.y, p.z);
         q.body.root.rotation.y = p.yaw + Math.PI;
         q.body.mesh.rotation.x = -1.45 * q.fallen;
         q.body.mesh.position.y = 0.14 * q.fallen;
+        if (p.guard) fx.bubble(p.x, q.y, p.z);
       }
       for (const [id, q] of this.peers) if (!game.players.some((p) => p.id === id)) { this.peers.delete(id); this.store(q.body); }
 
@@ -341,13 +424,16 @@
       fx.nades(game.nades);
       fx.rockets(game.rockets, dt);
       fx.bolts(game.bolts, dt);
+      fx.mines(game.mines);
+      if (dt) fx.fires(game.fires);
       fx.drops(game.drops);
-      if (me && o.holding && me.kit.id === 'grenade' && me.kit.count > 0 && me.alive) { const ray = o.ray, s = Math.sin(me.yaw), c = Math.cos(me.yaw); fx.keepSpot = true; fx.arc([me.x - s * 0.4 - c * 0.2, me.eye - 0.05, me.z - c * 0.4 + s * 0.2], me.nadeSpot(ray), me.kit.def.radius * Math.sqrt(me.mods.blast)); }
+      /* Aiming something you throw: see where it goes. Aiming a gun: a small mark for where a throw would land. */
+      if (me && me.alive && me.kit.count > 0 && (o.holding ? me.sets : me.scoped && me.lobs && !me.gun.def.glass)) { fx.keepSpot = o.holding ? 2 : 1; fx.eye = this.eye; fx.aimAt(me.preview(o.ray), !o.holding); }
       fx.update(dt, this.eye);
 
       if (me) {
         this.arms.light(world, fx, camera);
-        this.arms.update({ player: me, dt, turnX: o.turnX || 0, turnY: o.turnY || 0, walked: me.walked || 0, speed: Math.hypot(me.vx, me.vz), rush: this.rush, fly: me.grounded ? 0 : me.vy, holding: Boolean(o.holding) && me.kit.count > 0 && me.kit.id === 'grenade', aspect: camera.aspect });
+        this.arms.update({ player: me, dt, turnX: o.turnX || 0, turnY: o.turnY || 0, walked: me.walked || 0, speed: Math.hypot(me.vx, me.vz), rush: me.skidding > 0 ? 0 : Math.min(1, this.rush), low: this.sled, fly: me.grounded ? 0 : me.vy, holding: Boolean(o.holding) && me.kit.count > 0 && me.sets, aspect: camera.aspect });
       }
       this.fear = damp(this.fear || 0, clamp(fear, 0, 1), 1.5, dt);
       this.sound.mood({ wind: world.real ? 0.12 : 0.75, rain: world.real ? 0 : world.now.rain, fear: 0.35 + this.fear * 0.65 });

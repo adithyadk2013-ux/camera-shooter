@@ -51,6 +51,8 @@
     }
     score(at, points, text) { this.pops.push({ x: at[0], y: at[1] + 0.35, z: at[2], text: '+' + points + (text ? ' ' + text : ''), kind: 'score', t: 0, side: 0 }); }
     hurt(dmg, x, z) { this.pain = Math.min(1, this.pain + 0.25 + dmg / 45); this.cuts.push({ x, z, t: 0 }); if (this.cuts.length > 5) this.cuts.shift(); }
+    /* Your shield took it. */
+    block() { this.blocked = 1; }
     banner(text, sub = '', time = 2.4) { this.big = { text, sub, t: 0, time }; }
     tip(text, time = 2.6) { this.tips = this.tips.filter((q) => q.text !== text); this.tips.push({ text, t: 0, time }); if (this.tips.length > 3) this.tips.shift(); }
 
@@ -66,18 +68,24 @@
       this.text('score', me.score.toLocaleString('en'));
       this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
       const melee = Boolean(gun.def.reach), clip = me.magSize();
+      if (this.shown.down !== !me.alive) { this.shown.down = !me.alive; document.body.classList.toggle('down', !me.alive); }
       const key = melee ? 'blade' : gun.mag + '/' + (gun.spare === Infinity ? '∞' : gun.spare) + (me.reloading > 0 ? 'r' : '');
       if (this.shown.ammo !== key) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity ? '∞' : gun.spare); }
       this.flag('ammo', 'low', !melee && gun.mag <= clip * 0.25);
       this.text('kitn', String(me.kit.count));
       this.flag('kit', 'none', me.kit.count <= 0);
+      this.flag('slide', 'none', !me.canSkid && me.skidding <= 0);
+      const guard = me.guard ? me.guard.hp / me.guard.full : 0;
+      this.hide('shieldbar', !(guard > 0));
+      if (guard > 0) this.bar('guardbar', guard);
       this.hide('scope', !gun.def.zoom);
+      this.flag('scope', 'on', me.wants);
       if (this.shown.slot !== me.slot) { this.shown.slot = me.slot; $('slots').querySelectorAll('[data-slot]').forEach((b, i) => b.setAttribute('aria-pressed', i === me.slot)); }
       const boss = game.foes.find((f) => f.kind === 'boss' && !f.dead);
       this.hide('boss', !boss);
       if (boss) { const b = $('boss').querySelector('i'), v = Math.round((boss.hp / boss.max) * 200) / 200; if (this.shown.bossv !== v) { this.shown.bossv = v; b.style.transform = `scaleX(${v})`; $('boss').firstElementChild.textContent = CS.ENEMIES.boss.name; } }
       this.pain = Math.max(0, this.pain - s.dt * 1.4);
-      const red = Math.round(clamp(this.pain + (low && me.alive ? 0.32 + Math.sin(this.time * 6) * 0.1 : 0) + (me.alive ? 0 : 0.7), 0, 1) * 50) / 50;
+      const red = Math.round(clamp(this.pain + (low && me.alive ? 0.32 + Math.sin(this.time * 6) * 0.1 : 0) + (me.alive ? 0 : 0.7 * (1 - (s.view.watchK || 0))), 0, 1) * 50) / 50;
       if (this.shown.red !== red) { this.shown.red = red; $('pain').style.opacity = red; }
     }
 
@@ -85,7 +93,7 @@
       const g = this.g;
       const face = () => { g.font = `${weight} ${Math.round(size)}px ${FACE}`; if ('fontStretch' in g) g.fontStretch = wide > 105 ? 'expanded' : 'normal'; };
       face();
-      if (fit) { const long = g.measureText(text).width; if (long > this.w * 0.9) { size *= (this.w * 0.9) / long; face(); } }
+      if (fit) { const long = g.measureText(text).width, room = this.w * (fit === true ? 0.9 : fit); if (long > room) { size *= room / long; face(); } }
       g.lineWidth = clamp(size * 0.15, 2.5, 6);
       g.strokeStyle = 'rgba(8,11,12,.6)';
       g.strokeText(text, x, y);
@@ -104,7 +112,7 @@
       g.textBaseline = 'alphabetic';
       g.lineJoin = 'round';
 
-      const scoped = me.scoped && view.zoom > 1.9;
+      const scoped = me.scoped && me.gun.def.glass && view.zoom > 1.9;
       if (scoped) this.scope(cx, cy);
       else this.frame(w, h, u);
 
@@ -114,13 +122,14 @@
         if (f.kind === 'boss' || (!rival && since > 2.6) || f.y < -0.5) continue;
         const p = view.place(f.x, f.y + def.height * (def.scale ? 1 : 1) + 0.28, f.z);
         if (!p) continue;
+        if (rival && s.watch && view.watchK > 0) continue;
         if (rival && !game.clear(view.eye.x, view.eye.y, view.eye.z, f.x, f.y + 1.5, f.z)) continue;
         const d = Math.hypot(f.x - view.eye.x, f.z - view.eye.z), wide = clamp((210 * view.zoom) / d, 26, 84) * u, a = rival ? 1 : clamp((2.6 - since) * 2, 0, 1);
         this.health(p.x, p.y, wide, f.hp / f.max, a, false);
         if (rival) this.write(f.name || 'Rival', p.x, p.y - 8 * u, 14 * u, 700);
       }
       for (const q of game.players) {
-        if (q.me) continue;
+        if (q.me || (s.watch && view.watchK > 0 && s.watch.id === q.id)) continue;
         const p = view.place(q.x, (q.y || 0) + (q.alive ? 1.82 : 0.6) + 0.3, q.z);
         if (!p) continue;
         this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true);
@@ -135,9 +144,9 @@
       for (const p of this.pops) {
         const at = view.place(p.x, p.y, p.z);
         if (!at) continue;
-        const a = clamp((0.85 - p.t) * 4, 0, 1), rise = (1 - Math.exp(-p.t * 5)) * 34 * u, big = p.kind === 'head' ? 25 : p.kind === 'score' ? 16 : p.kind === 'blast' ? 23 : 19;
+        const a = clamp((0.85 - p.t) * 4, 0, 1), rise = (1 - Math.exp(-p.t * 5)) * 34 * u, big = p.kind === 'head' ? 25 : p.kind === 'score' ? 16 : p.kind === 'blast' ? 23 : p.kind === 'burn' ? 15 : 19;
         g.globalAlpha = a;
-        this.write(p.text || Math.round(p.n), at.x + p.side * 46 * u * Math.min(1, p.t * 4), at.y - rise - 10, big * u * (1 + Math.max(0, 0.09 - p.t) * 5), 800, p.kind === 'head' ? '#ffd84a' : p.kind === 'blast' ? '#ffb07a' : p.kind === 'score' ? '#d9f2dc' : '#fff');
+        this.write(p.text || Math.round(p.n), at.x + p.side * 46 * u * Math.min(1, p.t * 4), at.y - rise - 10, big * u * (1 + Math.max(0, 0.09 - p.t) * 5), 800, p.kind === 'head' ? '#ffd84a' : p.kind === 'blast' || p.kind === 'burn' ? '#ffb07a' : p.kind === 'score' ? '#d9f2dc' : '#fff');
         g.globalAlpha = 1;
       }
 
@@ -161,7 +170,24 @@
         this.hits = Math.max(0, this.hits - dt * 5.5);
       }
 
+      if (!me.alive && view.watchK > 0 && s.watch) this.looking(s, cx, h, u);
+      if (this.blocked > 0) {
+        g.globalAlpha = this.blocked; g.strokeStyle = '#7fd0ff'; g.lineWidth = 7 * u;
+        g.beginPath(); g.arc(cx, cy, 70 * u, 0, TAU); g.stroke();
+        g.globalAlpha = 1; this.blocked = Math.max(0, this.blocked - dt * 4);
+      }
       this.words(dt, cx, h, u);
+    }
+    /* Who you are looking at while you are down. */
+    looking(s, cx, h, u) {
+      const { watch, view, game } = s, a = view.watchK, g = this.g, y = h - (s.touch ? 34 : 44) * u;
+      const who = game.foes.find((f) => watch.orbit && f.kind === 'human' && !f.dead) || game.players.find((p) => p.id === watch.id);
+      g.globalAlpha = a;
+      this.write((watch.orbit ? '' : 'Watching ') + watch.name, cx, y - 46 * u, 27 * u, 800, '#fff', 112, true);
+      if (who) this.health(cx, y - 34 * u, 190 * u, (who.hp || 0) / (who.max || who.maxHp || 100), a, !watch.orbit);
+      g.globalAlpha = a;
+      if (s.back) this.write(s.back, cx, y - 8 * u, 15 * u, 650, '#fff', 100, true);
+      g.globalAlpha = 1;
     }
 
     health(x, y, wide, v, a, friend) {
@@ -195,6 +221,8 @@
       for (const [w, c] of [[4.2, 'rgba(8,11,12,.42)'], [2, s.locked ? '#ff4a35' : '#fff']]) {
         g.lineWidth = w; g.strokeStyle = c;
         g.beginPath();
+        /* The sights on the gun do the job while you aim. */
+        if (me.scoped) break;
         if (gun.reach) { g.arc(cx, cy, 13 * u, -2.5, -0.64); } else for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(cx + a * r, cy + b * (r - l)); g.lineTo(cx + a * r, cy + b * r); g.lineTo(cx + a * (r - l), cy + b * r); }
         g.stroke();
       }
@@ -270,8 +298,10 @@
         b.t += dt;
         const a = Math.min(clamp(b.t * 6, 0, 1), clamp((b.time - b.t) * 3, 0, 1)), z = 1 + Math.max(0, 0.16 - b.t) * 1.6;
         g.globalAlpha = a;
-        this.write(b.text, cx, h * 0.29, clamp(this.w * 0.09, 40, 82) * z, 840, '#fff', 118, true);
-        if (b.sub) this.write(b.sub, cx, h * 0.29 + 30 * u, 18 * u, 650, '#fff', 100, true);
+        /* Long ones stay clear of the lines at the top left of a low screen. */
+        const flat = this.w > h && h < 460 && b.text.length > 7, y = h * (flat ? 0.36 : 0.29);
+        this.write(b.text, cx, y, clamp(this.w * 0.09, 40, 82) * z, 840, '#fff', 118, flat ? 0.42 : this.w > h ? 0.54 : 0.9);
+        if (b.sub) this.write(b.sub, cx, y + (flat ? 24 : 30) * u, 18 * u, 650, '#fff', 100, true);
         g.globalAlpha = 1;
         if (b.t > b.time) this.big = null;
       }

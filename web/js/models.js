@@ -264,32 +264,49 @@
   }
 
   /* ---------- a person with a gun: friends, rivals and bots ---------- */
-  CS.JACKETS = ['#c9762b', '#3f7d86', '#8c9a3c', '#8a4a6b', '#4c6fa5', '#b9b2a0', '#a23b32', '#5a5f66'];
+  CS.JACKETS = ['#c9762b', '#3f7d86', '#8c9a3c', '#8a4a6b', '#4c6fa5', '#b9b2a0', '#a23b32', '#5a5f66',
+    /* From the shop: camouflage, ice, fire, neon, a space suit and gold. */
+    '#6b7046', '#a9d3e6', '#8f2a14', '#1d1a2b', '#dfe2e4', '#d9a021'];
+  const camo = (a, b, c) => (x, y, z) => { const n = Math.sin(x * 31 + y * 9) * Math.sin(y * 23 + 1.7) + Math.sin(z * 27 + y * 14); return { color: n > 0.45 ? a : n < -0.5 ? b : c }; };
+  const STYLE = {
+    8: { cloth: { paint: camo('#4a5530', '#2d3322', '#7d7a4e') }, legs: '#4f5636', cap: '#4a5233' },
+    9: { cloth: { rough: 0.35 }, trim: '#6fdcff', legs: '#5f7f92', cap: '#cfe8f2' },
+    10: { cloth: { paint: (x, y) => ({ color: y < 0.02 ? '#ff8a1c' : y < 0.14 ? '#d9481a' : '#5a1b12' }) }, trim: '#ff7a1c', legs: '#2b1a16', cap: '#3a1712' },
+    11: { cloth: { rough: 0.4 }, trim: '#ff2fa8', trim2: '#24d8ff', legs: '#16141f', cap: '#17151f' },
+    12: { cloth: { rough: 0.55 }, legs: '#d5d8da', cap: '#e9ebec', suit: true, trim: '#ff9a3c' },
+    13: { cloth: { rough: 0.24, metal: 0.95 }, legs: '#b9851a', cap: '#d9a021', shine: { rough: 0.24, metal: 0.95 } },
+  };
   function human(look) {
-    const k = new CS.Sculpt(), rig = 'person', coat = CS.JACKETS[look % CS.JACKETS.length], kit = { color: '#2a2d2b', rough: 0.75 }, gun = { color: '#191b1c', rough: 0.42, metal: 0.7 };
+    const k = new CS.Sculpt(), rig = 'person', coat = CS.JACKETS[look % CS.JACKETS.length], st = STYLE[look % CS.JACKETS.length] || {}, cloth = { color: coat, rough: 0.85, ...st.cloth }, legs = { color: st.legs || '#3b3a32', rough: 0.9, ...st.shine }, eye = st.trim2 || st.trim || coat;
+    const band = (list, o) => { if (st.trim) k.loft(list, { seg: 16, open: true, color: st.trim, glow: st.suit ? 0.5 : 2.2, ...o }); };
+    const kit = { color: '#2a2d2b', rough: 0.75 }, gun = { color: '#191b1c', rough: 0.42, metal: 0.7 };
     on(k, rig, 'hips', () => { k.loft([[-0.12, 0.1, 0.09], [-0.03, 0.165, 0.12], [0.05, 0.162, 0.118], [0.115, 0.15, 0.106]], { seg: 14, color: '#35342e', rough: 0.9, square: 2.4 }); k.loft([[0.06, 0.168, 0.124], [0.11, 0.168, 0.124]], { seg: 14, ...kit, square: 2.4 }); for (const s of [1, -1]) k.box(0.05, 0.08, 0.05, { at: [s * 0.15, 0.03, 0.07], rot: [0, s * 0.6, 0], ...kit }); });
     on(k, rig, 'spine', () => {
-      k.loft([[-0.05, 0.158, 0.116], [0.08, 0.158, 0.116], [0.2, 0.178, 0.126], [0.32, 0.2, 0.13], [0.42, 0.194, 0.116, 0, -0.006], [0.48, 0.12, 0.09, 0, -0.006], [0.52, 0.07, 0.072]], { seg: 16, color: coat, rough: 0.85, square: 2.4 });
+      k.loft([[-0.05, 0.158, 0.116], [0.08, 0.158, 0.116], [0.2, 0.178, 0.126], [0.32, 0.2, 0.13], [0.42, 0.194, 0.116, 0, -0.006], [0.48, 0.12, 0.09, 0, -0.006], [0.52, 0.07, 0.072]], { seg: 16, ...cloth, square: 2.4 });
+      band([[0.395, 0.205, 0.128, 0, -0.002], [0.412, 0.204, 0.126, 0, -0.002]], { square: 2.4 });
+      if (st.trim2) for (const d of [1, -1]) k.box(0.012, 0.3, 0.006, { at: [d * 0.12, 0.24, 0.146], color: st.trim2, glow: 2.4, bevel: 0.002 });
       k.loft([[0.06, 0.17, 0.134], [0.2, 0.186, 0.145], [0.33, 0.19, 0.146], [0.4, 0.16, 0.128]], { seg: 16, ...kit, square: 2.8 });
       for (let i = -1; i <= 1; i++) k.box(0.07, 0.1, 0.035, { at: [i * 0.085, 0.13, 0.15], ...kit, dim: 1.5 });
-      k.box(0.26, 0.34, 0.13, { at: [0, 0.27, -0.18], color: '#4a4a3a', rough: 0.9, bevel: 0.035 });
+      k.box(0.26, 0.34, 0.13, { at: [0, 0.27, -0.18], color: st.suit ? '#c9cdd0' : '#4a4a3a', rough: 0.9, bevel: 0.035 });
+      if (st.suit) for (const d of [1, -1]) k.can(0.045, 0.045, 0.36, { at: [d * 0.075, 0.3, -0.25], color: '#eef0f1', rough: 0.4, seg: 12 });
       k.can(0.055, 0.055, 0.3, { at: [0, 0.46, -0.19], rot: [0, 0, Math.PI / 2], color: '#6b6448', rough: 0.95, seg: 10 });
       k.loft([[0.45, 0.095, 0.095], [0.53, 0.085, 0.085]], { seg: 12, color: coat, dim: 0.7, rough: 0.95 });
     });
     on(k, rig, 'head', () => {
       k.loft([[-0.05, 0.05, 0.055], [0.03, 0.062, 0.07, 0, 0.01], [0.08, 0.075, 0.09, 0, 0.008], [0.14, 0.082, 0.1], [0.2, 0.074, 0.09, 0, -0.006], [0.23, 0.03, 0.04, 0, -0.01]], { seg: 14, color: '#b98d68', rough: 0.6 });
-      k.loft([[0.105, 0.098, 0.115, 0, -0.012], [0.16, 0.102, 0.122, 0, -0.01], [0.215, 0.085, 0.102, 0, -0.014], [0.25, 0.045, 0.055, 0, -0.016], [0.262, 0.008, 0.01, 0, -0.016]], { seg: 16, color: '#3a4038', rough: 0.6, wear: 0.1 });
+      k.loft([[0.105, 0.098, 0.115, 0, -0.012], [0.16, 0.102, 0.122, 0, -0.01], [0.215, 0.085, 0.102, 0, -0.014], [0.25, 0.045, 0.055, 0, -0.016], [0.262, 0.008, 0.01, 0, -0.016]], { seg: 16, color: st.cap || '#3a4038', rough: 0.6, wear: st.cap ? 0 : 0.1, ...st.shine });
+      if (st.suit) { k.ball([0.15, 0.158, 0.158], { at: [0, 0.1, 0.0], color: '#f2f4f5', rough: 0.3, seg: 20, rows: 12 }); k.ball([0.122, 0.098, 0.09], { at: [0, 0.108, 0.082], color: '#c98a1e', rough: 0.08, metal: 0.95, seg: 18, rows: 10 }); return; }
       k.box(0.15, 0.052, 0.05, { at: [0, 0.112, 0.082], color: '#0c1416', rough: 0.08, metal: 0.5, bevel: 0.018 });
-      k.box(0.128, 0.01, 0.052, { at: [0, 0.113, 0.0835], color: coat, glow: 2.2, bevel: 0.003 });
+      k.box(0.128, 0.01, 0.052, { at: [0, 0.113, 0.0835], color: eye, glow: 2.2, bevel: 0.003 });
       k.loft([[0.0, 0.064, 0.07, 0, 0.016], [0.075, 0.076, 0.092, 0, 0.012]], { seg: 12, color: '#24261f', rough: 0.95 });
     });
     for (const s of ['L', 'R']) {
       const d = s === 'L' ? 1 : -1;
-      on(k, rig, 'arm' + s, () => { k.loft([[0.045, 0.05, 0.056], [0, 0.068, 0.07], [-0.12, 0.06, 0.062], [-0.29, 0.05, 0.052]], { seg: 11, color: coat, rough: 0.85 }); k.ball([0.06, 0.05, 0.065], { at: [d * 0.014, 0.0, 0], ...kit, rows: 5, seg: 9 }); });
-      on(k, rig, 'fore' + s, () => { k.loft([[0.02, 0.05, 0.052], [-0.1, 0.048, 0.05], [-0.23, 0.038, 0.04]], { seg: 11, color: coat, dim: 0.92, rough: 0.85 }); k.ball([0.042, 0.055, 0.036], { at: [0, -0.275, 0.006], ...kit, rows: 5, seg: 9 }); });
-      on(k, rig, 'leg' + s, () => { k.loft([[0.05, 0.076, 0.09], [-0.06, 0.094, 0.104], [-0.2, 0.084, 0.092], [-0.45, 0.062, 0.068]], { seg: 12, color: '#3b3a32', rough: 0.9 }); k.box(0.045, 0.13, 0.09, { at: [d * 0.085, -0.17, 0], ...kit, bevel: 0.015 }); });
+      on(k, rig, 'arm' + s, () => { k.loft([[0.045, 0.05, 0.056], [0, 0.068, 0.07], [-0.12, 0.06, 0.062], [-0.29, 0.05, 0.052]], { seg: 11, ...cloth }); band([[-0.13, 0.062, 0.064], [-0.145, 0.061, 0.063]], { seg: 11, ...(st.trim2 ? { color: st.trim2 } : {}) }); k.ball([0.06, 0.05, 0.065], { at: [d * 0.014, 0.0, 0], ...kit, rows: 5, seg: 9 }); });
+      on(k, rig, 'fore' + s, () => { k.loft([[0.02, 0.05, 0.052], [-0.1, 0.048, 0.05], [-0.23, 0.038, 0.04]], { seg: 11, ...cloth, dim: 0.92 }); band([[-0.19, 0.045, 0.047], [-0.203, 0.044, 0.046]], { seg: 11 }); k.ball([0.042, 0.055, 0.036], { at: [0, -0.275, 0.006], ...kit, rows: 5, seg: 9 }); });
+      on(k, rig, 'leg' + s, () => { k.loft([[0.05, 0.076, 0.09], [-0.06, 0.094, 0.104], [-0.2, 0.084, 0.092], [-0.45, 0.062, 0.068]], { seg: 12, ...legs }); k.box(0.045, 0.13, 0.09, { at: [d * 0.085, -0.17, 0], ...kit, bevel: 0.015 }); });
       on(k, rig, 'shin' + s, () => {
-        k.loft([[0.03, 0.062, 0.068], [-0.08, 0.068, 0.078, 0, -0.01], [-0.3, 0.055, 0.06]], { seg: 12, color: '#3b3a32', dim: 0.9, rough: 0.9 });
+        k.loft([[0.03, 0.062, 0.068], [-0.08, 0.068, 0.078, 0, -0.01], [-0.3, 0.055, 0.06]], { seg: 12, ...legs, dim: 0.9 }); band([[-0.2, 0.063, 0.071], [-0.214, 0.062, 0.069]], { seg: 12, ...(st.trim2 ? { color: st.trim2 } : {}) });
         k.ball([0.055, 0.06, 0.03], { at: [0, 0.01, 0.055], ...kit, rows: 5, seg: 9 });
         k.loft([[-0.47, 0.05, 0.125, 0, 0.052], [-0.43, 0.052, 0.125, 0, 0.052], [-0.38, 0.05, 0.085, 0, 0.02], [-0.26, 0.056, 0.062]], { seg: 12, color: '#1e1b17', rough: 0.6, square: 2.6 });
       });
@@ -309,9 +326,9 @@
   /* ================= putting a character on screen ================= */
 
   const MAKE = {
-    zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: () => heavy(0, true), drone: (n) => drone(n % 3), human: (n) => human(n % 8),
+    zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: () => heavy(0, true), drone: (n) => drone(n % 3), human: (n) => human(n % CS.JACKETS.length),
   };
-  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 1, drone: 3, human: 8 };
+  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 1, drone: 3, human: CS.JACKETS.length };
   const RIG = { zombie: 'person', runner: 'person', brute: 'heavy', boss: 'heavy', drone: 'drone', human: 'person' };
   const RIM = { zombie: '#39422c', runner: '#523422', brute: '#4a3036', boss: '#5c3a1e', drone: '#2c4650', human: '#404640' };
   const SCALE = { zombie: 2.4, runner: 2.6, brute: 1.5, boss: 1.1, drone: 2.6, human: 2.4 };
@@ -385,9 +402,15 @@
     set(b.legR, swing * stride - (run ? 0.55 : 0.04), 0, big ? -0.05 : 0);
     b.shinL.rotation.x = Math.max(0, lift) * stride * 1.5 + (run ? 0.75 : 0.08);
     b.shinR.rotation.x = Math.max(0, -lift) * stride * (f.kind === 'zombie' ? 0.8 : 1.5) + (run ? 0.75 : 0.08);
+    /* Sliding: one leg out in front, the other folded under, leaning back. */
+    const low = man ? f.low || 0 : 0;
+    if (low) {
+      set(b.legR, lerp(b.legR.rotation.x, -1.42, low), 0, -0.06 * low); b.shinR.rotation.x = lerp(b.shinR.rotation.x, 0.16, low);
+      set(b.legL, lerp(b.legL.rotation.x, -1.3, low), 0, 0.62 * low); b.shinL.rotation.x = lerp(b.shinL.rotation.x, 1.9, low);
+    }
 
     /* Spine, head and arms. */
-    let bend = big ? 0.2 : run ? 0.78 : man ? 0.08 : 0.25, twist = swing * (big ? 0.12 : 0.1) * go, tilt = big ? -swing * 0.05 * go : run ? 0 : Math.sin(ph * 0.5 + seed) * 0.08;
+    let bend = big ? 0.2 : run ? 0.78 : man ? lerp(0.08, -0.62, low) : 0.25, twist = swing * (big ? 0.12 : 0.1) * go, tilt = big ? -swing * 0.05 * go : run ? 0 : Math.sin(ph * 0.5 + seed) * 0.08;
     let nod = -bend * 0.75 + idle * 0.05, look = Math.sin(t * 0.8 + seed * 3) * 0.12;
     let aL, aR, fL, fR, oL = 0.08, oR = -0.08, jaw = 0.1 + Math.max(0, Math.sin(t * 2.2 + seed * 5)) * 0.15;
     if (big) { aL = swing * 0.45 * go - 0.12; aR = -swing * 0.45 * go - 0.12; fL = fR = -0.42; oL = 0.2; oR = -0.2; }
@@ -396,6 +419,8 @@
       /* Holding the rifle at the shoulder. */
       const up = -(f.pitch || 0);
       aR = -0.62 - bend + up; fR = -0.92; oR = 0.16; aL = -1.16 - bend + up; fL = -0.42; oL = -0.42; nod = -bend + up; look = 0; jaw = 0;
+      /* Won the round: arms up. */
+      if (f.cheer !== undefined) { aL = -2.75 + Math.sin(t * 9) * 0.22; aR = -2.6 + Math.sin(t * 9 + 1) * 0.2; fL = fR = -0.35; oL = 0.35; oR = -0.35; nod = -0.25; }
     } else {
       /* Arms out in front, never quite level. */
       aL = -1.12 - bend * 0.4 + Math.sin(t * 1.7 + seed) * 0.1; aR = -1.0 - bend * 0.4 + Math.sin(t * 1.5 + seed + 2) * 0.12; fL = -0.26; fR = -0.36 + (f.look % 3) * 0.1; oL = -0.03; oR = 0.03;
@@ -419,7 +444,11 @@
     const thigh = big ? 0.48 : 0.44, calf = big ? 0.5 : 0.465, toe = big ? 0.24 : 0.15, joint = big ? 0.02 : 0.03;
     const foot = (leg, shin) => { const a = leg.rotation.x + shin.rotation.x; return -joint - thigh * Math.cos(leg.rotation.x) - calf * Math.cos(a) - (Math.sin(a) > 0 ? toe : -0.05) * Math.sin(a); };
     b.hips.position.y = -Math.min(foot(b.legL, b.shinL), foot(b.legR, b.shinR));
-    set(b.hips, 0, 0, tilt * 0.5);
+    if (low) b.hips.position.y = lerp(b.hips.position.y, 0.2, low);
+    /* The legs go where you are going, the arms where you aim. */
+    const lean = low ? low * (f.lean || 0) : 0;
+    twist -= lean * 0.9;
+    set(b.hips, 0, lean, tilt * 0.5);
     set(b.spine, bend, twist, tilt);
     set(b.head, nod, look - twist * 0.7, -tilt + (f.kind === 'zombie' ? ((f.look % 7) - 3) * 0.05 : 0));
     set(b.jaw, jaw);

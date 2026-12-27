@@ -1,6 +1,6 @@
 # Camera Shooter
 
-A first-person wave shooter in a foggy wasteland, at a snowed-in railway station, in a desert town, or in your own room through the camera.
+A first-person wave shooter with six maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base and a jungle temple. You can also play in your own room through the camera.
 It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 | Folder | What is in it |
@@ -13,18 +13,24 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 ## What is in the game
 
-- **Waves:** alone or with friends, an upgrade after every wave and a boss every fifth one. A rocket launcher turns up in waves 2 and 4.
-- **Duels:** five rounds against a friend or a bot, with 3, 2, 1 before each. Whoever wins more rounds wins. No rocket launcher here.
-- **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you.
-- **Missions:** finish the missions of a gun and you keep it: Uzi, crossbow, machine gun and ray gun. Ten awards unlock the gold revolver.
+- **Waves:** alone or with friends, an upgrade after every wave and a boss every fifth one. A rocket launcher turns up in waves 2 and 4. If you go down, you watch your friends until you are back.
+- **Duels:** five rounds against a friend or a bot, with 3, 2, 1 before each. Whoever wins more rounds wins. After every round you see the other player for about three seconds. No rocket launcher here.
+- **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
+- **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
+- **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
+- **Missions:** 292 of them. Most pay coins, some unlock a gun: Uzi, crossbow, machine gun, ray gun, gold revolver, and the ARX for 500,000 enemies.
+- **Shop:** coins buy guns, blades, gadgets, gear for waves, gun paint and jackets. There is no real money anywhere.
 
 | | Phone | Computer |
 |---|---|---|
 | Sprint | running person (tap on, tap off) | hold Left Shift |
 | Jump | arrow pointing up | Space |
+| Slide, while you walk or run | sliding person, by the jump button | C, or the key you pick in Settings |
+| Aim | crosshair (tap on, tap off) | hold the right mouse button |
+| Throw | hold to aim, let go to throw | hold G, let go |
 | Next weapon | the two arrows, or pick one from the row | E |
 
-The missions, awards and every weapon's numbers are in `web/js/data.js`.
+Every weapon's numbers are in `web/js/data.js`; the missions, awards, coins and the shop are in `web/js/progress.js`.
 
 ## Put it online
 

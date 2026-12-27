@@ -30,7 +30,8 @@
     dusk: { fog: C(0.42, 0.19, 0.095), thick: 0.01, low: 0.022, lie: 0.5, drift: 0.8, glow: C(1.15, 0.45, 0.13), sky: C(0.1, 0.07, 0.17), sunAt: [-0.42, 0.2, -0.88], sun: C(1, 0.48, 0.2), power: 3.5, top: C(0.34, 0.28, 0.46), under: C(0.34, 0.17, 0.09), fill: 0.9, env: 0.4, wet: 0, torch: 0, rain: 0, motes: 1, sand: 0.4, lamp: 0.7 },
     storm: { fog: C(0.085, 0.05, 0.026), thick: 0.024, low: 0.034, lie: 0.4, drift: 1, glow: C(0.22, 0.13, 0.062), sky: C(0.012, 0.012, 0.022), sunAt: [-0.42, 0.42, -0.8], sun: C(0.72, 0.72, 0.9), power: 0.8, top: C(0.21, 0.19, 0.24), under: C(0.12, 0.08, 0.05), fill: 0.75, env: 0.18, wet: 0, torch: 0.8, rain: 0, motes: 0, sand: 1, lamp: 1, moon: 0.8 },
   };
-  for (const set of [ROAD, SNOW, SAND]) for (const m in set) set[m] = { ...BASE, ...set[m] };
+  CS.moods = (set) => { for (const m in set) set[m] = { ...BASE, ...set[m] }; return set; };
+  for (const set of [ROAD, SNOW, SAND]) CS.moods(set);
   CS.moodFor = (wave) => ['day', 'dusk', 'storm'][Math.floor((Math.max(1, wave) - 1) / 3) % 3];
 
   /* ================= ground ================= */
@@ -161,7 +162,40 @@
 
   /* ================= sky ================= */
 
-  function skyMesh(fogColor, top) {
+  /* Without air: black, full of stars, with the sun and the Earth in it. */
+  const spaceSky = (earth) => `
+          vec3 a3 = abs(d);
+          vec2 fc = a3.x > a3.y && a3.x > a3.z ? d.yz / a3.x : a3.y > a3.z ? d.xz / a3.y : d.xy / a3.z;
+          c = top + mix(fogColor * 0.6, vec3(0.0), smoothstep(0.0, 0.2, d.y));
+          float band = exp(-14.0 * pow(dot(d, normalize(vec3(0.55, 0.6, 0.35))), 2.0)), milk = texture2D(uDetail, fc * 0.9).g * 0.6 + texture2D(uDetail, fc * 2.7).g * 0.4;
+          c += vec3(0.05, 0.055, 0.085) * band * smoothstep(0.35, 0.75, milk);
+          for (int l = 0; l < 2; l++) {
+            vec2 s = fc * (l == 0 ? 38.0 : 83.0) + float(l) * 7.7, cell = floor(s), at = fract(s) - 0.5;
+            float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5), h2 = fract(h * 91.7);
+            c += mix(vec3(0.7, 0.82, 1.0), vec3(1.0, 0.86, 0.66), h2) * step(l == 0 ? 0.9 : 0.84 - band * 0.12, h) * smoothstep(0.17, 0.02, length(at + vec2(h2 - 0.5, fract(h2 * 7.3) - 0.5) * 0.6)) * (l == 0 ? 0.35 + 1.1 * h2 : 0.3);
+          }
+          float near = dot(d, fogSunDir);
+          c += (vec3(9.0, 8.6, 7.8) * smoothstep(0.99935, 0.9996, near) + vec3(1.0, 0.93, 0.8) * (pow(max(near, 0.0), 900.0) * 0.9 + pow(max(near, 0.0), 60.0) * 0.1)) * moon;
+          vec3 E = normalize(vec3(${earth.map((v) => v.toFixed(3)).join(', ')})), U = normalize(cross(vec3(0.0, 1.0, 0.0), E)), V = cross(E, U), L = moon > 0.5 ? fogSunDir : -E;
+          vec2 q = vec2(dot(d, U), dot(d, V)) / 0.135;
+          float rr = length(q);
+          if (dot(d, E) > 0.0) {
+            c = mix(c, vec3(0.0), smoothstep(1.02, 0.99, rr));
+            if (rr < 1.0) {
+              vec3 n = q.x * U + q.y * V - sqrt(1.0 - rr * rr) * E;
+              float lit = clamp(dot(n, L) * 1.25 + 0.08, 0.0, 1.0);
+              vec2 m = vec2(atan(q.x, sqrt(1.0 - rr * rr)) * 0.21 + uTime * 0.0006, asin(q.y) * 0.2);
+              float land = texture2D(uDetail, m * 0.9 + 0.17).g * 0.7 + texture2D(uDetail, m * 2.6).g * 0.3, cloud = texture2D(uDetail, m * vec2(1.5, 2.6) + vec2(uTime * 0.0004, 0.4)).g * 0.6 + texture2D(uDetail, m * 5.0 + 0.7).g * 0.4;
+              vec3 ball = mix(vec3(0.012, 0.07, 0.24), mix(vec3(0.06, 0.15, 0.045), vec3(0.28, 0.2, 0.1), smoothstep(0.55, 0.7, land)), smoothstep(0.5, 0.54, land));
+              ball = mix(ball, vec3(0.86), smoothstep(0.5, 0.68, cloud) * 0.9);
+              ball = mix(ball, vec3(0.8, 0.86, 0.92), smoothstep(0.86, 0.95, abs(q.y)));
+              ball += vec3(0.1, 0.28, 0.62) * pow(rr, 6.0) * 0.8;
+              c = mix(c, ball * lit * 1.5, smoothstep(1.0, 0.985, rr));
+            }
+            c += vec3(0.12, 0.34, 0.85) * exp(-max(rr - 1.0, 0.0) * 13.0) * step(1.0, rr) * 0.55 * clamp(dot(q.x * U + q.y * V, L) + 0.55, 0.0, 1.0);
+          }`;
+
+  function skyMesh(fogColor, top, space) {
     const m = new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, depthTest: true, fog: false,
       uniforms: { ...shared, fogColor: { value: fogColor }, top: { value: top }, flash: { value: 0 }, aurora: { value: 0 }, moon: { value: 0 } },
@@ -176,7 +210,8 @@
         void main() {
           vec3 d = normalize(vDir);
           vec3 c = fogTint(d);
-          if (d.y > 0.0) {
+          ${space ? spaceSky(space) : ''}
+          if (${space ? 'false' : 'd.y > 0.0'}) {
             vec2 p = d.xz / (d.y + 0.16);
             float a = texture2D(uDetail, p * 0.055 + vec2(uTime * 0.0016, 0.0)).g, b = texture2D(uDetail, p * 0.13 - vec2(uTime * 0.0025, uTime * 0.001)).g, cloud = a * 0.65 + b * 0.35;
             vec3 up = mix(top, c, smoothstep(0.34, 0.72, cloud) * 0.8);
@@ -214,7 +249,7 @@
 
   /* ================= grass, mist, rain, dust ================= */
 
-  function grassMesh(count, solids, half, bare) {
+  function grassMesh(count, solids, half, bare, HUES = ['#a89a62', '#8f8a55', '#77743f', '#b3a470', '#6b5f3b']) {
     const p = [], t = [], r = CS.random(41);
     for (let b = 0; b < 7; b++) {
       const a = r() * 6.283, x = (r() - 0.5) * 0.2, z = (r() - 0.5) * 0.2, h = 0.16 + r() * 0.26, w = 0.013, dx = Math.cos(a) * w, dz = Math.sin(a) * w, lx = (r() - 0.5) * 0.26, lz = (r() - 0.5) * 0.26, i = p.length / 3;
@@ -240,7 +275,7 @@
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     };
     m.customProgramCacheKey = () => 'grass';
-    const mesh = new T.InstancedMesh(g, m, count), o = new T.Object3D(), c = new T.Color(), HUES = ['#a89a62', '#8f8a55', '#77743f', '#b3a470', '#6b5f3b'];
+    const mesh = new T.InstancedMesh(g, m, count), o = new T.Object3D(), c = new T.Color();
     let n = 0;
     for (let go = 0; n < count && go < count * 12; go++) {
       const wide = go % 3 ? half + 1 : 34, x = (r() * 2 - 1) * wide, z = (r() * 2 - 1) * wide;
@@ -434,6 +469,7 @@
       outside: (w, far, r) => w.outsideStation(far, r),
     },
   };
+  CS.looks = LOOKS;
   /* Where the bulbs of a map's lamps hang. */
   const lampsOf = (map) => map.props.filter((p) => p.kind === 'lamp').map((p) => ({ x: p.x - Math.sin(p.rot) * 0.8, y: 3.36, z: p.z - Math.cos(p.rot) * 0.8 }));
 
@@ -510,12 +546,15 @@
     buildArena(game, solids) {
       const r = CS.random(2024), far = new CS.Sculpt(), half = game.half, q = this.quality, { look, map } = this;
       this.group.add((this.ground = groundMesh(solids, look.ground(map, q), look.level)));
-      this.group.add((this.sky = skyMesh(this.fog.color, this.top)));
-      this.group.add(fence(far, half, r, look.gaps(map)));
+      this.group.add((this.sky = skyMesh(this.fog.color, this.top, look.space)));
+      if (look.edge) look.edge(far, half, r); else this.group.add(fence(far, half, r, look.gaps(map)));
       look.outside(this, far, r);
       this.group.add(new T.Mesh(far.geometry(), this.stuff));
-      this.group.add((this.grass = grassMesh(Math.round(q.grass * look.grass), solids, half, look.bare)));
+      this.group.add((this.grass = grassMesh(Math.round(q.grass * look.grass), solids, half, look.bare, look.hues)));
       this.group.add((this.mist = mistMesh(q.mist)));
+      this.mist.visible = look.mist !== 0;
+      /* A few lamps that really light up whoever walks under them. */
+      if (look.bulbs && q.shadow > 512) this.bulbs = look.bulbs(map).slice(0, q.shadow > 1024 ? 3 : 1).map((b) => { const l = new T.PointLight(b.color, b.power, b.far, 1.6); l.position.set(...b.at); this.group.add(l); return { ...b, l }; });
       for (const kind of look.falls) { const mesh = weatherMesh(kind === 'motes' ? q.motes : q.rain, kind); this.falls.push({ kind, mesh }); this.group.add(mesh); }
     }
 
@@ -576,8 +615,9 @@
     /* A soft halo around every lamp, and around anything else that shines at night. */
     glowLamps(more = []) {
       const tex = CS.drawTexture(64, 64, (g, w) => { const q = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.18, 'rgba(255,255,255,0.42)'); q.addColorStop(0.5, 'rgba(255,255,255,0.1)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, w, w); });
-      this.halos = [...lampsOf(this.map).map((l) => [l.x, l.y - 0.05, l.z, 2.5]), ...more].map(([x, y, z, size]) => {
-        const s = new T.Sprite(new T.SpriteMaterial({ map: tex, color: '#ffb45e', blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
+      this.haloTex = tex;
+      this.halos = [...lampsOf(this.map).map((l) => [l.x, l.y - 0.05, l.z, 2.5]), ...more].map(([x, y, z, size, color = '#ffb45e']) => {
+        const s = new T.Sprite(new T.SpriteMaterial({ map: tex, color, blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: 0 }));
         s.position.set(x, y, z);
         s.scale.setScalar(size);
         s.renderOrder = 25;
@@ -749,10 +789,12 @@
       sky.aurora.value = n.aurora;
       sky.moon.value = n.moon;
       shared.uLamp.value = n.lamp;
+      if (this.tick) this.tick(dt, this.time);
+      if (this.bulbs) this.bulbs.forEach((b, i) => { b.l.intensity = b.power * n.lamp * (b.fire ? 0.85 + 0.15 * Math.sin(this.time * 11 + i * 2) * Math.sin(this.time * 7.3 + i) : 1); });
       if (this.halos) {
         this.stuff.userData.own.uGlow.value = 0.3 + 0.7 * n.lamp;
         /* One lamp has a bad connection. */
-        this.halos.forEach((h, i) => { h.material.opacity = n.lamp * (i === 1 && Math.sin(this.time * 9) + Math.sin(this.time * 23.7) > 1.45 ? 0.12 : 0.62); });
+        this.halos.forEach((h, i) => { h.material.opacity = n.lamp * (i === 1 && Math.sin(this.time * 9) + Math.sin(this.time * 23.7) > 1.45 ? 0.12 : this.flicker ? 0.5 + 0.12 * Math.sin(this.time * 9 + i * 2.1) * Math.sin(this.time * 6.1 + i) : 0.62); });
       }
     }
 

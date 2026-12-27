@@ -184,7 +184,7 @@
     clearOn(solid) { this.solid.forEach((s, i) => { if (s && s === solid) { this.mesh.setMatrixAt(i, this.zero); this.solid[i] = null; } }); this.mesh.instanceMatrix.needsUpdate = true; }
   }
 
-  const METAL = new Set(['bus', 'car', 'van', 'barrel', 'wagon', 'container', 'lamp']), DUSTY = new Set(['house', 'adobe', 'well', 'blocks', 'pillar', 'sandbags']);
+  const METAL = new Set(['bus', 'car', 'van', 'barrel', 'wagon', 'container', 'lamp', 'bar', 'kiosk', 'vending', 'dumpster', 'holo', 'streetlight', 'pad', 'hab', 'lander', 'rover', 'solar', 'tank', 'case', 'plate', 'mast', 'torch']), DUSTY = new Set(['house', 'adobe', 'well', 'blocks', 'pillar', 'sandbags']);
   const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02] };
 
   CS.Fx = class Fx {
@@ -275,9 +275,9 @@
     impact(at, wall) {
       const n = wall.n, s = wall.solid, k = s ? s.kind : 'ground', soft = k === 'ground' || k === 'snowbank', [x, y, z] = at;
       if (METAL.has(k)) { this.spark(x, y, z, n, 9, [3.4, 2, 0.8], 5.5); this.puff(x, y, z, n, 1, [0.3, 0.28, 0.25], 0.1, 0.25); this.glow(x, y, z, 0.35, [1.6, 0.9, 0.35], 0.8); }
-      else if (k === 'crate' || k === 'tree' || k === 'logs' || k === 'pine' || k === 'stall' || k === 'palm' || k === 'cactus') { this.puff(x, y, z, n, 3, [0.33, 0.26, 0.18], 0.13, 0.42); this.chips(x, y, z, n, 2, 0.02); }
+      else if (k === 'crate' || k === 'tree' || k === 'logs' || k === 'pine' || k === 'stall' || k === 'palm' || k === 'cactus' || k === 'trunk' || k === 'bigtree') { this.puff(x, y, z, n, 3, [0.33, 0.26, 0.18], 0.13, 0.42); this.chips(x, y, z, n, 2, 0.02); }
       else if (DUSTY.has(k)) { this.puff(x, y, z, n, 4, [0.45, 0.33, 0.21], 0.16, 0.42); if (k !== 'sandbags') this.chips(x, y, z, n, 2, 0.02); }
-      else if (k === 'tyres') this.puff(x, y, z, n, 2, [0.1, 0.1, 0.1], 0.1, 0.3);
+      else if (k === 'tyres' || k === 'mushroom') this.puff(x, y, z, n, 2, [0.1, 0.1, 0.1], 0.1, 0.3);
       else { this.puff(x, y, z, n, 3, soft ? this.soil : [0.4, 0.38, 0.35], soft ? 0.2 : 0.15, 0.42, soft ? 1.6 : 0.4); if (k !== 'snowbank') this.spark(x, y, z, n, 3, [2, 1.3, 0.6], 4); }
       if (!(this.world && this.world.real && !s)) this.holes.add(x, y, z, n, k === 'ground' ? 0.13 : 0.085, this.white, s);
     }
@@ -318,6 +318,64 @@
       if (!(this.world && this.world.real) && y < 1.2) this.splats.add(x, 0.005, z, [0, 1, 0], 3.2 * big, this.tone.setRGB(0.008, 0.007, 0.006));
       this.chips(x, 0.2, z, [0, 1, 0], Math.round(12 * this.many), 0.09);
     }
+    /* ---------- fire and ice ---------- */
+
+    /* A bottle breaks and the ground catches fire. Also a flare that hits something. */
+    fireball(x, y, z, radius) {
+      const big = radius / 3;
+      this.boomLight.position.set(x, y + 0.9, z);
+      this.boom = Math.max(this.boom || 0, 0.75);
+      this.shakeAt(x, z, 0.35 * big);
+      this.lit.add({ x, y: y + 0.4, z, size: 1.4 * big, grow: 12 * big, life: 0.16, r: 2.4, g: 1.3, b: 0.4, a: 0.9, cell: CELL.flash });
+      for (let i = 0; i < 16 * this.many; i++) { const a = rand(0, 6.28), v = rand(1, 5) * big; this.lit.add({ x, y: y + rand(0.1, 0.4), z, vx: Math.sin(a) * v, vy: rand(0.6, 3.4), vz: Math.cos(a) * v, life: rand(0.3, 0.75), size: rand(0.35, 0.8) * big, grow: 1.2, drag: 4, r: 2.6, g: rand(0.6, 1.1), b: 0.14, a: 0.8, turn: rand(-0.4, 0.4), cell: CELL.smoke, fade: 1.6 }); }
+      this.spark(x, y + 0.2, z, [0, 0.8, 0], 18, [3.4, 1.5, 0.35], 6);
+      if (!(this.world && this.world.real) && y < 0.4) this.splats.add(x, 0.005, z, [0, 1, 0], radius * 1.9, this.tone.setRGB(0.01, 0.008, 0.006));
+    }
+    /* One tongue of flame going up. */
+    lick(x, y, z, size, a = 0.75) { this.lit.add({ x, y, z, vx: rand(-0.25, 0.25), vy: rand(0.9, 2), vz: rand(-0.25, 0.25), life: rand(0.28, 0.6), size: size * rand(0.6, 1.1), grow: -size * 0.5, drag: 0.6, r: 2.5, g: rand(0.65, 1.15), b: 0.16, a, turn: rand(-0.5, 0.5), cell: CELL.smoke, fade: 2 }); }
+    hearth(x, y, z, power) { const d = Math.hypot(x - this.eyeX, z - this.eyeZ); if (!this.warm || d < this.warm.d) this.warm = { x, y, z, d, power }; }
+    fires(list) {
+      for (const q of list) {
+        const k = clamp(q.t * 1.2, 0, 1) * clamp((q.full - q.t) * 4, 0.3, 1), n = q.r * 1.5 * this.many * k;
+        this.hearth(q.x, q.y + 0.8, q.z, k);
+        this.glow(q.x, q.y + 0.3, q.z, q.r * 2.1, [1.6, 0.6, 0.12], 0.3 * k);
+        for (let i = 0; i < n; i++) { if (Math.random() > 0.55) continue; const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * q.r; this.lick(q.x + Math.sin(a) * r, q.y + 0.08, q.z + Math.cos(a) * r, 0.52 * (1.15 - r / q.r / 2)); }
+        if (Math.random() < 0.22 * k) this.puff(q.x + rand(-1, 1), q.y + 1.3, q.z + rand(-1, 1), [0, 0.8, 0], 1, [0.07, 0.065, 0.06], 0.42, 0.3, 1.2);
+      }
+    }
+    burning(f, tall, wide) {
+      this.hearth(f.x, f.y + tall * 0.5, f.z, 0.55);
+      this.glow(f.x, f.y + tall * 0.5, f.z, tall * 1.1, [1.5, 0.55, 0.12], 0.32);
+      for (let i = 0; i < 2 * this.many; i++) if (Math.random() < 0.75) this.lick(f.x + rand(-wide, wide), f.y + rand(0.1, tall * 0.85), f.z + rand(-wide, wide), 0.34 * Math.min(1.6, tall / 1.8), 0.65);
+    }
+    /* What comes out of the flamethrower. */
+    stream(from, to) {
+      const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(...d) || 1, u = d.map((v) => v / len);
+      this.hearth(from[0] + u[0] * 2, from[1] + u[1] * 2, from[2] + u[2] * 2, 1);
+      for (let i = 0; i < 5 * this.many; i++) { const v = rand(11, 15), life = Math.min(rand(0.34, 0.5), len / v + 0.05), q = rand(0, 0.06); this.lit.add({ x: from[0] + d[0] * q, y: from[1] + d[1] * q, z: from[2] + d[2] * q, vx: u[0] * v + rand(-1, 1), vy: u[1] * v + rand(-0.7, 1.1), vz: u[2] * v + rand(-1, 1), life, size: 0.07, grow: rand(1.5, 2.6), drag: 0.8, r: 2.4, g: rand(0.65, 1.3), b: 0.2, a: 0.5, turn: rand(-0.6, 0.6), cell: CELL.smoke, fade: 1.1 }); }
+      if (len > 2 && Math.random() < 0.35) this.puff(to[0], to[1] + 0.2, to[2], [0, 1, 0], 1, [0.08, 0.075, 0.07], 0.3, 0.25, 1.2);
+    }
+    frost(x, y, z, radius) {
+      this.boomLight.position.set(x, y + 0.9, z);
+      this.shakeAt(x, z, 0.4);
+      this.lit.add({ x, y: y + 0.3, z, size: 1, grow: radius * 9, life: 0.2, r: 0.5, g: 1.3, b: 2.2, a: 0.9, cell: CELL.flash });
+      this.lit.add({ x, y: y + 0.3, z, size: 0.6, grow: radius * 5.4, life: 0.36, r: 0.35, g: 0.9, b: 1.5, a: 0.8, cell: CELL.ring });
+      for (let i = 0; i < 26 * this.many; i++) { const a = rand(0, 6.28), v = rand(2, radius * 2.2); this.dull.add({ x, y: y + rand(0.05, 0.5), z, vx: Math.sin(a) * v, vy: rand(0.1, 1.4), vz: Math.cos(a) * v, life: rand(0.9, 2), size: rand(0.4, 0.9), grow: 0.8, drag: 3, r: 0.72, g: 0.86, b: 0.98, a: 0.42, turn: rand(-0.1, 0.1), cell: CELL.smoke, fade: 1.8 }); }
+      this.spark(x, y + 0.3, z, [0, 0.8, 0], 30, [1.2, 2.2, 3], 8);
+      if (!(this.world && this.world.real) && y < 0.4) this.splats.add(x, 0.005, z, [0, 1, 0], radius * 1.7, this.tone.setRGB(0.42, 0.55, 0.66));
+    }
+    /* Ice breaks off somebody who can move again. */
+    thaw(x, y, z, tall) { for (let i = 0; i < 12 * this.many; i++) this.lit.add({ x: x + rand(-0.35, 0.35), y: y + rand(0.2, tall), z: z + rand(-0.35, 0.35), vx: rand(-1.6, 1.6), vy: rand(0.2, 2.2), vz: rand(-1.6, 1.6), life: rand(0.3, 0.7), size: rand(0.025, 0.06), r: 0.9, g: 1.7, b: 2.3, a: 0.9, fall: 8, cell: CELL.dot }); }
+    /* Somebody's shield. */
+    bubble(x, y, z, k = 1) { this.dot(x, y + 0.95, z, 2.5 + Math.sin(this.time * 6) * 0.04, [0.25, 0.75, 1.5], 0.5 * k, 'ring'); this.glow(x, y + 0.95, z, 2.2, [0.15, 0.45, 0.9], 0.16 * k); }
+    mines(list) {
+      for (const m of list) {
+        const o = this.thing(m, 'mine'), on = m.age > 0.7 && Math.sin(m.age * 7) > 0.2;
+        o.position.set(m.x, m.y + 0.045, m.z); o.scale.setScalar(1.9);
+        if (on || m.age < 0.7) this.glow(m.x, m.y + 0.13, m.z, 0.5, m.age < 0.7 ? [2, 1.4, 0.3] : [2.4, 0.25, 0.12], 0.9);
+      }
+    }
+
     dirt(x, z, power = 1) {
       this.puff(x, 0.1, z, [0, 0.8, 0], 5 * power, this.soil, 0.42 * power, 0.5, 1.2);
       this.chips(x, 0.1, z, [0, 1, 0], Math.round(5 * power), 0.05);
@@ -335,6 +393,16 @@
     }
     rockets(list, dt) {
       for (const r of list) {
+        if (r.weapon === 'flare') {
+          /* Never a white screen when it has only just left your hand. */
+          const near = clamp(Math.hypot(r.x - this.eyeX, r.z - this.eyeZ) / 5 - 0.1, 0, 1);
+          this.glow(r.x, r.y, r.z, 0.3 + 1.4 * near, [2.4, 0.7, 0.3], 0.9 * near);
+          this.glow(r.x, r.y, r.z, 0.12 + 0.33 * near, [3.6, 2.4, 1.6], 0.2 + 0.8 * near);
+          this.hearth(r.x, r.y, r.z, 1);
+          const v = Math.hypot(r.vx, r.vy, r.vz) || 1;
+          for (let q = 0; q < v * dt; q += 0.3) { const k = q / v; this.lit.add({ x: r.x - r.vx * k, y: r.y - r.vy * k, z: r.z - r.vz * k, vx: rand(-0.4, 0.4), vy: rand(-0.2, 0.6), vz: rand(-0.4, 0.4), life: rand(0.25, 0.6), size: rand(0.1, 0.2), r: 2.2, g: 0.6, b: 0.25, a: 0.7, cell: CELL.smoke, fade: 1.6 }); if (Math.random() < 0.5) this.dull.add({ x: r.x - r.vx * k, y: r.y - r.vy * k, z: r.z - r.vz * k, vy: rand(0, 0.5), life: rand(0.6, 1.3), size: 0.15, grow: 0.4, r: 0.5, g: 0.42, b: 0.4, a: 0.3, cell: CELL.smoke }); }
+          continue;
+        }
         const m = this.thing(r, 'missile'), v = Math.hypot(r.vx, r.vy, r.vz) || 1, d = [r.vx / v, r.vy / v, r.vz / v];
         m.position.set(r.x, r.y, r.z);
         m.rotation.order = 'YXZ';
@@ -360,6 +428,9 @@
       if (kind === 'health') { k.box(0.42, 0.28, 0.2, { color: '#b9b5a6', rough: 0.5, wear: 0.12, bevel: 0.035 }); for (const s of [1, -1]) { k.box(0.17, 0.055, 0.02, { at: [0, 0, s * 0.098], color: '#a32018', rough: 0.4, bevel: 0.004 }); k.box(0.055, 0.17, 0.02, { at: [0, 0, s * 0.098], color: '#a32018', rough: 0.4, bevel: 0.004 }); } k.tube([[-0.08, 0.13, 0], [-0.07, 0.19, 0], [0.07, 0.19, 0], [0.08, 0.13, 0]], 0.012, { color: '#2a2a28', seg: 6 }); }
       if (kind === 'ammo') { k.box(0.38, 0.25, 0.19, { color: '#4b5236', rough: 0.55, metal: 0.4, wear: 0.4, bevel: 0.014 }); k.box(0.4, 0.05, 0.21, { at: [0, 0.13, 0], color: '#41472f', rough: 0.55, metal: 0.4, wear: 0.4, bevel: 0.012 }); for (let i = 0; i < 5; i++) { k.can(0.016, 0.016, 0.1, { at: [-0.12 + i * 0.06, 0.19, 0], color: '#b98a3e', metal: 0.95, rough: 0.3, seg: 8 }); k.loft([[0, 0.014, 0.014], [0.045, 0.003, 0.003]], { at: [-0.12 + i * 0.06, 0.24, 0], color: '#8a4a2a', metal: 0.9, rough: 0.35, seg: 8 }); } k.box(0.2, 0.06, 0.01, { at: [0, 0.01, 0.097], color: '#c7a64a', rough: 0.6, bevel: 0.002 }); }
       if (kind === 'utility') { k.box(0.3, 0.3, 0.17, { color: '#5b5140', rough: 0.95, bevel: 0.05 }); k.box(0.32, 0.12, 0.19, { at: [0, 0.11, 0], color: '#4a4233', rough: 0.95, bevel: 0.03 }); k.box(0.05, 0.08, 0.02, { at: [0, 0.04, 0.095], color: '#9b8d62', metal: 0.8, rough: 0.4, bevel: 0.006 }); k.tube([[-0.13, 0.15, 0], [-0.1, 0.27, 0], [0.1, 0.27, 0], [0.13, 0.15, 0]], 0.016, { color: '#3a3327', seg: 6 }); }
+      if (kind === 'firebomb') CS.makeBottle(k);
+      if (kind === 'icebomb') CS.makeIce(k);
+      if (kind === 'mine') CS.makeMine(k);
       if (kind === 'missile') CS.makeRocket(k);
       if (kind === 'rocket') { CS.makeLauncher(k); k.place({ at: [0, 0.07, -0.41] }, () => CS.makeRocket(k, false)); }
       return (this.models[kind] = k.geometry());
@@ -371,7 +442,14 @@
       return m;
     }
     nades(list) {
-      for (const n of list) { const m = this.thing(n, 'grenade'); m.position.set(n.x, n.y, n.z); m.rotation.set(n.spin, n.spin * 0.6, 0); m.scale.setScalar(1.15); if (n.fuse < 0.35 || Math.sin(n.fuse * 30) > 0) this.glow(n.x, n.y + 0.07, n.z, 0.24, [2, 0.3, 0.1], 0.9); }
+      for (const n of list) {
+        if (n.kind) {
+          const m = this.thing(n, n.kind === 'fire' ? 'firebomb' : 'icebomb');
+          m.position.set(n.x, n.y, n.z); m.rotation.set(n.spin, n.spin * 0.4, 0); m.scale.setScalar(1.5);
+          if (n.kind === 'fire') { this.lick(n.x, n.y + 0.1, n.z, 0.22); this.glow(n.x, n.y + 0.1, n.z, 0.6, [2, 0.8, 0.2], 0.8); } else this.glow(n.x, n.y, n.z, 0.6, [0.4, 1.2, 2], 0.8);
+          continue;
+        }
+        const m = this.thing(n, 'grenade'); m.position.set(n.x, n.y, n.z); m.rotation.set(n.spin, n.spin * 0.6, 0); m.scale.setScalar(1.15); if (n.fuse < 0.35 || Math.sin(n.fuse * 30) > 0) this.glow(n.x, n.y + 0.07, n.z, 0.24, [2, 0.3, 0.1], 0.9); }
     }
     bolts(list, dt) {
       for (const b of list) {
@@ -396,15 +474,50 @@
       }
     }
     /* Where a held grenade would go. */
-    arc(o, to, radius) {
-      const far = Math.hypot(to[0] - o[0], to[2] - o[2]), time = clamp(far / 10, 0.42, 1.05), vy = ((to[1] || 0.1) - o[1] + 6 * time * time) / time;
-      for (let i = 1; i < 17; i++) { const t = (((i + (this.time * 3) % 1) / 17) * time); this.dot(o[0] + ((to[0] - o[0]) / time) * t, o[1] + vy * t - 6 * t * t, o[2] + ((to[2] - o[2]) / time) * t, 0.05, [1.5, 0.75, 0.28], 0.35 + 0.5 * (i / 17)); }
-      const m = this.spot || (this.spot = this.makeSpot());
+    /* Before you throw: white dashes fly along the way it will go, and a white shadow lies where it lands.
+       show: { path, at, radius }. small: only a marker on the ground, for while you aim a gun.          */
+    aimAt(show, small) {
+      const m = this.spot || (this.spot = this.makeSpot()), [x, y, z] = show.at, far = Math.hypot(x - this.eye.x, z - this.eye.z);
       m.visible = true;
-      m.position.set(to[0], (this.floor ? this.floor(to[0], to[2], to[1]) : 0) + 0.03, to[2]);
-      m.scale.setScalar(radius * (0.97 + Math.sin(this.time * 8) * 0.03));
+      m.position.set(x, y + 0.03 + far * 0.002, z);
+      m.scale.setScalar(small ? 0.6 + far * 0.035 : show.radius * (0.985 + Math.sin(this.time * 7) * 0.015));
+      m.material.map = small ? this.dotTex : this.areaTex;
+      m.material.opacity = small ? 0.7 : 1;
+      if (small || !show.path) return;
+      const l = this.line || (this.line = this.makeLine()), p = l.geometry.attributes.position, uv = l.geometry.attributes.uv, n = p.count / 2, list = show.path, e = this.eye;
+      l.visible = true;
+      let along = 0;
+      for (let i = 0; i < n; i++) {
+        const a = list[Math.min(i, list.length - 1)], b = list[Math.min(i + 1, list.length - 1)], c = i ? list[Math.min(i - 1, list.length - 1)] : a;
+        const d = [b[0] - c[0], b[1] - c[1], b[2] - c[2]], w = [a[0] - e.x, a[1] - e.y, a[2] - e.z], side = [d[1] * w[2] - d[2] * w[1], d[2] * w[0] - d[0] * w[2], d[0] * w[1] - d[1] * w[0]], len = Math.hypot(...side) || 1, wide = 0.004 + Math.hypot(...w) * 0.0062;
+        along += Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
+        for (const [k, s] of [[0, 1], [1, -1]]) { p.setXYZ(i * 2 + k, a[0] + (side[0] / len) * wide * s, a[1] + (side[1] / len) * wide * s, a[2] + (side[2] / len) * wide * s); uv.setXY(i * 2 + k, k, along / 0.55 - this.time * 3); }
+      }
+      p.needsUpdate = uv.needsUpdate = true;
     }
-    makeSpot() { const m = new T.Mesh(new T.RingGeometry(0.94, 1, 40), new T.MeshBasicMaterial({ color: '#ff9a4a', transparent: true, opacity: 0.65, depthWrite: false, fog: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 24; this.group.add(m); return m; }
+    makeLine() {
+      const n = 27, g = new T.BufferGeometry(), idx = [];
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3).setUsage(T.DynamicDrawUsage));
+      g.setAttribute('uv', new T.BufferAttribute(new Float32Array(n * 4), 2).setUsage(T.DynamicDrawUsage));
+      for (let i = 0; i < n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
+      g.setIndex(idx);
+      const map = CS.drawTexture(32, 64, (c) => { c.lineCap = 'round'; for (const [w, s] of [[24, 'rgba(10,14,16,.45)'], [15, '#fff']]) { c.lineWidth = w; c.strokeStyle = s; c.beginPath(); c.moveTo(16, 15); c.lineTo(16, 38); c.stroke(); } });
+      map.wrapT = T.RepeatWrapping;
+      const m = new T.Mesh(g, new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, side: T.DoubleSide, toneMapped: false }));
+      m.frustumCulled = false; m.renderOrder = 25;
+      this.group.add(m);
+      return m;
+    }
+    makeSpot() {
+      /* White with a thin dark edge, so it shows on snow as well as at night. */
+      const ring = (c, r, w, s) => { c.lineWidth = w; c.strokeStyle = s; c.beginPath(); c.arc(128, 128, r, 0, 6.3); c.stroke(); }, disc = (c, r, s) => { c.fillStyle = s; c.beginPath(); c.arc(128, 128, r, 0, 6.3); c.fill(); };
+      this.areaTex = CS.drawTexture(256, 256, (c) => { const q = c.createRadialGradient(128, 128, 0, 128, 128, 120); q.addColorStop(0, 'rgba(255,255,255,.5)'); q.addColorStop(1, 'rgba(255,255,255,.28)'); disc(c, 120, q); ring(c, 119, 9, 'rgba(10,14,16,.4)'); ring(c, 119, 5, '#fff'); disc(c, 11, 'rgba(10,14,16,.45)'); disc(c, 8, '#fff'); });
+      this.dotTex = CS.drawTexture(256, 256, (c) => { disc(c, 112, 'rgba(255,255,255,.28)'); ring(c, 106, 30, 'rgba(10,14,16,.35)'); ring(c, 106, 18, '#fff'); disc(c, 24, '#fff'); });
+      const m = new T.Mesh(new T.PlaneGeometry(2.13, 2.13), new T.MeshBasicMaterial({ map: this.areaTex, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+      m.rotation.x = -Math.PI / 2; m.renderOrder = 24;
+      this.group.add(m);
+      return m;
+    }
     /* Warns where a slam is about to land. */
     warn(foe, radius, k) { for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; this.dot(foe.x + Math.sin(a) * radius * k, (foe.y || 0) + 0.05, foe.z + Math.cos(a) * radius * k, 0.09, [2, 0.35, 0.12], 0.5 * k); } }
 
@@ -412,12 +525,18 @@
     update(dt, eye) {
       this.time += dt;
       this.eye = eye;
+      this.eyeX = eye.x; this.eyeZ = eye.z;
+      /* The nearest fire borrows the lamp for explosions while nothing explodes. */
+      const w0 = this.warm;
+      this.warmth = Math.max(0, Math.min(1, (this.warmth || 0) + (w0 ? dt * 5 : -dt * 4)));
+      if (w0 && (this.boom || 0) < 0.35) this.boomLight.position.set(w0.x, w0.y, w0.z);
+      this.warm = null;
       this.shake = Math.max(0, this.shake - dt * (1.6 + this.shake * 2));
       this.flash = Math.max(0, (this.flash || 0) - dt * 14);
       this.boom = Math.max(0, (this.boom || 0) - dt * 3);
       this.gunLight.intensity = this.flash * 24;
-      this.boomLight.intensity = this.boom * this.boom * 260;
-      if (this.spot) { if (!this.keepSpot) this.spot.visible = false; this.keepSpot = false; }
+      this.boomLight.intensity = this.boom * this.boom * 260 + this.warmth * (26 + Math.sin(this.time * 23) * 4 + Math.sin(this.time * 37) * 3);
+      if (this.spot) { if (!this.keepSpot) this.spot.visible = false; if (this.line && this.keepSpot !== 2) this.line.visible = false; this.keepSpot = 0; }
       const w = this.world, light = this.dull.mesh.material.uniforms.uLight.value;
       if (w && !w.real) { const n = w.now, k = 1 + w.shine * 5; light.setRGB((n.top.r * 1.1 + n.sun.r * n.power * 0.28) * k + this.boom * 1.2, (n.top.g * 1.1 + n.sun.g * n.power * 0.28) * k + this.boom * 0.6, (n.top.b * 1.1 + n.sun.b * n.power * 0.28) * k + this.boom * 0.25); } else light.setScalar(1.5 * (w ? w.room.light : 1));
       for (const c of [this.lit, this.dull]) { c.mesh.material.uniforms.fogDensity.value = this.scene.fog.density; c.update(dt); }

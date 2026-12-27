@@ -5,11 +5,13 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {} };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, slideKey: 'KeyC', slideName: 'C', quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '' };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
       set.map = CS.PLACES.includes(set.map) ? set.map : 'arena';
+      if (typeof set.slideKey !== 'string' || typeof set.slideName !== 'string' || !set.slideName || CS.keyProblem(set.slideKey)) { set.slideKey = 'KeyC'; set.slideName = 'C'; }
+      set.slideName = set.slideName.slice(0, 10);
       set.world = set.world === 'camera' ? 'camera' : set.map;
       this.wearing({ ...set, got: store.json('ach', []) });
       this.account = new CS.Account(this);
@@ -28,12 +30,13 @@
       this.dress();
     }
     /* What belongs to the player, not the phone. A guest's is kept with the settings, an account's by itself. */
-    progress() { const { best, total, tally, look, loadout } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, look, loadout, got: this.got })); }
+    progress() { const { best, total, tally, more, own, paint, look, loadout } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, more, own, paint, look, loadout, got: this.got })); }
     wearing(p) {
       const { got, when, ...rest } = CS.tidySave(p);
       Object.assign(this.set, rest);
       this.got = got;
-      if (this.menu) { this.menu.me(); $('jackets').redraw(); if (['home', 'arms', 'awards'].includes(this.menu.at)) this.menu.show(this.menu.at); this.dress(); }
+      this.rows = null;
+      if (this.menu) { this.menu.me(); this.menu.jackets(); if (['home', 'arms', 'awards', 'shop'].includes(this.menu.at)) this.menu.show(this.menu.at); this.dress(); }
     }
     save() {
       const { key, guest } = this.account, { got, ...mine } = key ? guest : this.progress();
@@ -49,7 +52,7 @@
     get spot() { return this.set.world === 'camera' && device.can('camera') ? 'camera' : this.set.map; }
     dress() {
       document.body.classList.toggle('lefty', this.set.lefty);
-      if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look]); }
+      if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look], this.set.paint); this.view.look = this.set.look; }
       this.net.last = '';
     }
 
@@ -70,12 +73,12 @@
       await step(0.4, CS.MAPS[this.place].load);
       await this.build(this.place);
       await step(0.85, 'Waking something up');
-      this.view.warm();
+      this.warm();
       this.menu.show('home');
       this.slots();
       addEventListener('resize', () => this.fit());
       addEventListener('orientationchange', () => setTimeout(() => this.fit(), 250));
-      document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(); this.sound.rest(); } else if (this.sound.ac) this.sound.wake(); });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(); this.sound.rest(); if (!this.idle) this.save(); } else if (this.sound.ac) this.sound.wake(); });
       this.fit();
       this.idleGame();
       this.last = performance.now();
@@ -118,17 +121,21 @@
       const level = this.set.quality === 'auto' ? this.guess : this.set.quality;
       if (this.view) this.view.dispose();
       this.scale = 1;
-      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look] });
+      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint });
+      this.view.look = this.set.look;
+      document.body.classList.toggle('dark', ['neon', 'moon'].includes(kind));
       this.view.video = $('cam');
       this.level = level;
       this.fit();
     }
+    /* Get the first use of everything over with now, so nothing stutters later. */
+    warm() { const mine = CS.openGuns(this.progress()); this.view.warm(CS.WEAPON_IDS.filter((id) => !CS.locked(id) || mine.includes(id))); }
     /* The map behind the menu follows your choice. Building one takes a moment, so let the button light up first. */
     showPlace() {
       clearTimeout(this.placeT);
-      this.placeT = setTimeout(async () => { if (!this.idle || this.busy || this.view.kind === this.place) return; await this.build(this.place); this.view.warm(); this.idleGame(); }, 60);
+      this.placeT = setTimeout(async () => { if (!this.idle || this.busy || this.view.kind === this.place) return; await this.build(this.place); this.warm(); this.idleGame(); }, 60);
     }
-    async requality() { await this.build(this.view.kind); this.view.warm(); this.idleGame(); }
+    async requality() { await this.build(this.view.kind); this.warm(); this.idleGame(); }
 
     fit() {
       const w = innerWidth, h = innerHeight;
@@ -160,17 +167,21 @@
         const w = CS.WEAPONS[id];
         const b = document.createElement('button'), img = pic(), n = document.createElement('span');
         img.src = this.pics[id]; n.textContent = w.short || w.name; b.setAttribute('aria-label', w.name); b.dataset.id = id; b.append(img, n);
-        b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.act('pick', id); });
+        /* On release, so a long row can be scrolled with a finger. */
+        b.addEventListener('click', (e) => { e.preventDefault(); this.act('pick', id); });
         strip.append(b);
       }
     }
     /* What you are carrying, on the buttons. */
     hands() {
+      const now = this.me.gun.def;
+      this.sound.soon(this.me.gun.id, ...(now.spin ? ['spin'] : []), ...(now.reach ? ['swish', 'slice', 'whack'] : []), ...({ firebomb: ['fireup', 'crash'], icebomb: ['freeze', 'crack'], mine: ['clunk', 'beep'], shield: ['guard', 'block'] }[this.me.kit.id] || []));
       const { me, pics } = this;
       if (!me) return;
       for (const b of $('slots').querySelectorAll('[data-slot]')) { const i = +b.dataset.slot, g = me.guns[i]; b.hidden = !g; if (!g) continue; b.querySelector('img').src = pics[g.id]; b.setAttribute('aria-label', g.def.name); b.setAttribute('aria-pressed', i === me.slot); }
       const all = me.arsenal;
       $('strip').classList.toggle('many', all.length > 8);
+      $('strip').classList.toggle('lots', all.length > 15);
       for (const b of $('strip').children) { b.hidden = !all.includes(b.dataset.id); b.setAttribute('aria-pressed', b.dataset.id === me.gun.id); }
     }
     /* The row of all your weapons, over the running game. It goes away by itself. */
@@ -178,6 +189,7 @@
       this.stripFor = open ? time : 0;
       if (this.stripOn === open) return;
       this.stripOn = open;
+      if (open) setTimeout(() => { const now = $('strip').querySelector('[aria-pressed=true]'); if (now) now.scrollIntoView({ block: 'nearest' }); }, 0);
       $('strip').hidden = !open;
       $('change').setAttribute('aria-expanded', open);
     }
@@ -265,10 +277,11 @@
       if (opt.wanted && !real) this.menu.toast(device.kind === 'claude' ? `The camera is not available here, so you're ${CS.MAPS[opt.world].where}. Try your phone's browser.` : `No camera, so you're ${CS.MAPS[opt.world].where}.`);
       if (!real) device.closeCamera(video);
       document.body.classList.toggle('real', real);
-      if (this.view.kind !== opt.world) { await this.build(opt.world); this.view.warm(); }
+      if (this.view.kind !== opt.world) { await this.build(opt.world); this.warm(); }
 
       const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS });
-      const load = { ...this.set.loadout, earned: CS.earnedGuns(this.progress()) };
+      if (!this.rows) this.missions();
+      const mine = this.progress(), load = { ...this.set.loadout, earned: CS.openGuns(mine), gear: mine.own.filter((id) => CS.good(id).kind === 'gear') };
       if (opt.mode === 'duel') load.utility = 'grenade';
       const me = new CS.Player(game, load, this.net.myId || 'me', this.name);
       if (opt.net === 'coop') { const n = this.net.people.size; me.x += opt.guest ? 1.4 + (n % 3) : 0; }
@@ -281,7 +294,8 @@
       this.ended = null;
       this.offer = null;
       /* Counted for this game only, and what you unlocked in it. */
-      this.run = { high: 0, blades: 0 };
+      this.run = { high: 0, blades: 0, time: 0, walked: 0, friends: false, coins: CS.earnedCoins(mine) };
+      this.watchId = null;
       this.unlocked = [];
       this.input.clear();
       this.input.gyro.fresh = true; this.input.gyro.off = 0;
@@ -301,6 +315,7 @@
       this.hud.shown = {};
       this.hints();
       this.uncover();
+      if (opt.mode === 'survival' && mine.own.includes('start')) setTimeout(() => { if (this.game === game && !this.offer && game.phase === 'rest' && !game.wave && this.playing) this.offerPerks(); }, 900);
       this.set.total.games++;
       this.save();
       device.awake(true);
@@ -309,7 +324,7 @@
     hints() {
       if (this.set.total.games > 3) return;
       const t = this.input.isTouch;
-      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire. Jump onto cars, crates and roofs.` : 'WASD to walk, Left Shift to sprint, Space to jump onto things, mouse to look, click to fire, E to change weapon, R to reload, G for your utility.';
+      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire. Jump onto cars and roofs, or slide while you walk.` : `WASD to walk, Left Shift to sprint, Space to jump onto things, ${this.set.slideName} to slide while you walk, mouse to look, click to fire, E to change weapon, R to reload, G for your utility.`;
       clearTimeout(this.hintT);
       this.hintT = setTimeout(() => { $('hint').textContent = ''; }, 9000);
     }
@@ -348,6 +363,7 @@
       try { this.sound.wake(); await this.start({ ...o, world: o.wanted && this.view.kind === 'camera' ? 'camera' : o.world }); } finally { this.busy = false; }
     }
     async exit() {
+      if (!this.idle) this.save();
       this.net.leave();
       this.idle = true;
       this.game = this.me = null;
@@ -360,7 +376,7 @@
       device.closeCamera($('cam'));
       device.awake(false);
       this.menu.show('home');
-      if (this.view.kind !== this.place) { await this.build(this.place); this.view.warm(); }
+      if (this.view.kind !== this.place) { await this.build(this.place); this.warm(); }
       this.idleGame();
       this.dress();
     }
@@ -389,6 +405,8 @@
       const me = this.me;
       if (name === 'back') { this.goBack(); return ''; }
       if (!this.playing || !me) return '';
+      /* Down: every tap or shot shows you somebody else. */
+      if (!me.alive && /^(tap|trigger|jump|slide|browse|wheel|scope)$/.test(name)) { this.watchNext(); return ''; }
       switch (name) {
         case 'trigger': me.fire(this.ray(), this.slack); break;
         case 'tap': me.fire(this.ray(data.x, data.y), this.slack); break;
@@ -401,11 +419,12 @@
         case 'browse': me.browse(1); this.strip(true, this.input.isTouch ? 3 : 1.7); break;
         case 'pick': me.swap(data); this.strip(false); break;
         case 'jump': me.jump(); break;
-        case 'scope': if (me.gun.def.zoom) { const on = data === undefined ? !me.scoped : data; me.aim(on); } break;
+        case 'slide': me.skid(); break;
+        case 'scope': if (me.gun.def.zoom) me.aim(data === undefined ? !me.wants : data); break;
         case 'about': if (me.alive && !this.view.world.real) this.input.spin(); break;
         case 'step': if (me.alive) { me.stride(data); this.sound.play(this.view.world.steps[me.steps % 2], { vol: 0.3 }); } break;
-        case 'kitdown': if (me.kit.id === 'grenade' && me.kit.count > 0 && me.alive) return 'hold'; me.useKit(this.ray()); break;
-        case 'kit': me.useKit(this.ray()); break;
+        case 'kitdown': if (me.sets && me.kit.count > 0 && me.alive) return 'hold'; me.useKit(this.ray()); break;
+        case 'kit': if (data === 'quick' && !this.toldHold && this.set.total.games <= 3) { this.toldHold = true; this.hud.tip('Hold it to see where it lands, let go to throw', 4); } me.useKit(this.ray()); break;
         default:
       }
       return '';
@@ -421,8 +440,9 @@
       this.sound.play('award', { vol: 0.8 });
       this.missions();
     }
-    /* Count something for the missions. */
-    tally(k, n = 1, most = false) { const t = this.set.tally, was = t[k] || 0; t[k] = most ? Math.max(was, n) : was + n; }
+    /* Count something for the missions. Some of them keep the best there was instead. */
+    tally(k, n = 1) { const t = CS.TALLY.includes(k) ? this.set.tally : CS.MORE.includes(k) ? this.set.more : null; if (t) t[k] = CS.MOST.includes(k) ? Math.max(t[k] || 0, n) : (t[k] || 0) + n; }
+    get coins() { return CS.coins(this.progress()); }
     /* Did that finish one? The wave you are in counts right away, not only once the game is over. */
     missions() {
       const { got, set, game } = this, wave = !this.idle && game && game.mode === 'survival' ? game.wave : 0, now = { ...set, got, best: { ...set.best, wave: Math.max(set.best.wave, wave) } };
@@ -435,10 +455,43 @@
         this.hud.tip(`Mission done. ${CS.WEAPONS[id].name}: ${done} of ${list.length}`, 4);
         this.sound.play('award', { vol: 0.7 });
       }
+      /* The ones that pay coins. */
+      const rows = CS.rowsOf(now), was = this.rows;
+      this.rows = rows.map((r) => r.done);
+      if (!was) return;
+      let paid = 0, line = '';
+      rows.forEach((r, i) => { for (let j = was[i]; j < r.done; j++) { paid += r.coins[j]; line = r.say(r.ns[j]); } });
+      if (!paid) return;
+      this.save();
+      this.hud.tip(`${line}: +${paid} coins`, 3.6);
+      this.sound.play('coin', { vol: 0.8, gap: 0.3 });
+      if (!got.includes('Hundred Club') && CS.missionsDone(now) >= 100) this.award('Hundred Club');
+    }
+    /* Shopping. */
+    buy(id) {
+      const g = CS.good(id), { set } = this;
+      if (!g || set.own.includes(id) || this.coins < g.price) return false;
+      set.own = CS.GOODS.filter((q) => q.id === id || set.own.includes(q.id)).map((q) => q.id);
+      this.wear(id);
+      this.sound.play('coin', { vol: 1 });
+      this.award('Shopper');
+      if (set.own.length >= 10) this.award('Big Spender');
+      this.missions();
+      return true;
+    }
+    /* Put on or pick what you own. Gear is always on. */
+    wear(id) {
+      const g = CS.good(id), { set } = this, slot = CS.WEAPONS[id] && CS.WEAPONS[id].slot;
+      if (slot) set.loadout[slot] = id;
+      if (g.kind === 'paint') set.paint = set.paint === id ? '' : id;
+      if (g.kind === 'jacket') set.look = g.look;
+      this.save();
+      this.menu.me(); this.menu.jackets(); this.dress();
     }
     /* A new gun, ready to use in the very same game. */
     unlock(id) {
       const { name } = CS.WEAPONS[id], { me } = this, all = CS.earnedGuns(this.progress());
+      if (id === 'arx') this.award('ARX Legend');
       if (this.unlocked) this.unlocked.push(id);
       if (this.idle || !me) this.menu.toast('New gun unlocked: ' + name);
       else {
@@ -451,7 +504,7 @@
     }
     buzz(ms) { if (this.set.buzz && this.input.isTouch) device.buzz(ms); }
 
-    on_equip() { this.hands(); }
+    on_equip() { this.hands(); if (this.input.squint) this.me.aim(true); }
     on_spent() { this.hands(); this.hud.tip('That was the last rocket'); }
     /* 3, 2, 1. */
     on_count({ n }) {
@@ -463,6 +516,7 @@
     get rivalName() { return this.opt.bot || (this.net.foe && this.net.foe.name) || 'Your rival'; }
     on_round({ how, last }) {
       const { game } = this;
+      if (how === 'won' && this.opt.mode === 'duel') { this.tally('rounds'); this.missions(); }
       if (this.opt.mode !== 'duel' || last) return;
       this.hud.banner(how === 'won' ? 'You win this round' : `${this.rivalName} wins this round`, `You ${game.won}, ${this.rivalName} ${game.lost}`, 2.2);
       this.sound.play(how === 'won' ? 'clear' : 'out', { vol: 0.9 });
@@ -484,24 +538,34 @@
     on_cleared({ wave }) {
       const me = this.me, clean = me.alive && me.waveHurt === 0;
       me.resupply(wave);
+      this.tally('waves');
+      this.tally('on' + this.game.world);
+      if (clean) this.tally('clean');
+      if (CS.PLACES.every((p) => this.set.more['on' + p])) this.award('World Tour');
       if (clean) { me.score += 250; this.hud.tip('Not a scratch: +250'); if (wave >= 3) this.award('Not a Scratch'); }
+      this.missions();
       this.save();
       this.hud.banner('Clear', '', 1.5);
       this.sound.play('clear', { vol: 0.8 });
-      const pool = CS.PERKS.filter((p) => me.perks.filter((q) => q === p.id).length < (p.id === 'reload' || p.id === 'speed' ? 3 : 5)), list = [];
+      this.offerPerks(1300);
+    }
+    /* Three upgrades to choose from. */
+    offerPerks(wait = 0) {
+      const { me } = this, pool = CS.PERKS.filter((p) => me.perks.filter((q) => q === p.id).length < (p.id === 'reload' || p.id === 'speed' ? 3 : 5)), list = [];
       while (list.length < 3 && pool.length) list.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
       /* Very long runs can own every upgrade there is. */
       if (!list.length) return;
       this.offer = list;
       if (this.solo) this.game.hold = true;
       const game = this.game;
-      setTimeout(() => { if (this.game === game && this.offer === list && this.playing) { this.cover('perks'); this.offerAgain(); } }, 1300);
+      setTimeout(() => { if (this.game === game && this.offer === list && this.playing) { this.cover('perks'); this.offerAgain(); } }, wait);
     }
     offerAgain() { this.menu.perks(this.offer, (id) => { this.takePerk(id); if (this.solo) this.game.clock = Math.min(this.game.clock, EVENTS.rest); if (this.overlay === 'perks') this.uncover(); }); }
     takePerk(id) {
       this.offer = null;
       if (this.game) this.game.hold = false;
       this.me.addPerk(id);
+      this.tally('perks'); this.missions();
       const p = CS.PERKS.find((q) => q.id === id);
       this.hud.tip(p.name + ': ' + p.text, 3);
       this.sound.play('take', { vol: 0.8 });
@@ -524,32 +588,69 @@
       if (me.streak >= 20) this.award('Unstoppable');
       if (head) this.tally('heads');
       if (foe.kind === 'drone') this.tally('drones');
-      if (info.weapon === 'sniper') this.tally('sniper');
+      const far = Math.hypot(foe.x - me.x, foe.z - me.z), KIND = { zombie: 'zombies', runner: 'runners', brute: 'brutes' };
+      if (info.weapon && info.weapon !== 'icebomb') this.tally(info.weapon);
+      if (KIND[foe.kind]) this.tally(KIND[foe.kind]);
+      if (!me.grounded) this.tally('air');
+      if (me.skidding > 0) this.tally('slick');
+      if (far >= 15) this.tally('far');
+      if (far <= 2.2) this.tally('close');
+      if (me.hp < 25) this.tally('weak');
+      this.tally('streak', me.streak); this.tally('spree', me.kills); this.tally('aces', me.heads);
       if (CS.WEAPONS[info.weapon] && CS.WEAPONS[info.weapon].reach) { this.tally('blades'); if (++this.run.blades >= 15) this.award('Blade Master'); }
       if (me.high) { this.tally('high'); if (++this.run.high >= 10) this.award('Roof Party'); }
       this.missions();
       if (me.streak % 10 === 0 || me.streak === 5) this.hud.tip(me.streak + ' kill streak');
       if (foe.kind === 'boss') this.hud.tip('Scrap Titan down', 3.5);
     }
-    on_multikill({ kills }) { this.hud.tip(kills + ' in one blast'); this.tally('blast', kills, true); if (kills >= 5) this.award('Big Bang'); this.missions(); }
+    on_multikill({ kills }) { this.hud.tip(kills + ' in one blast'); this.tally('blast', kills); if (kills >= 5) this.award('Big Bang'); this.missions(); }
     on_ouch({ dmg }) { this.buzz(clamp(dmg * 4, 20, 140)); if (this.overlay === 'perks' && this.net.mode) this.menu.toast('You are being hit'); }
-    on_down() { this.buzz([90, 50, 160]); if (this.game.players.some((p) => !p.me && p.alive)) this.hud.banner('Down', 'You are back when the wave is cleared', 4); }
-    on_shot({ weapon, by }) { if (by === this.me.id) this.buzz(weapon === 'rifle' ? 12 : weapon === 'pistol' ? 18 : 32); }
+    on_down() { this.buzz([90, 50, 160]); if (this.game.players.some((p) => !p.me && p.alive)) this.hud.banner('Down', '', 3); }
+    on_shot({ weapon, by }) { const def = CS.WEAPONS[weapon]; if (by === this.me.id) this.buzz(def.cone ? 6 : def.auto ? 12 : def.slot === 'secondary' ? 18 : 32); }
+    on_jump({ by }) { if (by === this.me.id) this.tally('jumps'); }
+    on_skid({ by }) { if (by !== this.me.id) return; this.tally('slides'); this.buzz(18); }
+    on_froze({ n }) { this.tally('icebomb', n); if (n >= 5) this.award('Deep Freeze'); this.missions(); }
+    on_guard({ on }) { this.hud.tip(on ? 'Shield up: it stops ' + this.me.kit.def.holds + ' damage' : 'Shield gone'); }
+    on_blocked({ n }) { this.tally('shield', n); this.buzz(20); }
+    on_laid() { this.buzz(20); }
     on_empty() { this.hud.tip('Out of ammo'); }
-    on_nokit() { this.hud.tip(this.me.kit.id === 'grenade' ? 'No grenades left' : 'No medkits left'); }
-    on_full() { this.hud.tip('Health is already full'); }
-    on_heal() { this.hud.tip('+' + this.me.kit.def.heal + ' health'); }
+    on_nokit() { this.hud.tip(`No ${this.kitName(2)} left`); }
+    kitName(n) { const { name } = this.me.kit.def, s = name.toLowerCase(); return n === 1 ? s : s + 's'; }
+    on_full() { this.hud.tip(this.me.kit.id === 'shield' ? 'Your shield is still whole' : 'Health is already full'); }
+    on_heal() { this.tally('heals'); this.missions(); this.hud.tip('+' + this.me.kit.def.heal + ' health'); }
     on_drop({ drop }) { if (drop.type === 'rocket') { this.hud.tip('A rocket launcher is here. Follow the arrow.', 4.5); this.sound.play('award', { vol: 0.5, rate: 0.8 }); } }
     on_take({ drop, mine }) {
+      if (mine) { this.tally('boxes'); this.missions(); }
       if (drop.type === 'rocket') { this.hands(); this.hud.tip(mine ? 'Rocket launcher: 3 rockets' : 'Your friend took the rocket launcher', 3.2); if (mine) { this.sound.play('award', { vol: 0.7 }); this.buzz(40); } return; }
-      if (mine) { this.hud.tip(drop.type === 'health' ? '+30 health' : drop.type === 'ammo' ? 'Ammo' : this.me.kit.id === 'grenade' ? '+1 grenade' : '+1 medkit'); this.buzz(15); }
+      if (mine) { this.hud.tip(drop.type === 'health' ? '+30 health' : drop.type === 'ammo' ? 'Ammo' : '+1 ' + this.kitName(1)); this.buzz(15); }
     }
     on_launch({ by }) { if (by === this.me.id) this.buzz(60); }
     on_spring() { this.buzz(20); }
     on_host() { this.hud.tip('The host left. The game goes on.', 3); }
     on_over() { this.finish({ won: false }); }
-    joined(name) { this.hud.tip(name + ' joined', 3); this.award('Squad Up'); }
+    joined(name) { this.hud.tip(name + ' joined', 3); this.award('Squad Up'); this.withFriend(); }
+    withFriend() { if (this.run.friends) return; this.run.friends = true; this.tally('friends'); this.missions(); }
     left(name) { this.hud.tip(name + ' left', 3); }
+
+    /* ================= while you are down ================= */
+
+    /* Somebody to look at until you are back: the one who got you in a duel, a friend who is still up in waves. */
+    watched() {
+      const { me, game } = this;
+      if (!me || me.alive || !game) return null;
+      if (this.opt.mode === 'duel') {
+        const f = game.foes.find((q) => q.kind === 'human' && !q.dead);
+        return f ? { id: 'rival', name: f.name || this.rivalName, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true } : null;
+      }
+      const up = game.players.filter((p) => !p.me && p.alive), p = up.find((q) => q.id === this.watchId) || up.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+      if (!p) return null;
+      this.watchId = p.id;
+      return { id: p.id, name: p.name, x: p.x, y: p.y || 0, z: p.z, yaw: p.yaw, many: up.length > 1 };
+    }
+    watchNext() {
+      const up = this.game.players.filter((p) => !p.me && p.alive), i = up.findIndex((p) => p.id === this.watchId);
+      if (up.length > 1) this.watchId = up[(i + 1) % up.length].id;
+    }
 
     finish(r) {
       if (this.ended || !this.game) return;
@@ -558,8 +659,8 @@
       if (duel) game.phase = 'over';
       if (duel && r.won) set.total.duels++;
       this.strip(false);
-      if (duel && this.net.mode) this.award('Squad Up');
-      if (duel && r.won) { this.award('Duelist'); if (!r.left && game.rounds > 1 && !game.lost) this.award('Flawless'); }
+      if (duel && this.net.mode) { this.award('Squad Up'); this.withFriend(); }
+      if (duel && r.won) { this.award('Duelist'); if (!r.left && game.rounds > 1 && !game.lost) { this.award('Flawless'); this.tally('flawless'); } }
       if (set.total.games >= 20) this.award('Regular');
       const best = !duel && (game.wave > set.best.wave || (game.wave === set.best.wave && me.score > set.best.score));
       this.lastRun = { wave: game.wave || 1, score: me.score, guest: !duel && !this.account.key };
@@ -568,16 +669,17 @@
       this.save();
       this.offer = null;
       if (r.won) this.sound.play('award', { vol: 1 });
-      const aim = me.shots ? Math.round((me.hits / me.shots) * 100) + '%' : '0%';
+      const aim = me.shots ? Math.round(Math.min(1, me.hits / me.shots) * 100) + '%' : '0%', paid = Math.max(0, CS.earnedCoins(this.progress()) - this.run.coins);
       const show = () => {
         if (this.game !== game) return;
         this.cover('over');
         /* On two phones the last round can turn into a draw a moment later. */
         const { won, lost } = game, even = !r.left && won === lost, up = r.left || won > lost;
-        if (duel) this.menu.result({ head: even ? 'A draw' : up ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : game.rounds > 1 ? `Rounds: you ${won}, ${rival} ${lost}.` : up ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : even ? 'You got each other.' : `${rival} got you.`, facts: [['Shots', me.shots], ['Aim', aim]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
-        else this.menu.result({ head: best && game.wave > 1 ? 'New best run' : `Wave ${game.wave || 1} got you`, line: best && game.wave > 1 ? `You reached wave ${game.wave}.` : `Your best is wave ${set.best.wave}, ${set.best.score.toLocaleString('en')} points.`, facts: [['Score', me.score], ['Kills', me.kills], ['Headshots', me.heads], ['Aim', aim]], canShare: true });
+        if (duel) this.menu.result({ head: even ? 'A draw' : up ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : game.rounds > 1 ? `Rounds: you ${won}, ${rival} ${lost}.` : up ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : even ? 'You got each other.' : `${rival} got you.`, facts: [['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
+        else this.menu.result({ head: best && game.wave > 1 ? 'New best run' : `Wave ${game.wave || 1} got you`, line: best && game.wave > 1 ? `You reached wave ${game.wave}.` : `Your best is wave ${set.best.wave}, ${set.best.score.toLocaleString('en')} points.`, facts: [['Score', me.score], ['Kills', me.kills], ['Headshots', me.heads], ['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: true });
       };
-      setTimeout(show, r.won ? 1700 : 2100);
+      /* Time to see who got you. */
+      setTimeout(show, duel && !r.left && !me.alive ? 4200 : r.won ? 1700 : 2100);
     }
     credit(run) { const { best } = this.set, top = run.score > best.score; this.set.best = { wave: Math.max(best.wave, run.wave), score: top ? run.score : best.score, at: top ? run.wave : best.at }; }
     brag() { const r = this.lastRun || this.set.best; return `I reached wave ${r.wave} with ${r.score.toLocaleString('en')} points in Camera Shooter.`; }
@@ -613,15 +715,23 @@
         for (let i = 0; i < cuts && this.game === game; i++) { me.step(dt / cuts, this.playing ? input.move : stop); game.step(dt / cuts); }
         if (this.game !== game) return;
       }
-      const ray = this.ray();
+      const ray = this.ray(), watch = this.watched();
+      if (dt && !this.ended) this.wander(dt);
       if (this.playing && me.alive && (this.lookN = (this.lookN || 0) + 1) % 3 === 0) { const h = game.trace(ray.o, ray.d, { slack: (me.gun.def.assist || 0.02) * this.slack, range: me.gun.def.reach || 60 }); this.locked = h.hits.length > 0; }
-      view.update(dt, me, { ray, holding: input.holding, turnX: turn.x, turnY: turn.y, roll: view.world.real && input.tilting ? input.roll : 0 });
+      view.update(dt, me, { ray, watch, holding: input.holding, turnX: turn.x, turnY: turn.y, roll: view.world.real && input.tilting ? input.roll : 0 });
       if (view.world.real) this.lookRound(dt);
       view.render(me.alive);
       if (this.overlay === 'perks') { $('perkclock').textContent = this.net.mode ? `Next wave in ${Math.max(0, Math.ceil(game.clock))}` : ''; if (still) return; }
       const line = this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
       if (this.stripOn && (this.stripFor -= dt) <= 0) this.strip(false);
-      this.hud.update({ me, game, view, dt, line, locked: this.locked });
+      this.hud.update({ me, game, view, dt, line, locked: this.locked, watch, back: this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : 'Click'} to see another friend` : '') : '' });
+    }
+    /* Minutes played and metres walked. */
+    wander(dt) {
+      const { run, me } = this, far = Math.floor(me.walked || 0);
+      run.time += dt;
+      if (far > run.walked) { this.tally('metres', far - run.walked); run.walked = far; }
+      if (run.time >= 60) { run.time -= 60; this.tally('minutes'); this.missions(); }
     }
 
     /* Match the light in your room, twice a second. */

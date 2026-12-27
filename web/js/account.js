@@ -52,7 +52,7 @@
     /* ---------- whose progress is on the screen ---------- */
     wear(key, name, carry) {
       const { app } = this, old = this.key ? this.guest : app.progress();
-      this.guest = carry ? { ...CS.tidySave({}), look: old.look, loadout: old.loadout } : old;
+      this.guest = carry ? CS.tidySave({ look: old.look, loadout: old.loadout }) : old;
       this.key = key;
       this.name = String(name || '').toLowerCase() === key ? name : key;
       this.top = null;
@@ -130,7 +130,7 @@
       clearTimeout(this.later);
       if (this.top !== null) this.later = setTimeout(() => this.next(() => this.send()).catch((e) => console.warn(e)), 1500);
     }
-    outfit() { const { look, loadout } = this.app.set; return JSON.stringify([look, loadout]); }
+    outfit() { const { look, paint, loadout } = this.app.set; return JSON.stringify([look, paint, loadout]); }
     /* One thing at a time, so two saves never cross. */
     next(work) { const p = this.line.then(work); this.line = p.catch(() => {}); return p; }
     async ask(path, { method = 'GET', body, open, ...more } = {}) {
@@ -165,7 +165,7 @@
       } catch (e) { console.warn('Progress is only on this phone for now:', e); }
     }
     async send() {
-      const { uid, key, name } = this, p = this.app.progress(), { best } = p, now = { '.sv': 'timestamp' }, d = JSON.stringify({ ...p, when: this.when });
+      const { uid, key, name } = this, p = this.app.progress(), { best } = p, now = { '.sv': 'timestamp' }, d = JSON.stringify(CS.packSave({ ...p, when: this.when }));
       if (!uid || this.top === null) return;
       if (d !== this.sent) { await this.ask('saves/' + uid, { method: 'PUT', body: { d, t: now } }); if (this.uid === uid) this.sent = d; }
       if (best.score > this.top) { await this.ask('board/' + key, { method: 'PUT', body: { n: name, s: best.score, w: Math.max(1, best.at), t: now } }); if (this.uid === uid) this.top = best.score; }

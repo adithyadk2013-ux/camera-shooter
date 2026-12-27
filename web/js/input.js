@@ -4,6 +4,13 @@
   const CS = window.CS, { clamp, wrap, damp } = CS, $ = (id) => document.getElementById(id);
   const RAD = Math.PI / 180;
 
+  /* The key for sliding can be any key that nothing else uses. Ctrl, Alt and the F keys belong to the browser: Ctrl and W together would close the game. */
+  const SLIDABLE = /^(Key[A-Z]|Digit\d|Numpad\w+|Back(quote|slash)|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Comma|Period|Slash|IntlBackslash|CapsLock)$/;
+  const BUSY = [[/^Key[WASD]$|^Arrow/, 'walking'], [/^Space$/, 'jumping'], [/^Shift/, 'sprinting'], [/^KeyE$/, 'changing weapons'], [/^KeyR$/, 'reloading'], [/^(KeyG|Digit4)$/, 'your utility'], [/^KeyQ$/, 'your last weapon'], [/^(Digit|Numpad)[1-3]$/, 'your weapons'], [/^KeyP$/, 'pausing']];
+  /* Why this key cannot be the slide key, or nothing if it can. */
+  CS.keyProblem = (code) => { const b = BUSY.find(([r]) => r.test(code)); return b ? `That key is for ${b[1]}. Pick another one.` : SLIDABLE.test(code) ? '' : 'That key cannot be used. Pick a letter or a number.'; };
+  CS.keyName = (code, key) => (code === 'CapsLock' ? 'Caps Lock' : /^Numpad/.test(code) ? 'Num ' + (key || '').slice(0, 5) : (key || '').length === 1 && key !== ' ' ? key.toUpperCase() : code.replace(/^(Key|Digit)/, '')).trim();
+
   CS.Input = class Input {
     /* app gets: act(name, data) for one-off things. Read move, turn and firing each frame. */
     constructor(app, set) {
@@ -35,12 +42,13 @@
       this.keys.clear();
       this.fingers.clear();
       this.firing = this.holding = false;
+      if (this.squint) { this.squint = false; if (this.app.me) this.app.me.aim(false); }
       this.move.x = this.move.y = 0;
       this.turnX = this.turnY = this.edge = this.rush = this.held = 0;
       this.whirl = null;
       this.stick(null);
       this.sprint(false);
-      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'run']) $(id).classList.remove('down');
+      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'slide', 'run']) $(id).classList.remove('down');
     }
 
     /* On a phone one tap starts sprinting and the next one stops it. With keys it lasts while Shift is down. */
@@ -56,7 +64,7 @@
         this.fingers.delete(e.pointerId);
         if (f.job === 'stick') { this.move.x = this.move.y = 0; this.stick(null); }
         if (f.job === 'fire') { this.firing = [...this.fingers.values()].some((q) => q.job === 'fire'); $('fire').classList.toggle('down', this.firing); }
-        if (f.job === 'kit') { $('kit').classList.remove('down'); if (this.holding) { this.holding = false; if (e.type === 'pointerup') this.app.act('kit'); } }
+        if (f.job === 'kit') { $('kit').classList.remove('down'); if (this.holding) { this.holding = false; if (e.type === 'pointerup') this.app.act('kit', performance.now() - f.at < 220 ? 'quick' : ''); } }
         /* Only a tap turns you around. A swipe that happens to begin on the button just looks. */
         if (f.job === 'about' && e.type === 'pointerup' && !f.slid && live()) this.app.act('about');
         /* A quick tap that did not slide fires at the spot you tapped. */
@@ -96,7 +104,8 @@
       press('scope', 'press', () => this.app.act('scope'));
       press('about', 'about');
       press('jump', 'press', () => this.app.act('jump'));
-      press('run', 'press', () => this.sprint(!this.move.run));
+      press('slide', 'press', () => this.app.act('slide'));
+      press('run', 'press', () => { if (!this.move.run) this.app.act('scope', false); this.sprint(!this.move.run); });
       pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') return; slide(e); });
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, (e) => { if (e.pointerType === 'mouse') this.mouseUp(e); else drop(e); });
       $('pausebtn').addEventListener('click', () => this.app.act('pause'));
@@ -127,9 +136,9 @@
     mouseDown(e) {
       if (!this.locked) this.lock();
       if (e.button === 0) { this.firing = true; this.app.act('trigger'); }
-      if (e.button === 2) this.app.act('scope', true);
+      if (e.button === 2) { this.squint = true; this.app.act('scope', true); }
     }
-    mouseUp(e) { if (e.button === 0 || e.type !== 'pointerup') this.firing = false; if (e.button === 2) this.app.act('scope', false); }
+    mouseUp(e) { if (e.button === 0 || e.type !== 'pointerup') this.firing = false; if (e.button === 2) { this.squint = false; this.app.act('scope', false); } }
     lock() {
       if (this.isTouch || this.locked || this.noLock) return;
       try { const p = $('pad').requestPointerLock(); if (p && p.catch) p.catch((e) => { if (e && e.name !== 'AbortError') this.noLock = this.noLock || e.name === 'SecurityError' || e.name === 'NotSupportedError'; }); } catch (e) { this.noLock = true; }
@@ -156,11 +165,12 @@
       addEventListener('keydown', (e) => {
         if (!this.app.playing) { if (e.code === 'Escape') this.app.act('back'); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
-        if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
+        const slides = e.code === this.set.slideKey;
+        if (slides || /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
         if (e.repeat) return;
         if (this.isTouch) this.touchy(false);
         this.keys.add(e.code);
-        if (map[e.code]) this.app.act(map[e.code]);
+        if (slides) this.app.act('slide'); else if (map[e.code]) this.app.act(map[e.code]);
         if (/^(Digit|Numpad)[1-3]$/.test(e.code)) this.app.act('slot', +e.code.slice(-1) - 1);
         if (e.code === 'KeyG' || e.code === 'Digit4') { if (this.app.act('kitdown') === 'hold') this.holding = true; }
         this.fromKeys();

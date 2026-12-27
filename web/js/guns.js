@@ -5,6 +5,9 @@
   const GUNMETAL = { color: '#565b5e', rough: 0.4, metal: 0.8, wear: 0.12 }, BLACK = { color: '#303335', rough: 0.55, metal: 0.4, wear: 0.03 }, POLY = { color: '#3a3c33', rough: 0.8, metal: 0.05 };
   const WOOD = { color: '#6f4526', rough: 0.5, metal: 0 }, TAPE = { color: '#4c4a3c', rough: 0.95, metal: 0 }, BRASS = { color: '#b98a3e', rough: 0.28, metal: 0.95 }, SILVER = { color: '#a6abad', rough: 0.24, metal: 0.95, wear: 0.06 };
   const GLOVE = { color: '#3a382f', rough: 0.85 }, PAD = { color: '#6d654e', rough: 0.9 };
+  /* What paint sticks to. A wear of 2 or more tells the surface so: see PAINTS in arsenal.js. */
+  const COATED = [GUNMETAL, POLY, WOOD], PLAIN = COATED.map((l) => l.wear);
+  const coat = (on, fn) => { COATED.forEach((l) => { if (on) l.wear = 2; }); try { return fn(); } finally { COATED.forEach((l, i) => { l.wear = PLAIN[i] || 0; }); } };
   let sleeve = '#c9762b', bare = false;
 
   /* Three directions into the turn that `place` wants. */
@@ -359,7 +362,7 @@
     slide.box(0.012, 0.024, 0.016, { at: [0, 0.03, 0.055], rot: [-0.5, 0, 0], bevel: 0.003, ...GUNMETAL });
     rightHand(body);
     leftUnder([0, 0.012, -0.24], [-0.2, -0.26, 0.2], 0.042)(left);
-    return { body, mag, slide, left, at: [0.185, -0.195, -0.43], turn: [0.03, 0.045, 0], muzzle: [0, TUBE_Y, -0.62], magAt: [0, 0.01, -0.34], kick: 0.1, climb: 0.2, tube: true };
+    return { body, mag, slide, left, at: [0.185, -0.195, -0.43], turn: [0.03, 0.045, 0], muzzle: [0, TUBE_Y, -0.62], magAt: [0, 0.01, -0.34], kick: 0.1, climb: 0.2, tube: true, aim: { x: 0.075, y: -TUBE_Y - 0.078, z: -0.42 } };
   };
 
   CS.makeGrenade = (k) => {
@@ -412,9 +415,13 @@
     ],
   };
 
+  /* How long one swing takes. */
+  const TIME = { katana: 0.46, knife: 0.3 };
+  CS.forge = { BUILD, KIT, SWINGS, TIME, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER };
+
   /* A picture of each weapon for the menus, taken with the real models. */
-  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS) {
-    const W = 520, H = 230, out = {}, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.05, 30), stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c' });
+  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS, paint = '') {
+    const W = 520, H = 230, out = {}, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.05, 30), stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c', ground: CS.PAINTS[paint] || '' });
     const key = new T.DirectionalLight('#fff4e2', 3.4), back = new T.DirectionalLight('#cfe2ea', 1.7), paper = document.createElement('canvas'), g = paper.getContext('2d');
     key.position.set(-2, 3, 2.4); back.position.set(2.5, 1, -3);
     scene.add(key, back, new T.HemisphereLight('#f4f6f2', '#8b8f88', 1.9));
@@ -423,14 +430,14 @@
     renderer.setSize(W, H, false);
     for (const id of ids) {
       bare = true;
-      const kit = KIT[id], b = (kit || BUILD[id])(), root = new T.Group();
+      const kit = KIT[id], b = coat(paint, kit || BUILD[id]), root = new T.Group();
       bare = false;
       for (const part of kit ? ['item'] : ['body', 'mag', 'slide']) if (b[part] && b[part].geometry) { const m = new T.Mesh(b[part].geometry(), stuff); if (part === 'slide' && b.drum) m.position.set(...b.drum); root.add(m); }
       const turn = new T.Group();
       turn.add(root);
       root.rotation.y = kit ? 0.5 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : 0.2);
       if (id === 'crossbow') root.rotation.x = 0.35;
-      turn.rotation.z = kit ? (id === 'medkit' ? -0.9 : -0.2) : b.melee ? 1.4 : 0.06;
+      turn.rotation.z = kit ? (/medkit|shield/.test(id) ? -0.9 : -0.2) : b.melee ? 1.4 : 0.06;
       scene.add(turn);
       turn.updateMatrixWorld(true);
       const box = new T.Box3().setFromObject(turn), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
@@ -450,8 +457,9 @@
   };
 
   CS.Arms = class Arms {
-    constructor(color) {
+    constructor(color, paint = '') {
       sleeve = color || sleeve;
+      this.paint = CS.PAINTS[paint] ? paint : '';
       this.scene = new T.Scene();
       this.camera = new T.PerspectiveCamera(54, 1, 0.01, 6);
       this.hemi = new T.HemisphereLight('#ffffff', '#888888', 1);
@@ -460,7 +468,7 @@
       this.scene.add(this.hemi, this.sun, this.sun.target, this.pop);
       this.root = new T.Group();
       this.scene.add(this.root);
-      this.stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f' });
+      this.stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f', ground: CS.PAINTS[this.paint] || '' });
       this.guns = {};
       this.flashTex = CS.drawTexture(128, 128, (g) => {
         const r = CS.random(4), q = g.createRadialGradient(64, 64, 0, 64, 64, 50);
@@ -494,12 +502,22 @@
 
     gun(id) {
       if (this.guns[id]) return this.guns[id];
-      const b = BUILD[id](), g = { id, spec: b, root: new T.Group(), parts: {} };
+      const b = coat(this.paint, BUILD[id]), g = { id, spec: b, root: new T.Group(), parts: {} };
       for (const part of ['body', 'mag', 'slide', 'left']) if (b[part]) { const m = new T.Mesh(b[part].geometry(), this.stuff); m.frustumCulled = false; g.root.add(m); g.parts[part] = m; }
       if (b.drum) g.parts.slide.position.set(...b.drum);
       g.root.visible = false;
       this.root.add(g.root);
       return (this.guns[id] = g);
+    }
+    /* Where the gun goes when you look along it: [x, y, z, up or down, sideways]. The top of the
+       sights is found on the model itself, so the line you look along just clears it.            */
+    sights(g) {
+      if (g.sights) return g.sights;
+      const s = g.spec;
+      let top = -1;
+      for (const part of ['body', 'slide']) if (g.parts[part]) { const p = g.parts[part].geometry.attributes.position, off = part === 'slide' && s.drum ? s.drum : [0, 0, 0]; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i) + off[0]) < 0.006) top = Math.max(top, p.getY(i) + off[1]); }
+      const a = s.aim || {};
+      return (g.sights = [a.x || 0, a.y === undefined ? -top - (a.under || 0) : a.y, a.z === undefined ? s.at[2] + 0.03 : a.z, a.up || 0, a.turn || 0]);
     }
     kit(id) {
       if (this.kits[id]) return this.kits[id];
@@ -535,15 +553,18 @@
     fired(id, power = 1) {
       const s = this.gun(id).spec;
       if (s.melee) return;
+      this.spec = s;
       this.kickV += s.kick * 26 * power;
       this.climbV += s.climb * 22 * power;
       this.pop1 = 1;
       this.flick = 0;
       this.drumTurn += Math.PI / 3;
       this.flash.rotation.z = Math.random() * 6.3;
-      this.flashSize = (s.quiet ? 0 : { rocket: 0.5, shotgun: 0.34, sniper: 0.36, revolver: 0.27, gold: 0.3, lmg: 0.26, uzi: 0.15 }[id] || 0.2) * (0.8 + Math.random() * 0.45);
+      this.flashSize = (s.quiet ? 0 : { rocket: 0.5, shotgun: 0.34, sniper: 0.36, revolver: 0.27, gold: 0.3, lmg: 0.26, uzi: 0.15, arx: 0.22, burst: 0.22, double: 0.46, minigun: 0.24, rail: 0.42, twin: 0.18, flare: 0.3 }[id] || 0.2) * (0.8 + Math.random() * 0.45);
       this.flash.material.color.set(s.glow || '#ffffff');
       this.pop.color.set(s.glow || '#ffb765');
+      /* Two guns take turns. */
+      if (s.twin) this.other = !this.other;
     }
     slashed(id) { this.swing = 0; this.swingN = (this.swingN + 1) % SWINGS[id].length; this.trail.list = []; }
     used(kind) { this.useT = 0; this.useKind = kind; }
@@ -553,7 +574,7 @@
     muzzleIn(camera, out) {
       const g = this.now;
       if (!g || !g.spec.muzzle) return out.set(0.12, -0.1, -0.7).applyMatrix4(camera.matrixWorld);
-      out.set(...g.spec.muzzle).applyMatrix4(g.root.matrixWorld);
+      out.set(g.spec.muzzle[0] + (g.spec.twin && this.other ? g.spec.twin : 0), g.spec.muzzle[1], g.spec.muzzle[2]).applyMatrix4(g.root.matrixWorld);
       /* The weapon is drawn through a different lens, so line it up on screen. */
       const k = Math.tan((camera.fov * Math.PI) / 360) / Math.tan((this.camera.fov * Math.PI) / 360);
       out.x *= k; out.y *= k;
@@ -581,7 +602,10 @@
       this.hold = damp(this.hold, s.holding ? 1 : 0, 12, dt);
       this.useT += dt;
       const busy = Math.max(this.hold, this.useT < 0.7 ? 1 - seg(this.useT, 0.45, 0.7) : 0);
-      root.visible = !p.scoped;
+      /* Aiming: up to your eye, sights in the middle. A real scope fills the screen instead. */
+      const glass = p.scoped && p.gun.def.glass;
+      this.eyeK = damp(this.eyeK || 0, p.scoped && !glass ? 1 : 0, 17, dt);
+      root.visible = !glass;
 
       this.limbs[0].visible = this.limbs[1].visible = false;
       if (!spec.melee) { this.trail.mesh.visible = false; this.trail.list = []; }
@@ -595,7 +619,27 @@
         if (P.left) P.left.visible = busy < 0.5 || Boolean(reload);
         this.flick += dt;
 
-        if (reload && spec.tube) {
+        if (P.slide && spec.breaks) P.slide.rotation.x = 0;
+        if (reload && spec.breaks) {
+          /* Break it open at the hinge, drop in new shells, snap it shut. */
+          const open = bump(reload, 0.06, 0.2, 0.76, 0.9), come = 1 - seg(reload, 0.34, 0.62), reach = seg(reload, 0.18, 0.32) * (1 - seg(reload, 0.68, 0.84)), a = -0.62 * open, h = spec.breaks, c = Math.cos(a), s2 = Math.sin(a);
+          P.slide.rotation.x = a;
+          P.slide.position.set(0, h[1] - (h[1] * c - h[2] * s2), h[2] - (h[1] * s2 + h[2] * c));
+          rz += 0.24 * open; rx += 0.26 * open; y += 0.012 * open; x -= 0.02 * open * narrow;
+          P.mag.visible = reload > 0.3 && reload < 0.9;
+          P.mag.position.set(-0.05 * come, -0.2 * come, 0.1 * come);
+          P.left.position.set(spec.magAt[0] * reach - 0.05 * come * reach, spec.magAt[1] * reach - 0.2 * come * reach, spec.magAt[2] * reach + 0.1 * come * reach);
+        } else if (reload && spec.twin) {
+          /* Both drop out of sight and come back full. */
+          const dip = bump(reload, 0.04, 0.24, 0.7, 0.96);
+          y -= 0.24 * dip; rx += 0.7 * dip;
+        } else if (reload && spec.motor) {
+          /* The whole drum of bullets comes off and a new one goes on. */
+          const tilt = bump(reload, 0.02, 0.12, 0.86, 0.97), out = seg(reload, 0.14, 0.3), back = seg(reload, 0.5, 0.72), drop = out * (1 - back), reach = seg(reload, 0.05, 0.14) * (1 - seg(reload, 0.74, 0.86));
+          rz += 0.3 * tilt; y += 0.05 * tilt;
+          P.mag.position.set(-0.08 * drop, -0.34 * drop, 0.05 * drop); P.mag.visible = !(out > 0.98 && back < 0.02);
+          P.left.position.set(spec.magAt[0] * reach - 0.08 * drop, spec.magAt[1] * reach - 0.34 * drop, spec.magAt[2] * reach + 0.05 * drop);
+        } else if (reload && spec.tube) {
           /* Tip the tube up and push the next rocket in from the front. */
           const tip = bump(reload, 0, 0.16, 0.8, 0.98), come = 1 - seg(reload, 0.18, 0.46), push = 1 - seg(reload, 0.5, 0.7), reach = seg(reload, 0.04, 0.16) * (1 - seg(reload, 0.76, 0.92));
           rx += 0.34 * tip; rz += 0.24 * tip; y -= 0.03 * tip; x -= 0.05 * tip * narrow; z += 0.04 * tip;
@@ -631,7 +675,7 @@
         if (!reload) {
           const kick = clamp(this.flick / 0.09, 0, 1);
           if (spec.slip) P.slide.position.z = p.gun.mag <= 0 && !this.raiseHold ? spec.slip : spec.slip * Math.sin(kick * Math.PI);
-          else if (!spec.pump && !spec.boltAction && !spec.drum) P.slide.position.z = 0.035 * Math.sin(kick * Math.PI);
+          else if (!spec.pump && !spec.boltAction && !spec.drum && !spec.breaks) P.slide.position.z = 0.035 * Math.sin(kick * Math.PI);
           if (spec.pump) {
             const q = this.wasShells ? (this.pumpT = (this.pumpT || 0) + dt) : this.flick, w = bump(q, this.wasShells ? 0.05 : 0.22, this.wasShells ? 0.18 : 0.34, this.wasShells ? 0.24 : 0.4, this.wasShells ? 0.4 : 0.54);
             P.slide.position.z = spec.pump * w; P.left.position.z = spec.pump * w; rx += 0.05 * w; rz += 0.05 * w;
@@ -639,24 +683,39 @@
           }
           if (spec.boltAction) { const w = bump(this.flick, 0.3, 0.5, 0.62, 0.85), lift = bump(this.flick, 0.2, 0.32, 0.8, 0.95); P.slide.position.set(0, 0.012 * lift, spec.boltAction * w); P.slide.rotation.z = 0.9 * lift; rz += 0.16 * lift; rx += 0.05 * lift; y -= 0.012 * lift; } else if (P.slide && !spec.drum) P.slide.rotation.z = 0;
         } else { this.pumpT = 0; if (P.slide && !spec.drum) P.slide.rotation.z = 0; }
-        if (spec.drum) { P.slide.rotation.z = damp(P.slide.rotation.z, this.drumTurn, 16, dt); if (!reload) P.slide.position.set(...spec.drum); }
+        if (spec.motor) { this.whirl = (this.whirl || 0) + (p.spun || 0) * 34 * dt; P.slide.rotation.z = this.whirl; P.slide.position.set(...spec.drum); } else if (spec.drum) { P.slide.rotation.z = damp(P.slide.rotation.z, this.drumTurn, 16, dt); if (!reload) P.slide.position.set(...spec.drum); }
+        if (spec.breaks && !reload) P.mag.visible = false;
+        /* A heavy motor makes your hands shake. */
+        if (spec.motor && p.spun > 0.05) { x += Math.sin(t * 90) * 0.0011 * p.spun; y += Math.sin(t * 77) * 0.0013 * p.spun; }
 
         z += this.kick; rx += this.climb;
         /* Tuck the gun in while the other hand is busy. */
         x += 0.03 * busy * narrow; y -= 0.05 * busy; rz -= 0.22 * busy; rx -= 0.12 * busy;
         const run = this.rush * (1 - busy) * (reload ? 0.3 : 1);
         rx -= 0.16 * run; ry += 0.3 * run; y -= 0.03 * run; rx += this.fly * 0.8;
+        /* Held at a slant while you slide. */
+        const slant = (s.low || 0) * (1 - busy);
+        rz += 0.34 * slant; x -= 0.02 * slant; y += 0.012 * slant;
+        const eye = this.eyeK * (1 - busy) * up;
+        if (eye > 0.002) {
+          const to = this.sights(g), k = eye * eye * (3 - 2 * eye), calmer = 1 - 0.75 * k;
+          x += (to[0] + (x - spec.at[0] * narrow) * 0.3 - x) * k; y += (to[1] - y) * k; z += (to[2] + this.kick * 0.6 - z) * k;
+          rx += (to[3] + this.climb * 0.45 - rx) * k; ry += (to[4] - ry) * k; rz -= rz * 0.8 * k;
+          root.position.set(x + bobX * calmer - this.swayX * 0.12 * calmer, y + bobY * calmer + calm * calmer - low, z);
+          root.rotation.set(rx - low * 1.9 + this.swayY * 0.3 * calmer, ry + this.swayX * 0.35 * calmer, rz + bobX * calmer);
+        } else {
         root.position.set(x + bobX * (1 + run) - this.swayX * 0.35, y + bobY * (1 + run) + calm - low + this.swayY * 0.3 - this.fly * 0.5, z);
         root.rotation.set(rx - low * 1.9 + this.swayY * 0.9, ry + this.swayX * 1.1, rz + this.swayX * 0.7 + bobX * 1.6);
+        }
       }
 
       /* Muzzle flash. */
       this.pop1 = Math.max(0, this.pop1 - dt * 17);
-      this.flash.visible = this.pop1 > 0 && !p.scoped && Boolean(spec.muzzle) && !spec.quiet;
+      this.flash.visible = this.pop1 > 0 && !glass && Boolean(spec.muzzle) && !spec.quiet;
       if (this.flash.visible) {
         root.updateMatrixWorld();
-        this.flash.position.set(spec.muzzle[0], spec.muzzle[1], spec.muzzle[2] - 0.02).applyMatrix4(root.matrix);
-        this.flash.scale.setScalar(this.flashSize * (0.65 + this.pop1 * 0.45));
+        this.flash.position.set(spec.muzzle[0] + (spec.twin && this.other ? spec.twin : 0), spec.muzzle[1], spec.muzzle[2] - 0.02).applyMatrix4(root.matrix);
+        this.flash.scale.setScalar(this.flashSize * (1 - 0.35 * this.eyeK) * (0.65 + this.pop1 * 0.45));
         this.flash.material.opacity = Math.min(1, this.pop1 * 1.6);
         this.pop.position.copy(this.flash.position);
       }
@@ -666,7 +725,7 @@
     }
 
     poseMelee(g, id, dt, { bobX, bobY, calm, low, narrow }) {
-      const spec = g.spec, len = id === 'katana' ? 0.46 : 0.3, at = v3(spec.at), lie = v3(spec.lie);
+      const spec = g.spec, len = TIME[id] || 0.4, at = v3(spec.at), lie = v3(spec.lie);
       at.x *= narrow;
       this.swing += dt;
       const q = this.swing / len, rest = { p: at.clone(), d: lie.clone().normalize() };
@@ -700,7 +759,8 @@
       for (let i = 0; i < n; i++) {
         const s = list[Math.min(i, list.length - 1)], a = Math.max(0, 1 - i / Math.max(2, list.length - 1)), k = a * a * 0.3;
         p.setXYZ(i * 2, s[0].x, s[0].y, s[0].z); p.setXYZ(i * 2 + 1, s[1].x, s[1].y, s[1].z);
-        c.setXYZ(i * 2, k * 0.1, k * 0.12, k * 0.13); c.setXYZ(i * 2 + 1, k * 0.85, k * 0.95, k);
+        const [r, gr, bl] = (this.now && this.now.spec.shine) || [0.85, 0.95, 1], m = this.now && this.now.spec.shine ? 2.6 : 1;
+        c.setXYZ(i * 2, k * 0.12 * r * m, k * 0.12 * gr * m, k * 0.13 * bl * m); c.setXYZ(i * 2 + 1, k * r * m, k * gr * m, k * bl * m);
       }
       p.needsUpdate = c.needsUpdate = true;
     }
@@ -716,11 +776,26 @@
 
     moveKit(p, { narrow, tall }) {
       const k = this.kit(p.kit.id), q = this.useT, z0 = tall ? -0.5 : -0.42;
-      if (this.useKind === 'grenade' && q < 0.45) {
+      if (this.useKind && (this.useKind === 'grenade' || CS.WEAPONS[this.useKind].throws) && q < 0.45) {
         const f = seg(q, 0, 0.16), away = seg(q, 0.2, 0.45);
         k.root.visible = true; k.item.visible = q < 0.05;
         k.root.position.set((-0.15 + 0.12 * f) * narrow, -0.02 - 0.04 * f - 0.3 * away, z0 + 0.1 - 0.22 * f);
         k.root.rotation.set(0.5 - 1.5 * f, 0, 0.25);
+        return;
+      }
+      if (this.useKind === 'shield' && q < 0.8) {
+        /* Hold it up and press. */
+        const f = bump(q, 0, 0.18, 0.55, 0.8), press = bump(q, 0.2, 0.28, 0.34, 0.44);
+        k.root.visible = true; k.item.visible = true;
+        k.root.position.set((-0.13 + 0.06 * f) * narrow, -0.08 - 0.28 * (1 - f) - 0.012 * press, z0 - 0.04 * f);
+        k.root.rotation.set(0.1 + 0.12 * press, 0, 0.12);
+        return;
+      }
+      if (this.useKind === 'mine' && q < 0.5) {
+        const f = seg(q, 0, 0.2), away = seg(q, 0.26, 0.5);
+        k.root.visible = true; k.item.visible = q < 0.2;
+        k.root.position.set((-0.13 + 0.08 * f) * narrow, -0.06 - 0.24 * f - 0.2 * away, z0 + 0.05);
+        k.root.rotation.set(0.5 - 1.1 * f, 0, 0.2);
         return;
       }
       if (this.useKind === 'medkit' && q < 0.8) {
@@ -730,7 +805,7 @@
         k.root.rotation.set(0.2 + 0.5 * stab, 0, -0.5 - 0.7 * stab);
         return;
       }
-      k.root.visible = this.hold > 0.03 && p.kit.id === 'grenade' && p.kit.count > 0;
+      k.root.visible = this.hold > 0.03 && p.lobs && p.kit.count > 0;
       if (!k.root.visible) return;
       k.item.visible = true;
       const f = this.hold;

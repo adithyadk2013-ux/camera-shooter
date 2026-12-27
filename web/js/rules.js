@@ -11,6 +11,8 @@
   const GRAVITY = 12;
   /* Jumping: how fast you leave the ground, how fast you come down, how high a ledge feet find by themselves. */
   const LEAP = 6, FALL = 14, STEP = 0.35, HEAD = 1.5;
+  /* Sliding: how long it lasts, how long until the next one, how fast it starts from a sprint, from a walk, and ends, and how far your eyes go down. */
+  const SKID = { time: 0.8, rest: 0.4, run: 9, walk: 7.6, end: 3.8, drop: 0.7 };
   const CLIMB = { zombie: 1.15, runner: 2.6, brute: 0.9 };
 
   /* ================= rays against simple shapes ================= */
@@ -234,6 +236,7 @@
       this.level = level;
       this.half = map.half;
       this.start = map.start;
+      this.pull = map.pull || 1;
       this.rand = CS.random(seed);
       this.time = 0;
       this.wave = 0;
@@ -253,6 +256,8 @@
       this.bolts = [];
       this.nades = [];
       this.rockets = [];
+      this.mines = [];
+      this.fires = [];
       this.drops = [];
       this.queue = [];
       this.spawnIn = 0;
@@ -298,8 +303,10 @@
 
     /* The body parts of an enemy, placed in the world. */
     zones(f) {
-      const def = CS.ENEMIES[f.kind], k = def.scale || 1, c = Math.cos(f.yaw) * k, s = Math.sin(f.yaw) * k;
-      return def.zones.map((z) => ({
+      const def = CS.ENEMIES[f.kind], k = def.scale || 1, low = def.low && f.low > 0.02 ? f.low : 0, yaw = f.yaw + low * (f.lean || 0), c = Math.cos(yaw) * k, s = Math.sin(yaw) * k;
+      /* Somebody who slides is closer to the ground, legs first. */
+      const mix = (p, q) => [0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * low), list = low ? def.zones.map((z, i) => ({ ...z, a: mix(z.a, def.low[i][0]), b: mix(z.b, def.low[i][1]) })) : def.zones;
+      return list.map((z) => ({
         part: z.part, mul: z.mul, r: z.r * k,
         a: [f.x + z.a[0] * c + z.a[2] * s, f.y + z.a[1] * k, f.z - z.a[0] * s + z.a[2] * c],
         b: [f.x + z.b[0] * c + z.b[2] * s, f.y + z.b[1] * k, f.z - z.b[0] * s + z.b[2] * c],
@@ -409,7 +416,7 @@
       if (top) { f.up = Math.min(top, f.up + up * dt); f.vy = 0; return; }
       const floor = this.floorAt(f.x, f.z, f.up, def.size * 0.9);
       if (f.vy <= 0 && f.up <= floor) { f.up = Math.min(floor, f.up + 3 * dt); f.vy = 0; return; }
-      f.vy -= FALL * dt;
+      f.vy -= FALL * this.pull * dt;
       f.up += f.vy * dt;
       if (f.vy <= 0 && f.up < floor) { f.up = floor; f.vy = 0; }
     }
@@ -499,7 +506,7 @@
       this.ends[this.round - 1] = how;
       const last = this.round >= this.rounds;
       this.phase = last ? 'over' : 'rest';
-      this.clock = 5.8;
+      this.clock = CS.DUEL_PAUSE;
       this.fresh = false;
       this.emit('round', { how, round: this.round, last });
       if (last) this.emit('match', {});
@@ -512,11 +519,13 @@
       this.fresh = true;
       this.bolts = [];
       this.nades = [];
+      this.rockets = [];
+      this.fires = [];
       this.restoreBarrels();
       const me = this.me, side = me && me.side ? 1 : 0;
       if (me) me.refill(CS.DUEL_SPOTS[side]);
       const f = this.foes.find((q) => q.kind === 'human' && !q.dead), info = this.foeInfo, spot = info && info.remote ? CS.DUEL_SPOTS[1 - side] : CS.DUEL_SPOTS[2];
-      if (f) Object.assign(f, { x: spot.x, z: spot.z, tx: spot.x, tz: spot.z, vx: 0, vz: 0, up: 0, tup: 0, vy: 0, hp: f.max, bot: null });
+      if (f) Object.assign(f, { x: spot.x, z: spot.z, tx: spot.x, tz: spot.z, vx: 0, vz: 0, up: 0, tup: 0, vy: 0, hp: f.max, bot: null, fire: null, cheer: undefined });
       else if (info) this.spawn('human', spot, { ...info });
       this.emit('fresh', { round: this.round });
     }
@@ -577,6 +586,8 @@
       this.stepBolts(dt);
       this.stepNades(dt);
       this.stepRockets(dt);
+      this.stepMines(dt);
+      this.stepFires(dt);
       this.stepDrops(dt);
       for (const s of this.solids) if (s.lit && !s.gone && (s.lit.t -= dt) <= 0) this.burst(s, s.lit.credit);
       if (this.foes.some((f) => f.dead)) this.foes = this.foes.filter((f) => !f.dead);
@@ -593,7 +604,23 @@
     stepFoe(f, dt) {
       const def = CS.ENEMIES[f.kind], ox = f.x, oz = f.z;
       f.flash = Math.max(0, f.flash - dt);
+      if (f.fire) this.scorch(f, dt);
+      if (f.dead) return;
+      /* Frozen solid: everything about it stops, even a blow halfway through. */
+      if (f.ice > 0 && f.state !== 'rise') {
+        f.vx = f.vz = f.speed = 0;
+        if ((f.ice -= dt) <= 0) this.emit('thaw', { foe: f });
+        return;
+      }
       f.t += dt;
+      /* Knocked back by a bat or a hammer. */
+      if (f.shove) {
+        const s = f.shove;
+        f.x += s.x * dt; f.z += s.z * dt;
+        s.x = damp(s.x, 0, 5, dt); s.z = damp(s.z, 0, 5, dt);
+        this.slide(f, def.size * 0.95, f.up);
+        if (Math.hypot(s.x, s.z) < 0.2) f.shove = null;
+      }
       if (f.state === 'rise') {
         if ((f.kind === 'brute' || f.kind === 'boss') && !f.done && f.t >= def.rise * 0.62) { f.done = true; this.emit('land', { foe: f }); }
         if (f.t >= def.rise) this.setState(f, 'move');
@@ -723,10 +750,18 @@
     /* ---------- a computer opponent for duels ---------- */
     thinkBot(f, def, dt) {
       const p = this.target(f), skill = CS.LEVELS[this.level].bot;
+      /* It beat you, and it is happy about it. */
+      if (this.phase !== 'fight' && this.me && !this.me.alive) {
+        f.cheer = (f.cheer || 0) + dt;
+        this.face(f, f.yaw + 1, 2.4, dt);
+        if (f.vy === 0 && f.cheer > 0.75) { f.cheer = 0; f.vy = LEAP * 0.75; }
+        this.footing(f, def, dt, null);
+        return;
+      }
       if (!p || this.phase !== 'fight') return;
       const b = f.bot || (f.bot = { goal: 0, gx: f.x, gz: f.z, see: 0, burst: 0, shot: 0, mag: 24, aimx: p.x, aimy: p.y, aimz: p.z, heal: 1, hop: 2 });
       const dx = p.x - f.x, dz = p.z - f.z, dist = Math.hypot(dx, dz) || 0.001;
-      const sees = this.clear(f.x, f.up + 1.45, f.z, p.x, p.y + 1.35, p.z);
+      const tall = p.tall || 1, stoop = 0.6 * (f.low || 0), sees = this.clear(f.x, f.up + 1.45 - stoop, f.z, p.x, p.y + 1.35 * tall, p.z);
       /* It aims at where you were a moment ago, so moving sideways really helps. */
       const lag = 2.2 + skill * 2;
       b.aimx = damp(b.aimx, p.x, lag, dt);
@@ -749,14 +784,20 @@
         }
         if (best) { b.gx = best.x; b.gz = best.z; }
       }
-      const gx = b.gx - f.x, gz = b.gz - f.z, gl = Math.hypot(gx, gz), speed = gl > 0.3 ? def.speed * (0.8 + skill * 0.2) : 0;
+      const gx = b.gx - f.x, gz = b.gz - f.z, gl = Math.hypot(gx, gz), speed = gl > 0.3 ? def.speed * (0.8 + skill * 0.2) * (f.skid > 0 ? 2.3 : 1) : 0;
       f.vx = damp(f.vx, gl ? (gx / gl) * speed : 0, 6, dt);
       f.vz = damp(f.vz, gl ? (gz / gl) * speed : 0, 6, dt);
       f.x += f.vx * dt;
       f.z += f.vz * dt;
       this.slide(f, def.size, f.up);
       /* A hop now and then makes it harder to hit. */
-      if ((b.hop -= dt) <= 0 && sees && f.vy === 0) { b.hop = 2.5 + this.rand() * 4 / (0.5 + skill); f.vy = LEAP * 0.92; this.emit('foejump', { foe: f }); }
+      if ((b.hop -= dt) <= 0 && sees && f.vy === 0) {
+        b.hop = 2.5 + this.rand() * 4 / (0.5 + skill);
+        /* Sometimes it slides instead. */
+        if (gl > 1.5 && this.rand() < 0.45) { f.skid = 0.7; this.emit('foeskid', { foe: f }); } else { f.vy = LEAP * 0.92; this.emit('foejump', { foe: f }); }
+      }
+      f.skid = Math.max(0, (f.skid || 0) - dt);
+      f.low = damp(f.low || 0, f.skid > 0 ? 1 : 0, 12, dt);
       this.footing(f, def, dt, null);
       if (b.mag <= 0) { b.wait = (b.wait || 0) + dt; if (b.wait > 2.1) { b.mag = 24; b.wait = 0; } return; }
       if (hiding && !sees && b.heal) { b.rest = (b.rest || 0) + dt; if (b.rest > 1.6) { b.heal = 0; f.hp = Math.min(f.max, f.hp + 30); this.emit('botheal', { foe: f }); } }
@@ -767,12 +808,12 @@
       b.mag--;
       b.burst = b.burst > 0 ? b.burst - 1 : 2 + Math.floor(this.rand() * 3);
       b.shot = b.burst > 0 ? 0.15 : 0.75 / (0.6 + skill * 0.5);
-      const wide = 0.055 / (0.55 + skill * 0.55), from = [f.x + Math.sin(f.yaw) * 0.5, f.up + 1.42, f.z + Math.cos(f.yaw) * 0.5];
+      const wide = 0.055 / (0.55 + skill * 0.55), from = [f.x + Math.sin(f.yaw) * 0.5, f.up + 1.42 - stoop, f.z + Math.cos(f.yaw) * 0.5];
       const rough = () => (this.rand() + this.rand() + this.rand() - 1.5) * wide * 1.6;
-      const v = [b.aimx - from[0], b.aimy + 1.25 - from[1], b.aimz - from[2]], len = Math.hypot(...v) || 1;
+      const v = [b.aimx - from[0], b.aimy + 1.25 * tall - from[1], b.aimz - from[2]], len = Math.hypot(...v) || 1;
       const d = [v[0] / len + rough(), v[1] / len + rough() * 0.7, v[2] / len + rough()], dl = Math.hypot(...d);
       for (let i = 0; i < 3; i++) d[i] /= dl;
-      const wall = this.rayWorld(from, d, 60), t = hitRod(from, d, [p.x, p.y + 0.2, p.z], [p.x, p.y + 1.6, p.z], 0.3), hit = t < (wall ? wall.t : 60);
+      const wall = this.rayWorld(from, d, 60), t = hitRod(from, d, [p.x, p.y + 0.2, p.z], [p.x, p.y + 1.6 * tall, p.z], 0.3), hit = t < (wall ? wall.t : 60);
       const far = hit ? t : wall ? wall.t : 60;
       this.emit('foeshot', { foe: f, from, to: [from[0] + d[0] * far, from[1] + d[1] * far, from[2] + d[2] * far], hit });
       if (hit && p.me) p.hurt(def.dmg, f.x, f.z);
@@ -822,7 +863,7 @@
         const wall = this.rayWorld(o, d, len), end = wall ? wall.t : len;
         b.x += d[0] * end; b.y += d[1] * end; b.z += d[2] * end;
         b.life -= dt;
-        if (b.kind === 'plasma' && me && me.alive && hitRod(o, d, [me.x, me.y + 0.3, me.z], [me.x, me.y + 1.55, me.z], 0.42) <= end) {
+        if (b.kind === 'plasma' && me && me.alive && hitRod(o, d, [me.x, me.y + 0.3, me.z], [me.x, me.y + 1.55 * me.tall, me.z], 0.42) <= end) {
           b.life = -1;
           me.hurt(b.dmg, b.x - b.vx, b.z - b.vz);
         }
@@ -839,9 +880,27 @@
     }
 
     /* Works out the throw that lands a grenade on a chosen spot. */
+    /* How something has to leave your hand to come down there. */
+    lobbed(o, to) {
+      const T = clamp(Math.hypot(to[0] - o[0], to[2] - o[2]) / 10, 0.42, 1.05);
+      return { T, vx: (to[0] - o[0]) / T, vy: ((to[1] || 0.1) - o[1] + 0.5 * GRAVITY * T * T) / T, vz: (to[2] - o[2]) / T };
+    }
+    /* The way it will fly, up to the first thing it touches. */
+    flight(o, to) {
+      const { T, vx, vy, vz } = this.lobbed(o, to), n = 22, path = [o.slice()];
+      let p = o;
+      for (let i = 1; i <= n + 3; i++) {
+        const t = (i / n) * T, q = [o[0] + vx * t, o[1] + vy * t - 0.5 * GRAVITY * t * t, o[2] + vz * t], v = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], len = Math.hypot(...v) || 1e-6;
+        const wall = this.rayWorld(p, v.map((k) => k / len), len + 0.08), k = wall ? Math.max(0, wall.t - 0.08) / len : 1;
+        p = wall ? [p[0] + v[0] * k, p[1] + v[1] * k, p[2] + v[2] * k] : q;
+        path.push(p);
+        if (wall) break;
+      }
+      return { path, at: [p[0], this.floorAt(p[0], p[2], p[1] + 0.1), p[2]] };
+    }
     addNade(o, to, opt) {
-      const far = Math.hypot(to[0] - o[0], to[2] - o[2]), T = clamp(far / 10, 0.42, 1.05);
-      const n = { x: o[0], y: o[1], z: o[2], vx: (to[0] - o[0]) / T, vy: ((to[1] || 0.1) - o[1] + 0.5 * GRAVITY * T * T) / T, vz: (to[2] - o[2]) / T, fuse: T + 0.22, spin: 0, ...opt };
+      const { T, vx, vy, vz } = this.lobbed(o, to);
+      const n = { x: o[0], y: o[1], z: o[2], vx, vy, vz, fuse: T + 0.22, spin: 0, ...opt };
       this.nades.push(n);
       return n;
     }
@@ -855,19 +914,93 @@
           const go = Math.max(0, wall.t - 0.08), k = n.vx * wall.n[0] + n.vy * wall.n[1] + n.vz * wall.n[2];
           n.x += d[0] * go; n.y += d[1] * go; n.z += d[2] * go;
           n.vx = (n.vx - 2 * k * wall.n[0]) * 0.36; n.vy = (n.vy - 2 * k * wall.n[1]) * 0.36; n.vz = (n.vz - 2 * k * wall.n[2]) * 0.36;
-          if (-k > 1.2) this.emit('bounce', { nade: n });
+          /* A bottle breaks on the first thing it meets. */
+          if (n.kind === 'fire') n.fuse = 0;
+          else if (-k > 1.2) this.emit('bounce', { nade: n });
         } else { n.x += v[0]; n.y += v[1]; n.z += v[2]; }
         n.spin += dt * 9;
         n.fuse -= dt;
-        if (n.fuse <= 0) this.blast(n.x, Math.max(0.15, n.y), n.z, n.radius, n.dmg, n.mine ? { by: n.by, weapon: 'grenade' } : null);
+        if (n.fuse > 0) continue;
+        const y = Math.max(0.15, n.y);
+        if (n.kind === 'ice') this.freeze(n.x, y, n.z, n.radius, n.mine ? { by: n.by, weapon: 'icebomb' } : null, n.dmg);
+        else if (n.kind === 'fire') this.addFire(n.x, y, n.z, n.radius, n.mine ? { by: n.by, weapon: 'firebomb' } : null, n.dmg);
+        else this.blast(n.x, y, n.z, n.radius, n.dmg, n.mine ? { by: n.by, weapon: 'grenade' } : null);
       }
       this.nades = this.nades.filter((n) => n.fuse > 0);
     }
 
-    /* ---------- rockets ---------- */
+    /* ---------- fire, ice and mines ---------- */
+
+    /* Sets somebody alight. Only the phone that did it counts the damage. */
+    ignite(f, [dps, time], credit) {
+      if (f.dead) return;
+      const old = f.fire;
+      f.fire = { dps: Math.max(dps, old ? old.dps : 0), t: Math.max(time, old ? old.t : 0), tick: old ? old.tick : 0.3, credit };
+      if (!old) this.emit('alight', { foe: f });
+    }
+    scorch(f, dt) {
+      const b = f.fire, mid = CS.ENEMIES[f.kind].height * 0.55;
+      if (this.mode === 'duel' && this.phase !== 'fight') { f.fire = null; return; }
+      b.t -= dt;
+      if ((b.tick -= dt) <= 0) { b.tick += 0.3; this.hurtFoe(f, b.dps * 0.3, { part: 'burn', at: [f.x, f.y + mid, f.z], dir: [0, 0.4, 0], ...b.credit }); }
+      if (b.t <= 0) f.fire = null;
+    }
+    /* A patch of burning ground. */
+    addFire(x, y, z, r, credit, dmg) {
+      const [dps, time] = CS.WEAPONS.firebomb.burn, floor = this.floorAt(x, z, y + 0.2), fire = { x, y: floor, z, r, t: time, full: time, tick: 0, dps, credit };
+      if (this.fires.length > 7) this.fires.shift();
+      this.fires.push(fire);
+      this.emit('blast', { x, y, z, radius: r, kind: 'fire', fire });
+      if (credit) for (const f of this.foes.slice()) if (this.inFire(fire, f)) { this.hurtFoe(f, dmg, { part: 'blast', at: [f.x, f.y + 0.9, f.z], dir: [0, 0.5, 0], ...credit }); this.ignite(f, [dps * 0.5, 2], credit); }
+      for (const s of this.solids) if (s.blast && !s.gone && Math.hypot(s.x - x, s.z - z) < r) s.lit = s.lit || { t: 0.5, credit };
+    }
+    inFire(q, f) { const def = CS.ENEMIES[f.kind]; return !f.dead && !def.flies && Math.abs(f.up - q.y) < 1.2 && Math.hypot(f.x - q.x, f.z - q.z) < q.r + def.size * 0.6; }
+    stepFires(dt) {
+      for (const q of this.fires) {
+        q.t -= dt;
+        if (!q.credit || (q.tick -= dt) > 0) continue;
+        q.tick = 0.25;
+        for (const f of this.foes) if (this.inFire(q, f)) this.ignite(f, [q.dps, 1.2], q.credit);
+      }
+      this.fires = this.fires.filter((q) => q.t > 0);
+    }
+    /* Everybody's phone works this out by itself from the same bomb, so all of them see the same ice. */
+    freeze(x, y, z, radius, credit, dmg = 0) {
+      this.emit('blast', { x, y, z, radius, kind: 'ice' });
+      let n = 0;
+      for (const f of this.foes.slice()) {
+        const def = CS.ENEMIES[f.kind];
+        if (f.dead || f.kind === 'human' || !(this.host || this.chills) || Math.hypot(f.x - x, f.y + def.height * 0.5 - y, f.z - z) - def.size > radius) continue;
+        n++;
+        f.ice = CS.WEAPONS.icebomb.freeze * (f.kind === 'boss' ? 0.4 : 1);
+        f.shove = null;
+        this.emit('frozen', { foe: f });
+        if (credit && dmg) this.hurtFoe(f, dmg, { part: 'blast', at: [f.x, f.y + def.height * 0.6, f.z], dir: [0, 0.3, 0], ...credit });
+      }
+      if (credit && n) this.emit('froze', { n });
+    }
+    addMine(x, z, y, opt) {
+      const m = { id: this.nextId++, x, y, z, age: 0, ...opt };
+      if (this.mines.length > 7) this.mines.shift();
+      this.mines.push(m);
+      return m;
+    }
+    stepMines(dt) {
+      for (const m of this.mines) {
+        m.age += dt;
+        if (m.age < 0.7 || m.remote) continue;
+        if (!this.foes.some((f) => { const def = CS.ENEMIES[f.kind]; return !f.dead && f.state !== 'rise' && f.y - m.y < 2.4 && m.y - f.y < 1 && Math.hypot(f.x - m.x, f.z - m.z) < 1.25 + def.size; })) continue;
+        m.gone = true;
+        this.emit('minegone', { mine: m });
+        this.blast(m.x, m.y + 0.2, m.z, m.radius, m.dmg, { by: m.by, weapon: 'mine' });
+      }
+      this.mines = this.mines.filter((m) => !m.gone);
+    }
+
+    /* ---------- rockets and flares ---------- */
 
     addRocket(o, d, opt) {
-      const fast = CS.WEAPONS.rocket.launch, r = { x: o[0], y: o[1], z: o[2], vx: d[0] * fast, vy: d[1] * fast, vz: d[2] * fast, life: 2.6, ...opt };
+      const fast = CS.WEAPONS[opt.weapon || 'rocket'].launch, r = { x: o[0], y: o[1], z: o[2], vx: d[0] * fast, vy: d[1] * fast, vz: d[2] * fast, life: 2.6, ...opt };
       this.rockets.push(r);
       this.emit('launch', { rocket: r, by: r.by });
       return r;
@@ -882,7 +1015,7 @@
         r.life -= dt;
         if (!met && r.life > 0) continue;
         r.life = 0;
-        this.blast(r.x - d[0] * 0.1, Math.max(0.15, r.y - d[1] * 0.1), r.z - d[2] * 0.1, r.radius, r.dmg, r.mine ? { by: r.by, weapon: 'rocket' } : null);
+        this.blast(r.x - d[0] * 0.1, Math.max(0.15, r.y - d[1] * 0.1), r.z - d[2] * 0.1, r.radius, r.dmg, r.mine ? { by: r.by, weapon: r.weapon || 'rocket' } : null, r.weapon === 'flare' ? { kind: 'flare', burn: CS.WEAPONS.flare.burn } : undefined);
       }
       this.rockets = this.rockets.filter((r) => r.life > 0);
     }
@@ -893,15 +1026,16 @@
       for (let go = 0; go < 80; go++) {
         const a = this.rand() * Math.PI * 2, far = (this.half ? 6 : 2.4) + this.rand() * (this.half ? 6 : 1.6), x = p.x + Math.sin(a) * far, z = p.z + Math.cos(a) * far;
         if (Math.max(Math.abs(x), Math.abs(z)) > room || !g.inside(g.at(x), g.at(z)) || !g.open(x, z) || flow[g.at(z) * g.n + g.at(x)] === 65535) continue;
-        spot = { x, z };
+        /* The middle of the square, so it never sits half inside something. */
+        spot = { x: g.mid(g.at(x)), z: g.mid(g.at(z)) };
         break;
       }
       this.addDrop({ id: this.nextId++, type: 'rocket', ...spot });
     }
 
     /* `credit` is empty when somebody else's phone is counting this one. */
-    blast(x, y, z, radius, dmg, credit) {
-      this.emit('blast', { x, y, z, radius });
+    blast(x, y, z, radius, dmg, credit, more = {}) {
+      this.emit('blast', { x, y, z, radius, kind: more.kind });
       if (!credit) return;
       let kills = 0;
       for (const f of this.foes.slice()) {
@@ -911,6 +1045,7 @@
         const cover = this.clear(x, y + 0.2, z, f.x, mid, f.z) ? 1 : 0.35;
         const len = Math.hypot(f.x - x, f.z - z) || 1;
         if (this.hurtFoe(f, dmg * (1 - (0.75 * d) / radius) * cover, { part: 'blast', at: [f.x, mid, f.z], dir: [(f.x - x) / len, 0.6, (f.z - z) / len], ...credit })) kills++;
+        else if (more.burn) this.ignite(f, more.burn, credit);
       }
       if (kills >= 3) this.emit('multikill', { kills });
       for (const s of this.solids) if (s.blast && !s.gone && Math.hypot(s.x - x, s.z - z) < radius) s.lit = s.lit || { t: 0.12 + Math.hypot(s.x - x, s.z - z) * 0.05, credit };
@@ -945,6 +1080,7 @@
     /* Returns true if this was the final blow. */
     hurtFoe(f, dmg, info = {}) {
       if (f.dead) return false;
+      if (f.kind === 'human') dmg *= (CS.WEAPONS[info.weapon] || {}).vs || 1;
       dmg = Math.max(1, Math.round(dmg));
       const def = CS.ENEMIES[f.kind];
       f.flash = 0.1;
@@ -1034,6 +1170,9 @@
       this.grounded = true;
       this.off = this.wish = 0;
       this.running = false;
+      /* Sliding: seconds left of it, until the next one, and how low you are (0 to 1). */
+      this.skidding = this.skidRest = this.skidWish = this.low = 0;
+      this.skidDir = { x: 0, z: 1, v: SKID.walk };
       this.yaw = this.pitch = 0;
       this.eye = 1.45;
       this.hp = this.maxHp = 100;
@@ -1042,16 +1181,27 @@
       this.perks = [];
       /* Every weapon that is yours: loadout.earned names the ones you unlocked. Three are ready at a time, and each remembers its own bullets. */
       this.bag = {};
-      for (const s of CS.SLOTS.slice(0, 3)) for (const id of s.picks) if (!CS.WEAPONS[id].earn || (loadout.earned || []).includes(id)) this.own(id);
+      const open = (id) => !CS.locked(id) || (loadout.earned || []).includes(id), gear = game.mode === 'survival' ? loadout.gear || [] : [];
+      /* What you bought to wear only helps in waves, so duels stay fair. */
+      this.pouch = gear.includes('pouch') ? 1.3 : 1;
+      if (gear.includes('vest')) this.hp = this.maxHp = 120;
+      if (gear.includes('boots')) this.mods.speed += 0.08;
+      if (gear.includes('gloves')) this.mods.reload *= 0.88;
+      this.belt = gear.includes('belt') ? 1 : 0;
+      for (const s of CS.SLOTS.slice(0, 3)) for (const id of s.picks) if (open(id)) this.own(id);
       this.guns = CS.SLOTS.slice(0, 3).map((s) => this.bag[loadout[s.id]] || this.bag[s.picks[0]]);
-      const kit = loadout.utility === 'medkit' ? 'medkit' : 'grenade';
-      this.kit = { id: kit, def: CS.WEAPONS[kit], count: CS.WEAPONS[kit].count };
+      const kit = CS.SLOTS[3].picks.includes(loadout.utility) && open(loadout.utility) ? loadout.utility : 'grenade';
+      this.kit = { id: kit, def: CS.WEAPONS[kit], count: CS.WEAPONS[kit].count + this.belt };
+      this.guard = null;
+      this.spun = this.spinFor = 0;
+      this.volley = null;
       this.slot = 0;
       this.cool = 0.3;
       this.kitCool = 0;
       this.reloading = 0;
       this.bloom = 0;
-      this.scoped = false;
+      /* wants: you asked to aim. scoped: you really are, which you cannot while you reload. */
+      this.wants = this.scoped = false;
       this.queued = null;
       this.steps = 0;
       this.owed = 0;
@@ -1061,10 +1211,19 @@
     }
 
     get gun() { return this.guns[this.slot]; }
-    own(id) { const def = CS.WEAPONS[id]; this.bag[id] = { id, def, mag: def.mag || 0, spare: def.spare || 0 }; }
+    own(id) { const def = CS.WEAPONS[id]; this.bag[id] = { id, def, mag: def.mag || 0, spare: this.room({ def }) }; }
+    /* How many spare bullets you carry for this weapon. */
+    room(g) { return Math.round((g.def.spare || 0) * this.pouch); }
+    /* Something you aim and throw, rather than use on the spot. */
+    get sets() { return this.lobs || this.kit.id === 'mine'; }
+    get lobs() { return this.kit.id === 'grenade' || Boolean(this.kit.def.throws); }
     magSize(g = this.gun) { return g.def.launch ? 1 : Math.round((g.def.mag || 0) * this.mods.mag); }
     /* One helping of bullets for this weapon. */
     pack(g) { return clamp(this.magSize(g), 5, 50); }
+    /* Bullets go over your head while you slide. */
+    get tall() { return 1 - 0.42 * this.low; }
+    /* Only from a walk or a run, never standing still. Steps you really take count too. */
+    get canSkid() { return this.alive && this.skidding <= 0 && this.skidRest <= 0 && (Math.hypot(this.vx, this.vz) > 1.2 || this.owed > 0.1); }
     /* Standing on something, or in the air above it. */
     get high() { return this.grounded ? this.y > 0.6 : this.y > 1.3; }
     /* Every weapon you can change to right now. */
@@ -1077,13 +1236,23 @@
       this.kitCool -= dt;
       this.bloom = Math.max(0, this.bloom - dt * 0.09);
       if ((this.comboFor -= dt) <= 0) this.combo = 0;
-      if (!this.alive) { this.running = false; this.leap(dt); return; }
+      this.skidRest -= dt;
+      this.skidWish -= dt;
+      this.scoped = this.wants && this.canAim;
+      if (!this.alive) { this.running = false; this.skidding = 0; this.low = damp(this.low, 0, 9, dt); this.leap(dt); return; }
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw), push = Math.min(1, Math.hypot(ctl.x, ctl.y)), len = Math.hypot(ctl.x, ctl.y) || 1;
       this.running = Boolean(ctl.run && ctl.y > 0.35 && !this.scoped);
       /* In the air you keep most of the speed you jumped with. */
-      const speed = 3.5 * this.mods.speed * push * (this.scoped ? 0.45 : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : 4;
-      this.vx = damp(this.vx, (sx * c - sy * s) * speed, grip, dt);
-      this.vz = damp(this.vz, (-sx * s - sy * c) * speed, grip, dt);
+      const speed = 3.5 * this.mods.speed * push * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : 4;
+      if (this.skidWish > 0 && this.grounded && this.canSkid) this.startSkid(s, c);
+      if (this.skidding > 0) {
+        const d = this.skidDir, v = (SKID.end + (d.v - SKID.end) * (this.skidding / SKID.time)) * this.mods.speed * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1);
+        this.vx = damp(this.vx, d.x * v, 22, dt);
+        this.vz = damp(this.vz, d.z * v, 22, dt);
+      } else {
+        this.vx = damp(this.vx, (sx * c - sy * s) * speed, grip, dt);
+        this.vz = damp(this.vz, (-sx * s - sy * c) * speed, grip, dt);
+      }
       let mx = this.vx * dt, mz = this.vz * dt;
       /* Real footsteps, measured by the phone, are walked off smoothly. */
       if (this.owed > 0) {
@@ -1092,8 +1261,11 @@
         mx -= s * go;
         mz -= c * go;
       }
-      const far = Math.hypot(mx, mz), cuts = Math.max(1, Math.ceil(far / 0.2));
+      const far = Math.hypot(mx, mz), cuts = Math.max(1, Math.ceil(far / 0.2)), x0 = this.x, z0 = this.z;
       for (let i = 0; i < cuts; i++) { this.x += mx / cuts; this.z += mz / cuts; this.game.slide(this, 0.36, this.y); }
+      /* It ends when the time is up, against a wall, and off an edge. */
+      if (this.skidding > 0 && ((this.skidding -= dt) <= 0 || Math.hypot(this.x - x0, this.z - z0) < far * 0.35 || (!this.grounded && this.off > 0.1))) this.endSkid();
+      this.low = damp(this.low, this.skidding > 0 ? 1 : 0, this.skidding > 0 ? 17 : 9, dt);
       for (const f of this.game.foes) {
         const e = CS.ENEMIES[f.kind], dx = this.x - f.x, dz = this.z - f.z, d = Math.hypot(dx, dz), room = e.size + 0.34;
         if (f.dead || e.flies || d >= room || f.y - this.y > 1.5 || this.y - f.y > e.height * 0.8) continue;
@@ -1102,7 +1274,13 @@
         this.game.slide(this, 0.36, this.y);
       }
       this.leap(dt);
-      if (this.grounded) this.walked = (this.walked || 0) + far;
+      const { spin } = this.gun.def, was = this.spun;
+      this.spinFor -= dt;
+      this.spun = spin ? clamp(this.spun + (this.spinFor > 0 && this.reloading <= 0 ? dt / spin : -dt / 0.9), 0, 1) : 0;
+      if (spin && !was && this.spun) this.game.emit('spin', { weapon: this.gun.id });
+      if (this.volley && (this.volley.in -= dt) <= 0) this.salvo();
+      if (this.guard && (this.guard.t -= dt) <= 0) this.unguard();
+      if (this.grounded && this.skidding <= 0) this.walked = (this.walked || 0) + far;
       if (this.reloading > 0 && (this.reloading -= dt) <= 0) this.finishReload();
       /* Fired the last rocket: back to the gun you had. */
       const tube = this.guns[3];
@@ -1113,6 +1291,19 @@
     /* Ask for a jump. It counts for a moment, so pressing just before you land still works. */
     jump() { if (this.alive) this.wish = 0.16; }
 
+    /* Ask for a slide. Pressed in the air, it starts as you land. */
+    skid() { if (this.alive) this.skidWish = this.grounded ? 0.12 : 0.3; }
+    startSkid(s, c) {
+      const v = Math.hypot(this.vx, this.vz), d = this.skidDir;
+      this.skidWish = 0;
+      this.skidding = SKID.time;
+      /* The way you are going. */
+      if (v > 1.2) { d.x = this.vx / v; d.z = this.vz / v; } else { d.x = -s; d.z = -c; }
+      d.v = v > 4.2 ? SKID.run : SKID.walk;
+      this.game.emit('skid', { by: this.id });
+    }
+    endSkid() { this.skidding = 0; this.skidRest = SKID.rest; }
+
     /* Up, down, and standing on whatever is below. */
     leap(dt) {
       const game = this.game;
@@ -1120,6 +1311,8 @@
       this.off = this.grounded ? 0 : this.off + dt;
       if (this.wish > 0 && (this.grounded || (this.off < 0.12 && this.vy <= 0))) {
         this.wish = 0;
+        /* Jumping out of a slide keeps its speed. */
+        if (this.skidding > 0) this.endSkid();
         this.vy = LEAP;
         this.grounded = false;
         this.off = 1;
@@ -1133,7 +1326,7 @@
         this.grounded = true;
       } else {
         this.grounded = false;
-        this.vy -= FALL * dt;
+        this.vy -= FALL * game.pull * dt;
         this.y += this.vy * dt;
         if (this.vy <= 0 && this.y <= floor) {
           this.y = Math.max(this.y, floor - STEP);
@@ -1141,13 +1334,13 @@
           else { this.vy = 0; this.grounded = true; if (this.y > floor - 0.2) this.y = floor; if (fast < -2.5) game.emit('landed', { fast: -fast }); }
         }
       }
-      this.eye = 1.45 + this.y;
+      this.eye = 1.45 + this.y - SKID.drop * this.low;
     }
 
     /* A new round: back to your corner as good as new. */
     refill(spot) {
-      Object.assign(this, { x: spot.x, z: spot.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: spot.yaw, pitch: 0, eye: 1.45, grounded: true, wish: 0, owed: 0, hp: this.maxHp, alive: true, reloading: 0, bloom: 0, scoped: false, queued: null, cool: 0.3, kitCool: 0 });
-      for (const id in this.bag) { const g = this.bag[id]; g.mag = this.magSize(g); g.spare = g.def.spare || 0; }
+      Object.assign(this, { x: spot.x, z: spot.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: spot.yaw, pitch: 0, eye: 1.45, grounded: true, wish: 0, owed: 0, skidding: 0, skidRest: 0, skidWish: 0, low: 0, hp: this.maxHp, alive: true, reloading: 0, bloom: 0, wants: false, scoped: false, queued: null, cool: 0.3, kitCool: 0, guard: null, volley: null, spun: 0, spinFor: 0 });
+      for (const id in this.bag) { const g = this.bag[id]; g.mag = this.magSize(g); g.spare = this.room(g); }
       this.kit.count = 2;
     }
 
@@ -1168,11 +1361,29 @@
         return false;
       }
       if (this.reloading > 0) { if (!def.shells) return false; this.reloading = 0; }
+      /* The barrels have to turn first. Keep holding. */
+      if (def.spin) { this.spinFor = 0.25; if (this.spun < 1) return false; }
+      this.cool = def.spin || def.cone ? Math.max(this.cool, -0.5 * def.rate) + def.rate : def.rate;
+      if (def.burst) this.volley = { id: g.id, left: Math.min(def.burst, g.mag) - 1, in: def.gap, slack };
+      this.shoot(ray, slack);
+      return true;
+    }
+    /* The rest of a burst, each along wherever you point by then. */
+    salvo() {
+      const v = this.volley;
+      if (v.left <= 0 || this.gun.id !== v.id || this.gun.mag <= 0 || this.reloading > 0) { this.volley = null; return; }
+      v.left--;
+      v.in += this.gun.def.gap;
+      const yaw = this.yaw + (this.veer || 0), pitch = this.pitch + (this.lift || 0), c = Math.cos(pitch);
+      this.shoot({ o: [this.x, this.eye, this.z], d: [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c] }, v.slack);
+    }
+    shoot(ray, slack) {
+      const g = this.gun, def = g.def, game = this.game;
       g.mag--;
-      this.cool = def.rate;
       this.shots++;
-      if (def.launch) { this.launch(ray, slack, def); if (g.mag <= 0) this.reload(); return true; }
-      const base = this.scoped && def.scoped !== undefined ? def.scoped : def.spread, wide = base + this.bloom + Math.min(0.02, Math.hypot(this.vx, this.vz) * 0.0018);
+      if (def.launch) { this.launch(ray, slack, def); if (g.mag <= 0) this.reload(); return; }
+      if (def.cone) { this.torch(ray, def); if (g.mag <= 0) this.reload(); return; }
+      const base = !this.scoped ? def.spread : def.scoped !== undefined ? def.scoped : def.spread * (def.pellets ? 0.75 : 0.45), wide = base + this.bloom * (this.scoped ? 0.6 : 1) + Math.min(0.02, Math.hypot(this.vx, this.vz) * 0.0018);
       const lines = [], tally = new Map();
       for (let i = 0; i < (def.pellets || 1); i++) {
         const d = this.scatter(ray.d, wide), hit = game.trace(ray.o, d, { slack: def.assist * slack * (def.pellets ? 0.5 : 1), pierce: def.pierce || 1 });
@@ -1194,7 +1405,24 @@
       if (tally.size) this.hits++;
       for (const [foe, t] of tally) game.hurtFoe(foe, t.dmg, { part: t.best.part, at: t.best.at, dir: ray.d, by: this.id, weapon: g.id });
       if (g.mag <= 0) this.reload();
-      return true;
+    }
+
+    /* A tongue of fire: everything in front of you, as far as it reaches. */
+    torch(ray, def) {
+      const game = this.game, wall = game.rayWorld(ray.o, ray.d, def.cone), far = wall ? wall.t : def.cone, end = [0, 1, 2].map((i) => ray.o[i] + ray.d[i] * far), credit = { by: this.id, weapon: this.gun.id };
+      let any = 0;
+      for (const f of game.foes.slice()) {
+        if (f.dead) continue;
+        const e = CS.ENEMIES[f.kind], mid = f.y + (e.flies ? 0 : e.height * 0.55), v = [f.x - ray.o[0], mid - ray.o[1], f.z - ray.o[2]], d = Math.hypot(...v) || 0.001;
+        const off = Math.acos(clamp((v[0] * ray.d[0] + v[1] * ray.d[1] + v[2] * ray.d[2]) / d, -1, 1));
+        if (d - e.size > def.cone || off > def.arc + Math.atan((e.size + e.height * 0.25) / d) || !game.clear(ray.o[0], ray.o[1], ray.o[2], f.x, Math.max(0.3, mid), f.z)) continue;
+        any++;
+        game.hurtFoe(f, def.dmg * this.mods.dmg, { part: 'body', at: [f.x, mid, f.z], dir: ray.d, ...credit });
+        game.ignite(f, [def.burn[0] * this.mods.dmg, def.burn[1]], credit);
+      }
+      for (const s of game.solids) if (s.blast && !s.gone) { const dx = s.x - ray.o[0], dz = s.z - ray.o[2], d = Math.hypot(dx, dz); if (d < def.cone && Math.abs(wrap(Math.atan2(dx, dz) - Math.atan2(ray.d[0], ray.d[2]))) < 0.2) game.hurtBarrel(s, 5, credit); }
+      if (any) this.hits++;
+      game.emit('shot', { weapon: this.gun.id, ray, lines: [{ end, hit: any > 0, wall }], by: this.id });
     }
 
     /* The rocket leaves from beside your head and flies to the spot you point at. */
@@ -1204,7 +1432,7 @@
       /* Nose against a wall: go off right there instead of on the other side of it. */
       const near = !this.game.clear(this.x, this.eye, this.z, ...from) || len < 0.8;
       this.hits += hit.hits.length ? 1 : 0;
-      this.game.addRocket(near ? ray.o.slice() : from, near ? ray.d : v.map((q) => q / len), { mine: true, by: this.id, dmg: def.dmg * this.mods.dmg * this.mods.blast, radius: def.radius * Math.sqrt(this.mods.blast) });
+      this.game.addRocket(near ? ray.o.slice() : from, near ? ray.d : v.map((q) => q / len), { mine: true, by: this.id, weapon: this.gun.id, dmg: def.dmg * this.mods.dmg * this.mods.blast, radius: def.radius * Math.sqrt(this.mods.blast) });
     }
 
     slash(ray, def) {
@@ -1220,6 +1448,7 @@
         if (mid > this.y + 3.1 || mid < this.y - 0.9 || !game.clear(this.x, this.y + 1.3, this.z, f.x, Math.max(0.6, mid - 0.3), f.z)) continue;
         any++;
         game.hurtFoe(f, def.dmg * this.mods.dmg, { part: 'body', at: [f.x - (dx / dist) * e.size, mid - 0.25, f.z - (dz / dist) * e.size], dir: [fx, 0.1, fz], by: this.id, weapon: this.gun.id });
+        if (def.push && game.host && !f.dead && !f.remote && f.kind !== 'boss' && !e.flies) { const k = def.push * (f.kind === 'brute' ? 0.4 : 1); f.shove = { x: (dx / dist) * k, z: (dz / dist) * k }; }
       }
       for (const s of game.solids) if (s.blast && !s.gone && this.y < s.y1 + 0.9 && Math.hypot(s.x - this.x, s.z - this.z) < def.reach) { if (Math.abs(wrap(Math.atan2(s.x - this.x, s.z - this.z) - Math.atan2(fx, fz))) < 0.5) game.hurtBarrel(s, 12, { by: this.id, weapon: this.gun.id }); }
       if (any) this.hits++;
@@ -1259,8 +1488,9 @@
       if (slot !== this.slot) this.last = this.slot;
       this.slot = slot;
       this.reloading = 0;
-      this.scoped = false;
-      this.queued = null;
+      this.wants = this.scoped = false;
+      this.queued = this.volley = null;
+      this.spun = this.spinFor = 0;
       this.cool = Math.max(this.cool, 0.28);
       this.game.emit('equip', { weapon: this.gun.id });
       if (this.gun.def.mag && this.gun.mag <= 0) this.reload();
@@ -1278,9 +1508,11 @@
     /* The next one along, or the one before it. */
     browse(by = 1) { const all = this.arsenal, n = all.length; this.swap(all[(all.indexOf(this.gun.id) + by + n) % n]); }
 
+    /* Aim down the sights: closer, steadier and slower on your feet. After a reload you go back to it by yourself. */
+    get canAim() { return this.alive && Boolean(this.gun.def.zoom) && this.reloading <= 0; }
     aim(on) {
-      const zoom = this.gun.def.zoom;
-      this.scoped = Boolean(zoom && on && this.reloading <= 0);
+      this.wants = Boolean(on && this.gun.def.zoom);
+      this.scoped = this.wants && this.canAim;
       return this.scoped;
     }
 
@@ -1308,6 +1540,22 @@
       return [ox + fx * far, 0.1, oz + fz * far];
     }
 
+    /* From your hand to where it lands. */
+    toss(ray) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return { from: [this.x - s * 0.55 - c * 0.24, this.eye - 0.08, this.z - c * 0.55 + s * 0.24], to: this.nadeSpot(ray) }; }
+    /* On the floor just in front of your feet, and never inside something. */
+    minePlace() {
+      const game = this.game, s = Math.sin(this.yaw), c = Math.cos(this.yaw), spot = { x: this.x - s * 0.95, z: this.z - c * 0.95 };
+      game.slide(spot, 0.2, this.y);
+      return [spot.x, game.floorAt(spot.x, spot.z, this.y + 0.1), spot.z];
+    }
+    get reachOfKit() { return (this.kit.def.radius || 0) * Math.sqrt(this.mods.blast); }
+    /* What you see before you let go: the way through the air, and the spot. */
+    preview(ray) {
+      if (this.kit.id === 'mine') return { path: null, at: this.minePlace(), radius: this.reachOfKit };
+      const { from, to } = this.toss(ray), { path, at } = this.game.flight(from, to);
+      return { path, at, radius: this.reachOfKit };
+    }
+
     useKit(ray) {
       const k = this.kit, game = this.game;
       if (!this.alive || this.kitCool > 0 || game.phase === 'over' || (game.mode !== 'survival' && game.phase !== 'fight')) return false;
@@ -1320,14 +1568,31 @@
         game.emit('heal', {});
         return true;
       }
+      if (k.id === 'shield') {
+        if (this.guard && this.guard.hp >= k.def.holds) { game.emit('full', {}); return false; }
+        k.count--;
+        this.kitCool = k.def.rate;
+        this.guard = { hp: k.def.holds, full: k.def.holds, t: k.def.lasts, long: k.def.lasts };
+        game.emit('guard', { on: true });
+        return true;
+      }
+      if (k.id === 'mine') {
+        const [x, y, z] = this.minePlace();
+        k.count--;
+        this.kitCool = k.def.rate;
+        const mine = game.addMine(x, z, y, { by: this.id, dmg: k.def.dmg * this.mods.blast, radius: this.reachOfKit });
+        game.emit('laid', { mine });
+        return true;
+      }
       k.count--;
       this.kitCool = k.def.rate;
-      const s = Math.sin(this.yaw), c = Math.cos(this.yaw), from = [this.x - s * 0.4 + c * 0.25, this.eye - 0.1, this.z - c * 0.4 - s * 0.25];
-      const n = game.addNade(from, this.nadeSpot(ray), { mine: true, by: this.id, dmg: k.def.dmg * this.mods.blast, radius: k.def.radius * Math.sqrt(this.mods.blast) });
+      const { from, to } = this.toss(ray);
+      const n = game.addNade(from, to, { mine: true, by: this.id, kind: k.def.throws, dmg: k.def.dmg * this.mods.blast, radius: this.reachOfKit });
       game.emit('throw', { nade: n, by: this.id });
       return true;
     }
-    addUtility(n) { this.kit.count = Math.min(this.kit.def.max + (this.mods.blast > 1 ? 2 : 0), this.kit.count + n); }
+    addUtility(n) { this.kit.count = Math.min(this.kit.def.max + (this.mods.blast > 1 ? 2 : 0) + this.belt, this.kit.count + n); }
+    unguard() { this.guard = null; this.game.emit('guard', { on: false }); }
 
     /* ---------- health ---------- */
 
@@ -1335,11 +1600,19 @@
     hurt(dmg, x, z) {
       if (!this.alive || this.game.phase === 'over' || (this.game.mode === 'duel' && this.game.phase !== 'fight')) return;
       dmg = Math.max(1, Math.round(dmg * (this.game.mode === 'survival' ? CS.LEVELS[this.game.level].dmg : 1)));
+      if (this.guard) {
+        const n = Math.min(this.guard.hp, dmg);
+        this.guard.hp -= n;
+        dmg -= n;
+        this.game.emit('blocked', { n, x, z });
+        if (this.guard.hp <= 0) this.unguard();
+        if (!dmg) return;
+      }
       this.hp = Math.max(0, this.hp - dmg);
       this.streak = 0;
       this.waveHurt += dmg;
       this.game.emit('ouch', { dmg, x, z });
-      if (this.hp <= 0) { this.alive = false; this.scoped = false; this.reloading = 0; this.game.emit('down', {}); }
+      if (this.hp <= 0) { this.alive = false; this.wants = this.scoped = false; this.reloading = this.spun = 0; this.volley = this.guard = null; this.game.emit('down', { x, z }); }
     }
     revive(share = 0.6) {
       if (this.alive) return;
@@ -1358,7 +1631,7 @@
         if (have) have.spare += def.mag + def.spare;
         else { this.guns[3] = { id: 'rocket', def, mag: def.mag, spare: def.spare }; this.equip(3); this.cool = Math.max(this.cool, 0.45); }
       }
-      if (type === 'ammo') for (const g of Object.values(this.bag)) if (g.def.mag) g.spare = Math.min(g.spare + this.pack(g) * 2, g.def.spare * 1.5);
+      if (type === 'ammo') for (const g of Object.values(this.bag)) if (g.def.mag) g.spare = Math.min(g.spare + this.pack(g) * 2, this.room(g) * 1.5);
     }
     credit(foe, info) {
       const def = CS.ENEMIES[foe.kind], head = info.part === 'head' || info.part === 'eye';
@@ -1376,8 +1649,8 @@
     resupply(wave) {
       this.revive();
       this.heal(20);
-      this.addUtility(this.kit.id === 'grenade' ? Math.max(0, this.kit.def.count - this.kit.count) || 1 : wave % 2 ? 1 : 0);
-      for (const g of Object.values(this.bag)) if (g.def.mag) g.spare = Math.min(g.spare + this.pack(g), Math.max(g.def.spare, g.spare));
+      this.addUtility(/medkit|shield/.test(this.kit.id) ? wave % 2 : Math.max(0, this.kit.def.count - this.kit.count) || 1);
+      for (const g of Object.values(this.bag)) if (g.def.mag) g.spare = Math.min(g.spare + this.pack(g), Math.max(this.room(g), g.spare));
       this.score += wave * 50;
     }
     addPerk(id) {

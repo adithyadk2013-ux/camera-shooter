@@ -68,6 +68,25 @@
     raygun: [0.4, (o, n, r) => { tone(o, r, { len: 0.34, a: 1900, b: 190, bend: 11, shape: 9, vol: 0.9, kind: 'saw' }); tone(o, r, { len: 0.3, a: 2600, b: 320, bend: 13, shape: 11, vol: 0.5 }); tone(o, r, { len: 0.18, a: 160, b: 60, bend: 20, shape: 18, vol: 0.9 }); wind(o, r, { len: 0.12, a: 7000, low: 2200, shape: 30, vol: 0.5 }); }],
     gold: [0.75, (o, n, r) => { wind(o, r, { len: 0.7, a: 4300, b: 340, shape: 10, vol: 1.8 }); wind(o, r, { len: 0.03, a: 12500, low: 2500, shape: 140, vol: 2.6 }); tone(o, r, { len: 0.42, a: 215, b: 40, bend: 22, shape: 10, vol: 1.5 }); tone(o, r, { from: 0.02, len: 0.6, a: 2093, shape: 8, vol: 0.12 }); crush(o, 2.8); }],
     revolver: [0.6, (o, n, r) => { wind(o, r, { len: 0.55, a: 4600, b: 420, shape: 12, vol: 1.7 }); wind(o, r, { len: 0.03, a: 12000, low: 2500, shape: 150, vol: 2.4 }); tone(o, r, { len: 0.32, a: 240, b: 48, bend: 26, shape: 12, vol: 1.3 }); crush(o, 2.8); }],
+    arx: [0.36, (o, n, r) => { wind(o, r, { len: 0.32, a: 6000, b: 800, shape: 22, vol: 1.6 }); wind(o, r, { len: 0.02, a: 13000, low: 3000, shape: 210, vol: 2.4 }); tone(o, r, { len: 0.24, a: 190, b: 50, bend: 30, shape: 16, vol: 1.4 }); tone(o, r, { len: 0.12, a: 900, b: 300, bend: 30, shape: 34, vol: 0.35 }); crush(o, 2.8); }],
+    burst: [0.26, (o, n, r) => { wind(o, r, { len: 0.22, a: 6400, b: 1000, shape: 30, vol: 1.5 }); wind(o, r, { len: 0.018, a: 12000, low: 2800, shape: 220, vol: 2 }); tone(o, r, { len: 0.16, a: 250, b: 74, bend: 36, shape: 24, vol: 1 }); crush(o, 2.5); }],
+    double: [1, (o, n, r) => { wind(o, r, { len: 0.95, a: 3000, b: 190, shape: 6.5, vol: 2.2 }); wind(o, r, { len: 0.04, a: 12000, low: 1600, shape: 110, vol: 2.4 }); tone(o, r, { len: 0.6, a: 125, b: 30, bend: 17, shape: 7, vol: 1.8 }); crush(o, 3.2); }],
+    /* A roar of burning air. */
+    flame: [0.42, (o, n, r) => { wind(o, r, { len: 0.4, a: 1500, b: 700, low: 90, shape: 3.4, vol: 1.5, rise: 0.05 }); wind(o, r, { len: 0.4, a: 5200, b: 2600, low: 1500, shape: 4, vol: 0.5, rise: 0.06 }); }],
+    minigun: [0.18, (o, n, r) => { wind(o, r, { len: 0.16, a: 5200, b: 900, shape: 34, vol: 1.5 }); wind(o, r, { len: 0.014, a: 11000, low: 2600, shape: 240, vol: 1.8 }); tone(o, r, { len: 0.12, a: 180, b: 60, bend: 36, shape: 28, vol: 1.2 }); crush(o, 2.6); }],
+    spin: [0.75, (o, n, r) => { let p = 0; for (let i = 0; i < n; i++) { const u = i / n; p += (70 + u * 330) / r; o[i] = (((p % 1) * 2 - 1) * 0.5 + Math.sin(p * TAU * 3) * 0.3 + hiss() * 0.12) * Math.min(1, u * 5) * (1 - u * u * 0.6); } }],
+    rail: [1.1, (o, n, r) => { tone(o, r, { len: 0.9, a: 3200, b: 70, bend: 13, shape: 5, vol: 0.9, kind: 'saw' }); tone(o, r, { len: 0.5, a: 130, b: 32, bend: 18, shape: 7, vol: 1.6 }); wind(o, r, { len: 0.9, a: 8000, b: 500, low: 600, shape: 6, vol: 1.1 }); crush(o, 2.4); }],
+    twin: [0.26, (o, n, r) => { wind(o, r, { len: 0.22, a: 6600, b: 1200, shape: 31, vol: 1.4 }); wind(o, r, { len: 0.018, a: 12000, low: 3000, shape: 230, vol: 1.9 }); tone(o, r, { len: 0.13, a: 310, b: 95, bend: 42, shape: 28, vol: 0.9 }); crush(o, 2.4); }],
+    flare: [0.9, (o, n, r) => { tone(o, r, { len: 0.16, a: 220, b: 70, bend: 26, shape: 20, vol: 1.4 }); wind(o, r, { len: 0.05, a: 5200, shape: 70, vol: 1.4 }); wind(o, r, { from: 0.03, len: 0.85, a: 6200, b: 2400, low: 1400, shape: 4.5, vol: 1, rise: 0.04 }); crush(o, 1.8); }],
+    fireup: [1.3, (o, n, r) => { for (const [f, t] of [[3900, 0], [5200, 0.02], [2900, 0.035], [6100, 0.05]]) tone(o, r, { from: t, len: 0.18, a: f, shape: 26, vol: 0.35 }); wind(o, r, { from: 0.03, len: 1.2, a: 1900, b: 420, low: 80, shape: 3.2, vol: 2, rise: 0.05 }); crush(o, 1.8); }],
+    freeze: [1.1, (o, n, r) => { wind(o, r, { len: 0.9, a: 9000, b: 2600, low: 1800, shape: 5, vol: 1.1, rise: 0.02 }); for (let i = 0; i < 16; i++) tone(o, r, { from: Math.random() * 0.5, len: 0.14, a: 2200 + Math.random() * 4200, shape: 30, vol: 0.3 }); tone(o, r, { len: 0.5, a: 260, b: 60, shape: 9, vol: 0.9 }); }],
+    crack: [0.35, (o, n, r) => { for (let i = 0; i < 9; i++) tone(o, r, { from: Math.random() * 0.16, len: 0.1, a: 1800 + Math.random() * 3600, shape: 40, vol: 0.4 }); wind(o, r, { len: 0.2, a: 7000, low: 2000, shape: 26, vol: 0.7 }); }],
+    clunk: [0.3, (o, n, r) => { tone(o, r, { len: 0.1, a: 210, b: 120, shape: 34, vol: 1.2 }); wind(o, r, { len: 0.05, a: 2600, low: 400, shape: 70, vol: 0.9 }); tone(o, r, { from: 0.13, len: 0.09, a: 1480, shape: 34, vol: 0.4 }); }],
+    guard: [0.8, (o, n, r) => { for (const f of [220, 331, 442]) tone(o, r, { len: 0.75, a: f * 0.6, b: f, bend: 7, shape: 4, vol: 0.45, wob: 4, wobAt: 9 }); wind(o, r, { len: 0.4, a: 5000, b: 1500, low: 900, shape: 9, vol: 0.4, rise: 0.05 }); }],
+    block: [0.3, (o, n, r) => { tone(o, r, { len: 0.28, a: 520, b: 300, shape: 14, vol: 0.8 }); tone(o, r, { len: 0.2, a: 1240, shape: 22, vol: 0.4 }); wind(o, r, { len: 0.08, a: 5000, low: 900, shape: 46, vol: 0.7 }); }],
+    coin: [0.5, (o, n, r) => { tone(o, r, { len: 0.12, a: 988, shape: 18, vol: 0.6 }); tone(o, r, { from: 0.07, len: 0.42, a: 1319, shape: 9, vol: 0.8 }); tone(o, r, { from: 0.07, len: 0.3, a: 2638, shape: 14, vol: 0.2 }); }],
+    whack: [0.3, (o, n, r) => { tone(o, r, { len: 0.18, a: 300, b: 85, shape: 22, vol: 1.3 }); wind(o, r, { len: 0.09, a: 2400, low: 300, shape: 44, vol: 1.3 }); tone(o, r, { len: 0.12, a: 1250, shape: 40, vol: 0.25 }); }],
+    hum: [0.42, (o, n, r) => { let p = 0; for (let i = 0; i < n; i++) { const u = i / n, f = 120 + Math.sin(u * Math.PI) * 190; p += f / r; o[i] = (((p % 1) * 2 - 1) * 0.6 + Math.sin(p * TAU * 2.01) * 0.5) * Math.pow(Math.sin(u * Math.PI), 1.3); } }],
     swish: [0.26, (o, n, r) => { let y = 0, h = 0; for (let i = 0; i < n; i++) { const u = i / n, c = 700 + Math.sin(u * Math.PI) * 4200, k = 1 - Math.exp((-TAU * c) / r); y += (hiss() - y) * k; h += (y - h) * 0.09; o[i] = (y - h) * Math.pow(Math.sin(u * Math.PI), 1.8); } }],
     slice: [0.22, (o, n, r) => { wind(o, r, { len: 0.2, a: 3000, b: 500, shape: 22, vol: 1.2 }); tone(o, r, { len: 0.12, a: 190, b: 70, shape: 26, vol: 0.8 }); tone(o, r, { len: 0.2, a: 3100, b: 2700, shape: 20, vol: 0.22 }); }],
     thud: [0.2, (o, n, r) => { wind(o, r, { len: 0.16, a: 900, b: 250, shape: 26, vol: 1.6 }); tone(o, r, { len: 0.16, a: 170, b: 60, shape: 24, vol: 1 }); }],
@@ -95,6 +114,8 @@
     rack: [0.24, (o, n, r) => { click(o, r, 0, 1100, 0.8); wind(o, r, { from: 0.01, len: 0.09, a: 3400, low: 700, shape: 24, vol: 0.5 }); click(o, r, 0.12, 760, 1.1); }],
     /* The tube coughs, then the rocket tears away. */
     rocket: [1.5, (o, n, r) => { tone(o, r, { len: 0.3, a: 130, b: 40, bend: 22, shape: 11, vol: 1.6 }); wind(o, r, { len: 0.12, a: 5200, b: 900, shape: 26, vol: 1.8 }); wind(o, r, { from: 0.03, len: 1.4, a: 2600, b: 420, low: 160, shape: 2.6, vol: 2, rise: 0.06 }); wind(o, r, { from: 0.05, len: 1.2, a: 7000, b: 1500, low: 1800, shape: 3.4, vol: 0.8, rise: 0.05 }); crush(o, 2.2); }],
+    /* A slide: boots and trousers over grit, slowing down. */
+    skid: [0.8, (o, n, r) => { let y = 0, h = 0, g = 0; for (let i = 0; i < n; i++) { const u = i / n, k = 1 - Math.exp((-TAU * (2600 - 1700 * u)) / r); y += (hiss() - y) * k; h += (y - h) * 0.05; g += (Math.abs(hiss()) - g) * 0.004; o[i] = (y - h) * Math.min(1, u * 22) * Math.pow(1 - u, 1.3) * (0.55 + 1.1 * g) * 1.5; } tone(o, r, { len: 0.22, a: 105, b: 60, shape: 16, vol: 0.5 }); }],
     hop: [0.2, (o, n, r) => { wind(o, r, { len: 0.18, a: 1500, b: 500, low: 220, shape: 18, vol: 1, rise: 0.02 }); tone(o, r, { len: 0.1, a: 95, b: 150, shape: 26, vol: 0.5 }); }],
     spring: [0.5, (o, n, r) => { tone(o, r, { len: 0.46, a: 90, b: 330, bend: 8, shape: 7, vol: 1, wob: 26, wobAt: 19 }); wind(o, r, { len: 0.1, a: 800, b: 260, shape: 30, vol: 1.1 }); }],
     beep: [0.22, (o, n, r) => { tone(o, r, { len: 0.2, a: 660, shape: 13, vol: 0.9 }); tone(o, r, { len: 0.2, a: 1320, shape: 18, vol: 0.25 }); }],
@@ -147,13 +168,15 @@
         this.echo.connect(this.wetness).connect(this.master);
         this.apply();
         this.beds();
-        for (const id of ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'tick', 'crit', 'dead', 'thud', 'moan1', 'moan2', 'boom', 'step1', 'step2', 'snow1', 'snow2', 'sand1', 'sand2', 'in', 'out', 'rack', 'hop', 'spring', 'beep', 'rocket']) setTimeout(() => this.buffer(id), 30 + Math.random() * 900);
+        for (const id of ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'tick', 'crit', 'dead', 'thud', 'moan1', 'moan2', 'boom', 'step1', 'step2', 'snow1', 'snow2', 'sand1', 'sand2', 'in', 'out', 'rack', 'hop', 'skid', 'spring', 'beep', 'rocket']) setTimeout(() => this.buffer(id), 30 + Math.random() * 900);
       }
       if (this.ac.state !== 'running') this.ac.resume().catch(() => {});
     }
     rest() { if (this.ac && this.ac.state === 'running') this.ac.suspend().catch(() => {}); }
     apply() { if (this.master) this.master.gain.setTargetAtTime(this.on ? this.volume : 0, this.ac.currentTime, 0.03); }
 
+    /* Work out a sound a moment before it is needed, so the first shot never stutters. */
+    soon(...ids) { if (this.ac) for (const id of ids) if (RECIPE[id] && !this.bank[id]) setTimeout(() => this.buffer(id), 60 + Math.random() * 200); }
     buffer(id) {
       if (this.bank[id]) return this.bank[id];
       const [len, fn] = RECIPE[id], rate = this.ac.sampleRate, data = bake(rate, len, fn), b = this.ac.createBuffer(1, data.length, rate);

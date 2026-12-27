@@ -1,7 +1,8 @@
-/* Run with: node --test test/ */
+/* Run with: node --test test/rules.test.js */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 require('../web/js/data.js');
+require('../web/js/progress.js');
 require('../web/js/rules.js');
 const CS = globalThis.CS;
 
@@ -514,7 +515,7 @@ test('two phones: the quicker one waits at 3, and going down together is a draw'
   assert.equal(g.lost, 1);
   g.drawn(1);
   assert.equal(g.lost, 0); assert.equal(g.won, 0);
-  run(3);
+  run(CS.DUEL_PAUSE - 3.2);
   assert.equal(g.round, 2);
   assert.equal(g.foes.length, 1);
   assert.equal(g.foes[0].id, 'rival');
@@ -665,4 +666,247 @@ test('only what you beat from on top of something counts as up high', () => {
   assert.ok(!p.high, 'an ordinary jump does not count');
   p.grounded = true;
   assert.ok(p.high);
+});
+
+/* ---------- progress, coins and the shop ---------- */
+
+const later = (o) => JSON.parse(JSON.stringify(o));
+
+test('progress from before the shop is kept whole, and becomes coins', () => {
+  const old = { best: { wave: 9, score: 12345, at: 8 }, total: { kills: 640, duels: 6, games: 31 }, tally: { heads: 90, sniper: 35, blades: 22, high: 12, blast: 4, boss: 1, drones: 33 }, got: ['First Blood', 'Duelist', 'uzi1', 'uzi2', 'uzi3', 'crossbow1', 'crossbow2', 'crossbow3'], look: 5, loadout: { primary: 'crossbow', secondary: 'uzi', melee: 'knife', utility: 'medkit' }, when: 1700000000000 };
+  const s = CS.tidySave(old);
+  for (const k of ['best', 'total', 'tally', 'look', 'loadout', 'when']) assert.deepEqual(s[k], old[k], k);
+  for (const g of old.got) assert.ok(s.got.includes(g), g);
+  assert.deepEqual(s.own, []);
+  assert.ok(CS.coins(s) > 640, CS.coins(s) + ' coins to start with');
+  assert.deepEqual(CS.tidySave(later(CS.packSave(s))), s, 'through the account and back');
+});
+
+test('everything there is fits in an account, and comes back the same', () => {
+  const top = 1e7, all = (keys) => Object.fromEntries(keys.map((k) => [k, top]));
+  const full = CS.tidySave({ best: { wave: top, score: top, at: top }, total: { kills: top, duels: top, games: top }, tally: all(CS.TALLY), more: all(CS.MORE), own: CS.GOODS.map((g) => g.id), got: CS.AWARDS.map(([name]) => name), look: 13, paint: 'p-gold', loadout: { primary: 'arx', secondary: 'flare', melee: 'saber', utility: 'shield' }, when: 1798300000000 });
+  assert.equal(full.look, 13); assert.equal(full.paint, 'p-gold'); assert.equal(full.loadout.primary, 'arx');
+  const sent = JSON.stringify(CS.packSave(full));
+  assert.ok(sent.length < 2000, sent.length + ' letters, and 3000 fit');
+  assert.deepEqual(CS.tidySave(JSON.parse(sent)), full);
+  /* What an older app does with it: it keeps only what it knows, and the first 40 of the list. */
+  const { best, total, tally, got, look, loadout, when } = JSON.parse(sent), back = CS.tidySave({ best, total, tally, got: got.filter((g) => g.length < 40).slice(0, 40), look, loadout, when });
+  for (const k of ['more', 'own', 'paint', 'look', 'loadout']) assert.deepEqual(back[k], full[k], k);
+  assert.equal(CS.coins(back) > 0, true);
+});
+
+test('two phones: nothing bought or counted is lost or doubled', () => {
+  const base = CS.tidySave({ total: { kills: 3000, duels: 2, games: 9 }, more: { bat: 4, waves: 12 }, own: ['bat'], when: 100 });
+  const a = CS.tidySave({ ...later(base), own: ['bat', 'burst'], more: { ...base.more, burst: 40 }, loadout: { ...base.loadout, primary: 'burst' }, when: 200 });
+  const b = CS.tidySave({ ...later(base), own: ['bat', 'mine'], more: { ...base.more, waves: 15 }, when: 150 });
+  const m = CS.mergeSaves(a, later(CS.packSave(b))), n = CS.mergeSaves(b, later(CS.packSave(a)));
+  assert.deepEqual(m, n);
+  assert.deepEqual(m.own, ['burst', 'bat', 'mine']);
+  assert.equal(m.more.burst, 40); assert.equal(m.more.waves, 15); assert.equal(m.loadout.primary, 'burst');
+  assert.equal(CS.earnedCoins(m) - CS.spentCoins(m), CS.coins(m));
+  assert.deepEqual(CS.mergeSaves(m, m), m);
+});
+
+test('nobody can wear or carry what they do not own', () => {
+  const s = CS.tidySave({ own: ['nonsense', 'bat'], look: 13, paint: 'p-gold', loadout: { primary: 'minigun', secondary: 'flare', melee: 'bat', utility: 'shield' } });
+  assert.deepEqual(s.own, ['bat']); assert.equal(s.look, 0); assert.equal(s.paint, '');
+  assert.deepEqual(s.loadout, { primary: 'rifle', secondary: 'pistol', melee: 'bat', utility: 'grenade' });
+});
+
+test('there are over 200 new missions, each can be done, and none ever pays less', () => {
+  const extra = CS.ROWS.reduce((n, r) => n + r.ns.length, 0);
+  assert.ok(extra >= 200, extra + ' missions');
+  assert.equal(new Set(CS.ROWS.map((r) => r.id)).size, CS.ROWS.length);
+  const counted = new Set([...CS.MORE, ...CS.TALLY, 'kills', 'duels', 'games', 'wave', 'awards', 'owned']);
+  for (const r of CS.ROWS) {
+    assert.ok(counted.has(r.k), r.k); assert.equal(r.ns.length, r.coins.length, r.id); assert.ok(r.text.includes('{n}'), r.id);
+    for (let i = 1; i < r.ns.length; i++) { assert.ok(r.ns[i] > r.ns[i - 1], r.id); assert.ok(r.coins[i] >= r.coins[i - 1], r.id); }
+  }
+  for (const k of CS.MORE) assert.ok(CS.ROWS.some((r) => r.k === k), k + ' is counted for nothing');
+  assert.ok(CS.ROWS.find((r) => r.k === 'owned').ns.at(-1) <= CS.GOODS.length);
+  assert.ok(CS.ROWS.find((r) => r.k === 'awards').ns.at(-1) <= CS.AWARDS.length);
+});
+
+test('the ARX is for 500,000 enemies and nothing less', () => {
+  const s = CS.tidySave({ total: { kills: 499999 } });
+  assert.ok(!CS.earnedGuns(s).includes('arx'));
+  s.total.kills++;
+  assert.ok(CS.earnedGuns(s).includes('arx'));
+  assert.ok(!CS.GOODS.some((g) => g.id === 'arx'), 'not for sale');
+});
+
+test('every weapon in the shop has a price, and everything with a price is something', () => {
+  for (const id of CS.WEAPON_IDS) assert.equal(Boolean(CS.WEAPONS[id].shop), CS.GOODS.some((g) => g.id === id), id);
+  for (const g of CS.GOODS) { assert.ok(g.price > 0 && CS.goodName(g), g.id); assert.ok(CS.KINDS.some(([k]) => k === g.kind), g.id); }
+  /* Older apps know weapons and maps by their number, so the old ones must stay where they were. */
+  assert.deepEqual(CS.WEAPON_IDS.slice(0, 15), ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'katana', 'knife', 'grenade', 'medkit', 'rocket', 'uzi', 'crossbow', 'lmg', 'raygun', 'gold']);
+  assert.deepEqual(CS.PLACES.slice(0, 3), ['arena', 'station', 'desert']);
+});
+
+/* ---------- what the new weapons do ---------- */
+
+const armed = (id, extra) => { const slot = CS.WEAPONS[id].slot; return setup({ load: { [slot]: id, earned: [id], ...extra } }); };
+const hold = (s, id) => { s.p.swap(id); s.p.cool = 0; return s.p.gun; };
+
+test('burst rifle: one press is three bullets', () => {
+  const s = armed('burst'), g = hold(s, 'burst');
+  assert.equal(s.p.fire(rayTo(s.p, 0, 1, -8)), true);
+  s.run(0.4);
+  assert.equal(g.mag, g.def.mag - 3);
+  assert.equal(s.count('shot'), 3);
+  s.p.fire(rayTo(s.p, 0, 1, -8)); s.p.swap('pistol'); s.run(0.3);
+  assert.equal(g.mag, g.def.mag - 4, 'putting it away stops it');
+});
+
+test('minigun: turns first, then fires fast, and slows you down', () => {
+  const s = armed('minigun'), g = hold(s, 'minigun'), ray = rayTo(s.p, 0, 1, -8);
+  let first = 0;
+  for (let t = 0; t < 2; t += DT) { if (s.p.fire(ray) && !first) first = t; s.run(DT); }
+  assert.ok(first > 0.5 && first < 0.75, first.toFixed(2) + ' s before the first bullet');
+  const shot = g.def.mag - g.mag;
+  assert.ok(shot > 26 && shot < 34, shot + ' bullets in the rest of two seconds');
+});
+
+test('flamethrower: hurts what is in front, close and in sight, and leaves it burning', () => {
+  const s = armed('flame'); hold(s, 'flame');
+  const near = put(s.g, 'zombie', 0, -4), far = put(s.g, 'zombie', 0, -12), back = put(s.g, 'zombie', 0, 4);
+  s.p.fire(rayTo(s.p, 0, 1, -4));
+  assert.ok(near.hp < near.max && near.fire, 'the near one burns');
+  assert.equal(far.hp, far.max); assert.equal(back.hp, back.max);
+  const hp = near.hp; s.run(1);
+  assert.ok(near.hp < hp - 15, 'still burning');
+  s.run(4); assert.ok(near.dead || !near.fire, 'and then it goes out');
+});
+
+test('rail gun: straight through everybody in line', () => {
+  const s = armed('rail'); hold(s, 'rail');
+  const row = [-4, -6, -8, -10].map((z) => put(s.g, 'zombie', 0, z));
+  s.p.fire(rayTo(s.p, 0, 1, -10));
+  assert.ok(row.every((f) => f.dead));
+});
+
+test('flare gun: a hit burns, and the next one is always there', () => {
+  const s = armed('flare'), g = hold(s, 'flare'), f = put(s.g, 'brute', 0, -7);
+  s.p.fire(rayTo(s.p, 0, 1.2, -7)); s.run(0.6);
+  assert.ok(f.hp < f.max && f.fire);
+  s.run(1.2); assert.equal(g.mag, 1); assert.equal(g.spare, Infinity);
+});
+
+test('fire bomb: burns the ground, and whoever walks in', () => {
+  const s = armed('firebomb'), f = put(s.g, 'zombie', 0, -6);
+  s.p.useKit(rayTo(s.p, 0, 0.5, -6)); s.run(1.6);
+  assert.equal(s.g.fires.length, 1);
+  assert.ok(f.dead || f.hp < f.max);
+  const late = put(s.g, 'brute', s.g.fires[0].x, s.g.fires[0].z); s.run(1);
+  assert.ok(late.hp < late.max && late.fire);
+  s.run(8); assert.equal(s.g.fires.length, 0);
+});
+
+test('freeze bomb: nobody moves or hits for a while, then they do', () => {
+  const s = armed('icebomb'), f = put(s.g, 'zombie', 0, -5);
+  s.g.addNade([0, 1, -4], [0, 0.1, -5], { mine: true, by: s.p.id, kind: 'ice', dmg: 12, radius: 5 }); s.run(1.4);
+  assert.ok(f.ice > 0, 'frozen'); assert.equal(s.count('froze'), 1);
+  const x = f.x, z = f.z; s.run(2);
+  assert.equal(f.x, x); assert.equal(f.z, z);
+  s.run(3); assert.ok(Math.hypot(f.x - x, f.z - z) > 0.5, 'and off it goes again');
+});
+
+test('mine: waits for somebody, then goes off once', () => {
+  const s = armed('mine'); s.p.yaw = 0;
+  assert.equal(s.p.useKit(rayTo(s.p, 0, 0, -5)), true);
+  s.run(2); assert.equal(s.g.mines.length, 1, 'your own feet do not set it off');
+  const m = s.g.mines[0], f = put(s.g, 'zombie', m.x, m.z - 0.8); s.run(0.2);
+  assert.ok(f.dead); assert.equal(s.g.mines.length, 0); assert.equal(s.count('minegone'), 1);
+});
+
+test('shield: takes the blows first, and runs out', () => {
+  const s = armed('shield'); s.p.useKit(rayTo(s.p, 0, 1, -5));
+  s.p.hurt(100, 0, 0); assert.equal(s.p.hp, 100);
+  s.p.hurt(50, 0, 0); assert.equal(s.p.hp, 70); assert.equal(s.p.guard, null);
+  s.run(1); s.p.useKit(rayTo(s.p, 0, 1, -5)); s.run(15); assert.equal(s.p.guard, null, 'it does not last for ever');
+});
+
+test('what you wear helps in waves and does nothing in a duel', () => {
+  const gear = ['vest', 'boots', 'belt', 'pouch', 'gloves'], w = setup({ load: { gear } }).p, d = setup({ mode: 'duel', load: { gear } }).p, plain = setup({ mode: 'duel' }).p;
+  assert.equal(w.maxHp, 120); assert.equal(w.kit.count, CS.WEAPONS.grenade.count + 1); assert.ok(w.guns[0].spare > CS.WEAPONS.rifle.spare);
+  assert.equal(d.maxHp, plain.maxHp); assert.equal(d.kit.count, plain.kit.count); assert.equal(d.mods.speed, plain.mods.speed); assert.equal(d.guns[0].spare, plain.guns[0].spare);
+});
+
+test('on the moon you jump higher and land later', () => {
+  const top = (world) => { const s = setup({ world, bare: true }); s.p.jump(); let y = 0, t = 0; for (; t < 4; t += DT) { s.run(DT); y = Math.max(y, s.p.y); if (s.p.grounded && t > 0.1) break; } return [y, t]; };
+  const [low, short] = top('arena'), [high, long] = top('moon');
+  assert.ok(high > low * 1.6 && long > short * 1.6, `${low.toFixed(1)} m and ${high.toFixed(1)} m`);
+});
+
+/* ---------- sliding ---------- */
+
+test('a slide only starts while you walk or run', () => {
+  const { p, run, count } = setup({ bare: true }), still = { x: 0, y: 0, run: false }, walk = { x: 0, y: 1, run: false };
+  run(0.5, still); p.skid(); run(0.5, still);
+  assert.equal(count('skid'), 0, 'standing still');
+  run(0.5, walk); p.skid(); run(0.1, walk);
+  assert.equal(count('skid'), 1);
+  assert.ok(p.skidding > 0 && p.eye < 1.2, 'low down');
+  p.skid(); run(0.3, walk);
+  assert.equal(count('skid'), 1, 'one at a time');
+  run(1.5, walk);
+  assert.ok(p.skidding <= 0 && Math.abs(p.eye - 1.45) < 0.03, 'up again');
+  p.skid(); run(0.1, walk);
+  assert.equal(count('skid'), 2);
+});
+
+test('a slide is faster than a sprint, goes on without the stick, and a jump ends it', () => {
+  const { p, run } = setup({ bare: true }), go = { x: 0, y: 1, run: true }, none = { x: 0, y: 0, run: false };
+  p.x = 0; p.z = 15; run(0.6, go);
+  let z = p.z; run(0.5, go); const sprint = z - p.z;
+  p.skid(); run(DT, go); z = p.z; run(0.5, none);
+  assert.ok(z - p.z > sprint * 1.1, `${z - p.z} against ${sprint}`);
+  p.jump(); run(0.1, none);
+  assert.ok(p.skidding <= 0 && !p.grounded);
+});
+
+test('bullets at head height go over somebody who slides', () => {
+  const { g } = setup({ mode: 'duel', bare: true }), f = put(g, 'human', 0, 0, { id: 'rival', remote: true });
+  Object.assign(f, { x: 0, y: 0, z: 0, up: 0, yaw: 0, low: 0 });
+  const over = (y) => Boolean(g.hitFoe(f, [0, y, 8], [0, 0, -1], 30));
+  assert.ok(over(1.64) && over(1.2) && over(0.5));
+  f.low = 1;
+  assert.ok(!over(1.64) && !over(1.35) && over(0.95) && over(0.5));
+  for (const z of g.zones(f)) assert.ok(z.a.concat(z.b).every(Number.isFinite));
+});
+
+/* ---------- aiming ---------- */
+
+test('every gun can be aimed, blades cannot, and it comes back after a reload', () => {
+  for (const id of CS.CYCLE) assert.equal(Boolean(CS.WEAPONS[id].zoom), !CS.WEAPONS[id].reach, id);
+  const { p, run } = setup();
+  assert.ok(p.aim(true)); run(0.1);
+  assert.ok(p.scoped);
+  p.gun.mag = 3; p.reload(); run(0.1);
+  assert.ok(!p.scoped, 'not while reloading');
+  run(p.reloadFor + 0.2);
+  assert.ok(p.scoped, 'back again');
+  p.equip(2);
+  assert.ok(!p.scoped && !p.aim(true));
+});
+
+test('aiming makes a gun more exact and you slower', () => {
+  const far = (on) => { const { p, run } = setup(); p.z = 15; if (on) p.aim(true); run(1, { x: 0, y: 1, run: true }); return 15 - p.z; };
+  assert.ok(far(true) < far(false) * 0.6);
+  const wide = (on) => { const { p, log } = setup({ seed: 3 }); let most = 0; if (on) p.aim(true); for (let i = 0; i < 24; i++) { p.cool = 0; p.bloom = 0; p.fire(level(p), 0); const d = log.filter((e) => e[0] === 'shot').at(-1)[1].lines[0].end; most = Math.max(most, Math.abs(d[0] / d[2])); } return most; };
+  assert.ok(wide(true) < wide(false) * 0.7, `${wide(true)} against ${wide(false)}`);
+});
+
+test('the white mark is where the throw really lands', () => {
+  for (const id of ['grenade', 'icebomb', 'firebomb']) for (const pitch of [-0.5, -0.2, 0, 0.2]) {
+    const { g, p, run } = setup({ load: { utility: 'grenade' }, world: 'arena', bare: false });
+    p.kit = { id, def: CS.WEAPONS[id], count: 3 }; p.x = 0; p.z = 9; p.pitch = pitch;
+    const c = Math.cos(pitch), ray = { o: [p.x, p.eye, p.z], d: [0, Math.sin(pitch), -c] }, see = p.preview(ray), ends = [];
+    assert.ok(p.useKit(ray));
+    const n = g.nades[0];
+    for (let i = 0; i < 120 && n.fuse > 0; i++) { const near = Math.hypot(n.x - see.at[0], n.z - see.at[2]); ends.push(near); run(DT); }
+    assert.ok(Math.min(...ends) < 0.3, `${id} ${pitch}: ${Math.min(...ends)}`);
+    assert.ok(Math.hypot(n.x - see.at[0], n.z - see.at[2]) < 1.6, `${id} ${pitch} went off ${Math.hypot(n.x - see.at[0], n.z - see.at[2])} away`);
+    assert.ok(see.path.length > 5 && Math.hypot(see.path[0][0] - n.x, 0) < 5);
+  }
 });
