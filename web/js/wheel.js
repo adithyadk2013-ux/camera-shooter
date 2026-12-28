@@ -7,7 +7,7 @@
 
   (CS.ADDONS = CS.ADDONS || []).push({
     /* What you can pick, in order: the signals first, then your emotes. */
-    get wheelList() { return [...CS.SIGNALS.map((s) => ({ ...s, signal: true })), ...CS.emotesOf(this.set.own)]; },
+    get wheelList() { return [...CS.SIGNALS.map((s) => ({ ...s, signal: true })), ...CS.emotesOf(CS.owned(this.set))]; },
     wheel(open) {
       if (Boolean(this.wheelOn) === open) return;
       this.wheelOn = open;

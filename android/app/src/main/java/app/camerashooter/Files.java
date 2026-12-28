@@ -1,6 +1,5 @@
 package app.camerashooter;
 
-import android.content.res.AssetManager;
 import android.net.Uri;
 import android.webkit.WebResourceResponse;
 import java.io.ByteArrayInputStream;
@@ -10,7 +9,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Serves the game out of the app, at an address of its own that never touches the internet. */
+/** Serves the game out of the app (or the newer one it fetched, see Updates), at an address of its own that never touches the internet. */
 final class Files {
     /** Google reserves this name for exactly this use. https is needed for the camera. */
     static final String HOST = "appassets.androidplatform.net";
@@ -33,13 +32,13 @@ final class Files {
     }
 
     /** null means: not ours, let the web view fetch it (Firebase, for playing with friends). */
-    static WebResourceResponse answer(AssetManager assets, Uri u) {
+    static WebResourceResponse answer(Updates game, Uri u) {
         if (u == null || !HOST.equals(u.getHost())) return null;
         String path = u.getPath() == null || "/".equals(u.getPath()) ? "/index.html" : u.getPath();
         String type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
         if (ours(u) && type != null && !path.contains("..")) {
             try {
-                InputStream in = assets.open("www" + path);
+                InputStream in = game.open(path.substring(1));
                 WebResourceResponse r = new WebResourceResponse(type, type.startsWith("text/") ? "utf-8" : null, in);
                 r.setResponseHeaders(Collections.singletonMap("Cache-Control", "no-cache"));
                 return r;

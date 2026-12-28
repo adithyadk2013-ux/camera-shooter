@@ -21,8 +21,10 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.
 - **Map maker:** super admins build maps on their phone or computer. Everybody can play them, from the list or with a code.
 - **Friends:** see who is online and invite them with one tap.
-- **Emotes and quick signals:** the smile button on phones, T on a computer. More emotes are in the shop.
+- **Emotes and quick signals:** the smile button on phones, T on a computer. 31 of them, more in the shop.
 - **Daily shop, practice range, events** that a super admin starts, and a **rescue code** for a forgotten password.
+- **Gifts:** super admins give players anything, from guns and emotes to jackets, paint, upgrades and coins, one by one or as a bundle with a name. Other admins give guns.
+- **Updates by itself:** the website, the installed app and the Android app open a new version on their own, never in the middle of a game.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
@@ -86,6 +88,7 @@ The first lines of `test/online.test.js` say how to check the online rules.
 ## Build the Android app
 
 Open the `android` folder in Android Studio, or run `gradle :app:assembleRelease` there.
+The Android app carries the game and fetches a newer one from the website, checked against `web/files.txt`, which `tools/build.js` writes. When a new game needs something the app's own code cannot do yet, raise `SHELL` in `Updates.java` and `tools/build.js`: older apps then keep their game and ask for a new app file. `android/test/UpdatesCheck.java` checks all that with Java alone.
 The checks in `android/app/src/androidTest` run on a phone or emulator; the first lines of `Checks.java` say how.
 Updates only install over an app signed with the same key, so keep `camera-shooter.p12` and `key.properties` safe.
 Put both in `android/` before building. They are never uploaded to GitHub.

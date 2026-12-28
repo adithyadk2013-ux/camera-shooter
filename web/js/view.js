@@ -318,7 +318,7 @@
     }
     on_down() { this.sound.play('over', { vol: 0.8 }); this.fall = 0; }
     /* Emotes: who is the player's id, a fighter of a team or a friend. */
-    on_emote({ id, who }) { if (id && who) this.tuneOf(who, id); }
+    on_emote({ id, by, who = this.me && this.me.id === by ? this.me : null }) { if (id && who) this.tuneOf(who, id); }
     /* Its sound, right away and again for as long as it lasts. */
     tuneOf(p, id) { const s = CS.EMOTE_SOUND[id]; if (s) this.sound.play(s[0], { x: p.x, z: p.z, vol: p.me ? 0.5 : 0.7, vary: 0 }); p.tuneAt = this.game.time; }
     /* What somebody is showing at this moment, for pose(). */
@@ -334,6 +334,24 @@
         this.fx.glow(...at, 2.2, c, 0.6);
       }
       if (id === 'float' && t > 0.3) { const k = Math.min(1, t - 0.3, CS.actTime(id) - t); this.fx.glow(p.x, up + 0.12, p.z, 1.9, [0.4, 1.1, 2.2], 0.55 * k); this.fx.glow(p.x, up + 1.1, p.z, 2.6, [0.25, 0.5, 1.1], 0.16 * k); if (Math.random() < 0.3) { const a = Math.random() * 6.28; this.fx.spark(p.x + Math.sin(a) * 0.7, up + 0.1, p.z + Math.cos(a) * 0.7, [0, 1, 0], 1, [0.6, 1.5, 2.6], 1.4); } }
+      /* A heart of light over your head, and small ones that fly off. */
+      if (id === 'hearts' && t > 0.35) {
+        const k = Math.min(1, (t - 0.35) * 2.5, (CS.actTime(id) - t) * 2.5), beat = 1 + 0.12 * Math.max(0, Math.sin(t * 7.2)), yaw = p.yaw || 0, rx = Math.cos(yaw), rz = -Math.sin(yaw), at = up + 2.3;
+        for (let i = 0; i < 28; i++) { const a = (i / 28) * 6.283, hx = 16 * Math.sin(a) ** 3, hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a), s = 0.021 * beat * k; this.fx.glow(p.x + rx * hx * s, at + hy * s, p.z + rz * hx * s, 0.26, [2.8, 0.25, 0.7], 0.8 * k); }
+        this.fx.glow(p.x, at, p.z, 1.9, [1.6, 0.15, 0.45], 0.3 * k);
+        if (Math.random() < 0.25) { const a = Math.random() * 6.28; this.fx.spark(p.x + Math.sin(a) * 0.6, up + 0.8 + Math.random(), p.z + Math.cos(a) * 0.6, [0, 1, 0], 1, [2.6, 0.3, 0.8], 1.3); }
+      }
+      /* Lightning comes down whenever the arms do. */
+      if (id === 'thunder' && t > 0.5 && t < 4.7 && ((t - 0.5) / 1.1) % 1 > 0.62 && (p.shell || 0) < this.game.time) {
+        p.shell = this.game.time + 0.7;
+        const a = Math.random() * 6.28, gx = p.x + Math.sin(a) * 1.5, gz = p.z + Math.cos(a) * 1.5, blue = [1.5, 2.2, 3.6];
+        for (let bolt = 0; bolt < 3; bolt++) {
+          let from = [gx + (Math.random() - 0.5) * 2, up + 9, gz + (Math.random() - 0.5) * 2];
+          for (let i = 1; i <= 7; i++) { const u = i / 7, w = i === 7 ? 0 : 0.9, to = [from[0] + (gx - from[0]) * u + (Math.random() - 0.5) * w, up + 9 * (1 - u) + 0.03, from[2] + (gz - from[2]) * u + (Math.random() - 0.5) * w]; this.fx.beam(from, to, blue); from = to; }
+        }
+        this.fx.spark(gx, up + 0.1, gz, [0, 1, 0], 14, blue, 5); this.fx.glow(gx, up + 0.4, gz, 3.4, blue, 0.7);
+        this.sound.play('zap', { x: p.x, z: p.z, vol: 0.7, rate: 0.6 }); this.sound.play('slam', { x: p.x, z: p.z, vol: 0.7 });
+      }
       return { id, t };
     }
     on_revive() { this.sound.play('heal', { vol: 0.9 }); }

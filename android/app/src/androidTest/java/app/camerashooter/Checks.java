@@ -66,7 +66,7 @@ public class Checks extends Instrumentation {
             @Override public Map<String, String> getRequestHeaders() { return Collections.emptyMap(); }
         };
     }
-    private WebResourceResponse get(String url) { return Files.answer(app.getAssets(), Uri.parse(url)); }
+    private WebResourceResponse get(String url) { return Files.answer(new Updates(new java.io.File(app.getCacheDir(), "no-game"), path -> app.getAssets().open("www/" + path), "https://example.com/"), Uri.parse(url)); }
 
     @Override public void onStart() {
         Context phone = getTargetContext();

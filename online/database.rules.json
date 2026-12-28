@@ -98,9 +98,11 @@
         ".read": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
         ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/)",
         "$gun": {
-          ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true || (root.child('staff/on').val() !== false && root.child('staff/admins').child(auth.token.email.replace('@camera-shooter.example.com', '')).child('k').val() === 'ADMIN-KEY' && !root.child('staff/barred').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))",
-          ".validate": "$gun.matches(/^[a-z]{2,14}$/) && newData.hasChildren(['by', 't'])",
+          ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true || ($gun.matches(/^[a-z]{2,14}$/) && !newData.child('b').exists() && root.child('staff/on').val() !== false && root.child('staff/admins').child(auth.token.email.replace('@camera-shooter.example.com', '')).child('k').val() === 'ADMIN-KEY' && !root.child('staff/barred').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))",
+          ".validate": "$gun.matches(/^([a-z]{2,14}|[egjpu]-[a-z]{2,14}|c-[a-z0-9]{6})$/) && newData.hasChildren(['by', 't']) && $gun.beginsWith('c-') === newData.child('n').exists()",
           "by": { ".validate": "newData.isString() && auth.token.email === newData.val() + '@camera-shooter.example.com'" },
+          "n": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 1000000" },
+          "b": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
           "t": { ".validate": "newData.val() === now" },
           "$other": { ".validate": false }
         }

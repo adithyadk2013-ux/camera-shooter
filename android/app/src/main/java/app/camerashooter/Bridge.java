@@ -1,6 +1,5 @@
 package app.camerashooter;
 
-import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -11,11 +10,16 @@ import android.os.Vibrator;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
 
-/** The three things the game asks Android for. In the page it is called CSAndroid. */
+/** The things the game asks Android for. In the page it is called CSAndroid. */
 final class Bridge {
-    private final Activity app;
+    private final MainActivity app;
 
-    Bridge(Activity app) { this.app = app; }
+    Bridge(MainActivity app) { this.app = app; }
+
+    /** The game is up. Then: is there a newer one? And: open that one now. */
+    @JavascriptInterface public void started() { app.updates.started(); }
+    @JavascriptInterface public void look() { app.look(); }
+    @JavascriptInterface public void renew() { app.runOnUiThread(app::renew); }
 
     @JavascriptInterface
     @SuppressWarnings("deprecation")

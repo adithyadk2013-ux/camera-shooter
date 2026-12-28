@@ -26,7 +26,7 @@
     b.dispose();
   };
   /* The moment that shows best what an emote is. */
-  const BEST = { wave: 1, clap: 0.95, thumbs: 0.8, shrug: 0.9, bow: 1.1, cheer: 0.8, salute: 1, bounce: 0.6, strong: 0.6, chicken: 1, robot: 1.2, twirl: 1.2, flip: 0.78, moonwalk: 0.7, groove: 0.9, headspin: 1.6, sparks: 1.1, float: 2 };
+  const BEST = { wave: 1, clap: 0.95, thumbs: 0.8, shrug: 0.9, bow: 1.1, cheer: 0.8, salute: 1, bounce: 0.6, strong: 0.6, chicken: 1, robot: 1.2, twirl: 1.2, flip: 0.78, moonwalk: 0.7, groove: 0.9, headspin: 1.6, sparks: 1.1, float: 2, point: 1, facepalm: 1.2, laugh: 1, dab: 0.5, guitar: 1.3, pushups: 1.2, floss: 0.72, kick: 0.78, cartwheel: 0.6, kicks: 0.6, rat: 1.2, hearts: 1.5, thunder: 0.9 };
 
   (CS.MENU_ADDONS = CS.MENU_ADDONS || []).push({
     emotePics(list) {

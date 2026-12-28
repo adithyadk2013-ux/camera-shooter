@@ -7,6 +7,8 @@ require('../web/js/rules.js');
 require('../web/js/teams.js');
 require('../web/js/plans.js');
 require('../web/js/controls.js');
+globalThis.window = globalThis;
+require('../web/js/gifts.js');
 const CS = globalThis.CS;
 
 const LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' }, DT = 1 / 60, STILL = { x: 0, y: 0 };
@@ -228,9 +230,22 @@ test('everything new gets to the account and back, and coins stay the same', () 
   assert.ok(sent.got.every((w) => typeof w === 'string' && w.length < 40), String(sent.got));
   assert.ok(sent.look < 14, 'an older app gets a jacket it knows');
   const full = CS.tidySave({ own: CS.GOODS.map((g) => g.id), cuts: Object.fromEntries(CS.GOODS.map((g) => [g.id, 3])), gift: { d: CS.today(), n: 9999 }, more: Object.fromEntries(CS.COUNTED.map((k) => [k, 1e7])) }), all = CS.packSave(full);
-  assert.ok(all.got.filter((w) => /^[~+=]/.test(w)).every((w) => w.length < 40));
+  assert.ok(all.got.filter((w) => /^[~+=*]/.test(w)).every((w) => w.length < 40));
   assert.deepEqual(CS.tidySave(all).cuts, full.cuts); assert.equal(CS.tidySave(all).own.length, CS.GOODS.length);
   assert.ok(JSON.stringify(all).length < 3000, 'it fits into an account: ' + JSON.stringify(all).length);
+});
+test('what came with 2.7.1 gets to the account and back too, also when an older app was used in between', () => {
+  const a = CS.tidySave({ total: { kills: 1000 }, own: ['e-bow', 'p-aurora', 'e-rat', 'e-thunder', 'p-desert'], paint: 'p-aurora', cuts: { 'e-rat': 3, 'e-bow': 1 }, more: { bonus: 90000 }, when: 77 }), sent = JSON.parse(JSON.stringify(CS.packSave(a))), b = CS.tidySave(sent);
+  for (const k of ['own', 'cuts', 'paint', 'more']) assert.deepEqual(b[k], a[k], k);
+  assert.equal(CS.coins(b), CS.coins(a)); assert.ok(sent.got.filter((w) => w[0] === '*').length === 3);
+  /* Version 2.7 carries words it does not know along, but writes the rest anew, with a time of its own when something else was chosen. */
+  const back = CS.tidySave({ ...sent, when: 99 }); assert.equal(back.paint, ''); assert.deepEqual(back.own, a.own);
+  /* Bought more since: there are two words of a kind, and both count. */
+  const more = CS.packSave(CS.tidySave({ own: ['p-zebra'] })), both = CS.tidySave({ ...sent, got: [...more.got, ...sent.got] }); for (const id of [...a.own, 'p-zebra']) assert.ok(both.own.includes(id), id);
+  for (const junk of ['*', '*o', '*oéé', '*c~~~~', '*p', '*p.', '*pzzz.21', '*p0.0', '*x1']) { const s = CS.tidySave({ got: [junk] }); assert.ok(Number.isFinite(CS.coins(s)), junk); assert.equal(s.paint, ''); }
+  /* The order of what travels never changes. */
+  assert.deepEqual(CS.GOODS.slice(34, 56).map((g) => g.id).join(), 'e-thumbs,e-shrug,e-bow,e-cheer,e-salute,e-bounce,e-strong,e-chicken,e-robot,e-twirl,e-flip,e-moonwalk,e-groove,e-headspin,e-sparks,e-float,p-tiger,p-galaxy,p-rainbow,j-tiger,j-galaxy,j-rainbow');
+  assert.equal(CS.EMOTES.slice(0, 18).map((e) => e.id).join(), 'wave,clap,thumbs,shrug,bow,cheer,salute,bounce,strong,chicken,robot,twirl,flip,moonwalk,groove,headspin,sparks,float');
 });
 test('two phones: nothing bought is lost, a lower price stays, one gift counts once', () => {
   const a = rich({ when: 9 }), b = rich({ own: ['e-robot'], cuts: { 'e-robot': 3 }, paint: '', look: 0, gift: { d: CS.today(), n: 2 }, when: 4 }), m = CS.mergeSaves(a, b);
@@ -334,4 +349,43 @@ test('the practice range has every gun, targets that come back, and nobody gets 
   const f = g.foes[0]; g.hurtFoe(f, 9999, { weapon: 'rifle', part: 'body', by: 'me', at: [0, 1, 0], dir: [0, 0, -1] }); assert.ok(f.dead);
   run(3); assert.equal(g.foes.filter((q) => !q.dead).length, CS.MAPS.range.targets.length);
   me.hurt(50, {}); assert.equal(me.hp, 100); assert.equal(g.wave, 0);
+});
+
+/* ---------- gifts ---------- */
+test('gifts: what there is to give is there, and every bundle holds only that', () => {
+  assert.equal(new Set(CS.GIFTS).size, CS.GIFTS.length);
+  for (const g of CS.GOODS) assert.ok(CS.GIFTS.includes(g.id), g.id);
+  for (const id of CS.GIFTS) assert.ok(CS.giftName(id).length > 2, id);
+  for (const b of CS.BUNDLES) { assert.ok(b.things.length > 1 && b.name.length <= 20, b.name); assert.equal(new Set(b.things).size, b.things.length); for (const id of b.things) assert.ok(CS.GIFTS.includes(id), `${b.name}: ${id}`); }
+  assert.deepEqual([...CS.BUNDLES.at(-1).things].sort(), [...CS.GIFTS].sort());
+  /* Keys as the rules know them, and what is not one is left out. */
+  const by = 'zoe', t = 5, all = { arx: { by, t }, 'e-flip': { by, t }, 'g-vest': { by, t }, 'u-arx': { by, t }, 'c-abc234': { by, t, n: 700, b: ' Party\u202e  pack ' }, vest: { by, t }, rifle: { by, t }, 'e-nothing': { by, t }, 'c-abc235': { by, t, n: -5 }, 'c-x': { by, t, n: 5 }, bat: null, axe: 3 };
+  assert.deepEqual(CS.readGifts(all).map((q) => q.id || q.coins), ['arx', 'e-flip', 'vest', 'u-arx', 700]);
+  assert.equal(CS.readGifts(all).at(-1).name, 'Party pack');
+  for (const odd of [null, undefined, 'x', 5, [], true]) assert.deepEqual(CS.readGifts(odd), []);
+});
+test('gifts: emotes, jackets, paint, gear, upgrades and coins are yours without paying, and go when they are taken back', () => {
+  const before = CS.tidySave({ total: { kills: 3000 }, own: ['bat', 'e-bow'], parts: { arx: { mag: 1 } } }), coins = CS.coins(before);
+  const now = CS.tidySave({ ...before, given: ['e-flip', 'j-space', 'p-galaxy', 'vest', 'start', 'u-arx', 'arx', 'e-bow', 'rubbish'], present: 1500, look: 12, paint: 'p-galaxy' });
+  assert.equal(now.look, 12); assert.equal(now.paint, 'p-galaxy'); assert.ok(!now.given.includes('rubbish'));
+  assert.equal(CS.coins(now), coins + 1500); assert.deepEqual(now.own, before.own);
+  assert.ok(CS.emotesOf(CS.owned(now)).some((e) => e.id === 'flip')); assert.ok(CS.looksOf(CS.owned(now)).includes(12));
+  assert.deepEqual(CS.owned(now).filter((id) => CS.good(id).kind === 'gear').sort(), ['start', 'vest']);
+  assert.deepEqual(CS.partsWith(now).arx, CS.allParts('arx')); assert.equal(CS.nextPart(now, 'arx', 'mag'), null);
+  for (const gun of CS.TUNED) for (const [part, n] of Object.entries(CS.allParts(gun))) { assert.ok(CS.takes(gun, part)); assert.equal(CS.nextPart({ parts: { [gun]: { [part]: n } } }, gun, part), null); }
+  /* The account keeps what you wear, not the gift itself. */
+  const far = JSON.parse(JSON.stringify(CS.packSave({ ...now, when: 50 })));
+  assert.equal(far.given, undefined); assert.equal(far.present, undefined);
+  const same = CS.mergeSaves({ ...now, when: 40 }, far); assert.equal(same.look, 12); assert.equal(same.paint, 'p-galaxy'); assert.equal(CS.coins(same), coins + 1500); assert.deepEqual(same.parts, { arx: { mag: 1 } });
+  const gone = CS.mergeSaves({ given: [] }, far); assert.notEqual(gone.look, 12); assert.equal(gone.paint, ''); assert.equal(CS.coins(gone), coins); assert.deepEqual(gone.own, before.own); assert.equal(CS.partsWith(gone).arx.mag, 1);
+  /* Coins you spent before they were taken back never leave you below nothing. */
+  assert.equal(CS.coins(CS.tidySave({ ...now, own: ['p-gold', 'j-gold', 'e-float'], present: 0 })), 0);
+  for (const present of [-5, 'x', null, NaN, {}]) assert.equal(CS.tidySave({ present }).present, 0);
+});
+test('gifts: what was given at one moment is one bag', () => {
+  const q = (id, t, more = {}) => ({ key: id, id, coins: 0, by: 'zoe', name: '', t, ...more });
+  const bags = CS.giftBags([q('e-flip', 9, { name: 'Pack' }), q('uzi', 5), q('', 9, { name: 'Pack', coins: 500 }), q('arx', 9, { name: 'Pack' }), q('arx', 9, { name: 'Pack', who: 'ben' })]);
+  assert.equal(bags.length, 3); assert.equal(bags.at(-1).items[0].id, 'uzi');
+  const pack = bags.find((b) => b.name && !b.who); assert.deepEqual(pack.items.map((i) => i.id || i.coins), ['arx', 'e-flip', 500]);
+  assert.equal(CS.giftLine(pack.items), 'ARX, Backflip emote and 500 coins');
 });

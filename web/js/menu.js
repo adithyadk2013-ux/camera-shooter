@@ -26,6 +26,7 @@
     gloves: 'M8 2.500a1.500 1.500 0 0 1 3 0V9h1V3.500a1.500 1.500 0 0 1 3 0V10h1V5.500a1.500 1.500 0 0 1 3 0V15a7 7 0 0 1-7 7c-3 0-4.500-1.500-5.800-3.800L3 13.500c-.9-1.700 1.200-3.200 2.600-1.800L8 14z',
     start: 'M12 1 5 9h4.500v5h5V9H19zM4 16h16v2.500H4zm0 4h16v2.500H4z',
   };
+  CS.gearIcon = (id) => icon(GEAR[id]); CS.coinIcon = () => icon(COIN);
   const PART = {
     scope: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2.400a6.600 6.600 0 1 1 0 13.200 6.600 6.600 0 0 1 0-13.200zM11 1h2v7h-2zm0 15h2v7h-2zM1 11h7v2H1zm15 0h7v2h-7z',
     quiet: 'M1 9h12v6H1zm13-1h3v8h-3zm4 1.500h5v5h-5zM3.500 11v2h1.800v-2zm3.300 0v2h1.800v-2zm3.300 0v2h1.800v-2z',
@@ -110,6 +111,8 @@
         b.dataset.v = id; b.setAttribute('role', 'radio'); maps.append(b);
       }
       this.makerStart();
+      this.presentStart();
+      this.updateStart();
       this.choice(maps, () => app.spot, (v) => { set.world = v; pickPlace(v); this.back(); });
       for (const box of document.querySelectorAll('.places')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }
@@ -131,6 +134,7 @@
       this.keyList();
       this.placer();
       this.staff = new CS.Staff(app);
+      this.staff.giftStart(this);
       this.job = 'today';
       this.tabs($('jobtabs'), [['today', 'Today'], ['unlock', 'New guns'], ...CS.GROUPS, ['awards', 'Awards']], () => this.job, (v) => { this.job = v; this.awards(); });
       this.kindOf = 'today';
@@ -318,6 +322,8 @@
       if (id === 'maps') { $('maplist').lastElementChild.hidden = !CS.device.can('camera'); $('maplist').redraw(); this.madeMaps(); }
       if (id === 'friends') { this.people(); this.app.pals.note(''); this.app.pals.draw(); this.app.pals.tick(true); }
       if (id === 'rescue') this.rescue();
+      this.unwrap();
+      if (this.app.renew) this.app.renew();
       if (id === 'maker') this.maker.open();
       if (['friends', 'teams', 'duel'].includes(id)) this.placeChips();
       if (id === 'lost') $('lostnote').textContent = '';
@@ -399,9 +405,9 @@
       }
     }
     jackets() {
-      const box = $('jackets'), { set } = this.app, coats = $('paints'), mine = CS.GOODS.filter((g) => g.kind === 'paint' && set.own.includes(g.id));
+      const box = $('jackets'), { set } = this.app, coats = $('paints'), mine = CS.GOODS.filter((g) => g.kind === 'paint' && CS.owned(set).includes(g.id));
       box.textContent = coats.textContent = '';
-      CS.JACKETS.forEach((c, i) => { if (!CS.looksOf(set.own).includes(i)) return; const b = make('button'); b.style.background = c; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', 'Colour ' + (i + 1)); b.dataset.v = i; box.append(b); });
+      CS.JACKETS.forEach((c, i) => { if (!CS.looksOf(CS.owned(set)).includes(i)) return; const b = make('button'); b.style.background = c; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', 'Colour ' + (i + 1)); b.dataset.v = i; box.append(b); });
       this.choice(box, () => String(set.look), (v) => { set.look = +v; this.app.save(); this.app.dress(); });
       coats.parentNode.hidden = !mine.length;
       for (const [id, name] of [['', 'None'], ...mine.map((g) => [g.id, g.name])]) { const b = make('button', { textContent: name }); b.dataset.v = id; b.setAttribute('role', 'radio'); coats.append(b); }
@@ -415,8 +421,8 @@
       const { app } = this, { pics } = app;
       if (pics[g.id]) return pics[g.id];
       if (g.kind === 'emote') this.emotePics([g]);
-      if (g.kind === 'paint') for (const p of CS.GOODS.filter((q) => q.kind === 'paint')) pics[p.id] = CS.takePictures(app.renderer, ['rifle'], p.id).rifle;
-      if (g.kind === 'jacket') { const all = CS.GOODS.filter((q) => q.kind === 'jacket'), shots = CS.takeLooks(app.renderer, all.map((q) => q.look)); for (const j of all) pics[j.id] = shots[j.look]; }
+      if (g.kind === 'paint') pics[g.id] = CS.takePictures(app.renderer, ['rifle'], g.id).rifle;
+      if (g.kind === 'jacket') pics[g.id] = CS.takeLooks(app.renderer, [g.look])[g.look];
       app.fit();
       return pics[g.id];
     }
@@ -431,7 +437,7 @@
       if (this.kindOf === 'today') { $('shopnote').textContent = this.today(box, cash); return; }
       if (this.kindOf === 'emote') { this.emotes(box); return; }
       /* Some paints and jackets are only for sale on some days. */
-      for (const g of CS.GOODS.filter((q) => q.kind === this.kindOf && (set.own.includes(q.id) || CS.offerOf(q).open))) box.append(this.card(g));
+      for (const g of CS.GOODS.filter((q) => q.kind === this.kindOf && (CS.owned(set).includes(q.id) || CS.offerOf(q).open))) box.append(this.card(g));
     }
     /* One thing in the shop. */
     card(g, day = CS.today()) {
@@ -462,7 +468,7 @@
     parts(box, coins) {
       const { app } = this, { set, pics } = app, mine = CS.openGuns(app.progress()), guns = CS.TUNED.filter((id) => !CS.locked(id) || mine.includes(id)), row = $('benchrow');
       if (!guns.includes(this.bench)) this.bench = set.loadout.primary;
-      const gun = this.bench, on = set.parts[gun] || {}, off = set.off[gun] || [], w = CS.WEAPONS[gun];
+      const gun = this.bench, on = CS.partsWith(set)[gun] || {}, off = set.off[gun] || [], w = CS.WEAPONS[gun];
       row.textContent = '';
       for (const id of guns) { const b = make('button', {}, make('img', { src: pics[id], alt: '' }), make('span', { textContent: CS.WEAPONS[id].name })); b.dataset.v = id; b.setAttribute('role', 'radio'); row.append(b); }
       this.choice(row, () => this.bench, (v) => { this.bench = v; this.asking = null; this.shop(); });

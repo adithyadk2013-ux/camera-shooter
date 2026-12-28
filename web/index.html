@@ -192,6 +192,7 @@
     <div class="padbox"><h3>Game controller</h3>
       <p class="note" id="padnote" role="status"></p>
       <dl id="padlist" hidden></dl></div>
+    <div id="version" class="go"><p class="note"><b id="versionname"></b><span id="versionnote" role="status"></span></p><button id="versionlook" type="button" hidden>Look for an update</button></div>
     <div id="staffdoors" class="go" hidden><button id="adminbar" type="button">Admin</button><button id="superbar" type="button" hidden>Super admin</button></div>
   </section>
 
@@ -213,7 +214,10 @@
       <input id="findplayer" type="text" maxlength="12" placeholder="Find a player or type a username" aria-label="Find a player or type a username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <div id="playerlist" role="group" aria-label="Players"></div>
       <p class="note" id="noplayer" hidden>No player with that name yet. Type the whole username to add it.</p></div>
-    <div><h3>Which guns?</h3><div id="gunlist" role="group" aria-label="Guns"></div></div>
+    <div><h3 id="givewhat">Which guns?</h3><div class="pick" id="givekinds" role="radiogroup" aria-label="Kind of gift" hidden></div>
+      <div id="gunlist" role="group" aria-labelledby="givewhat"></div>
+      <div id="coinbox" hidden><div id="coinpick" role="group" aria-label="How many coins"></div><label class="field"><span>Or type how many</span><input id="coinsum" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="0"></label></div></div>
+    <div id="basket" hidden><h3>In this gift</h3><div id="basketlist"></div><input id="bundlename" type="text" maxlength="20" placeholder="Name of the bundle (if you like)" aria-label="Name of the bundle" autocomplete="off" spellcheck="false"></div>
     <div id="givebar"><button id="give" class="main" disabled>Choose a player</button><p class="note" id="givenote" role="status"></p></div>
     <div id="gifthead" hidden><h3>Given so far</h3><ul id="giftlist" class="rows"></ul></div>
   </section>
@@ -222,7 +226,7 @@
     <header><h2>Super admin</h2><button class="back">Done</button></header>
     <label class="field"><span>The admin bar is on for other admins</span><input id="barswitch" type="checkbox"></label>
     <div><h3>Admins</h3><ul id="adminlist" class="rows"></ul><p class="note" id="bossnote" role="status"></p></div>
-    <button id="toadmin">Give guns to players</button>
+    <button id="toadmin">Give gifts to players</button>
     <div id="eventbox"><h3>Events for everybody</h3><div class="pick" id="eventtime" role="radiogroup" aria-label="For how long"></div><ul id="eventlist" class="rows"></ul><p class="note" id="eventnote" role="status"></p></div>
     <div id="mapbox"><h3>Map maker</h3><ul id="mymaps" class="rows"></ul><p class="note" id="mapnote" role="status"></p><div class="go"><button id="oldmap" class="main" hidden>Go on with your last map</button><button id="newmap">Build a new map</button></div></div>
     <div id="chiefs"><h3>Super admins</h3><ul id="chieflist" class="rows"></ul>
@@ -353,6 +357,7 @@
 </main>
 
 <div id="asked" role="alertdialog" aria-labelledby="askedline" hidden><p id="askedline"></p><div class="go"><button id="yes" class="main">Accept</button><button id="no">Not now</button></div></div>
+<div id="present" role="dialog" aria-labelledby="presentname" hidden><div><h2 id="presentname"></h2><p id="presentby"></p><ul id="presentlist"></ul><button id="presentok" class="main">Thank you!</button></div></div>
 <div id="call" role="alertdialog" aria-labelledby="callline" hidden><span id="callline"></span><button id="callyes" class="main">Join</button><button id="callno">Not now</button></div>
 <div id="toast" aria-live="polite"></div>
 <div id="load"><p>Camera Shooter</p><div><i></i></div><span id="loadnote">Loading</span></div>
@@ -392,6 +397,8 @@
 <script src="js/rescue.js"></script>
 <script src="js/events.js"></script>
 <script src="js/friends.js"></script>
+<script src="js/gifts.js"></script>
+<script src="js/update.js"></script>
 <script src="js/maker.js"></script>
 <script src="js/menu.js"></script>
 <script src="js/wheel.js"></script>

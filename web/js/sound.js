@@ -138,6 +138,10 @@
     tune1: [2.4, (o, n, r) => { tune(o, r, 0.15, [57, 0, 64, 0, 60, 57, 0, 64, 55, 0, 62, 0, 59, 55, 62, 67], 'square'); beat(o, r, 0.15, 'x.o.x.o.x.o.x.oo'); }],
     tune2: [2.4, (o, n, r) => { tune(o, r, 0.15, [42, 0, 0, 42, 45, 0, 42, 0, 40, 0, 0, 40, 47, 45, 0, 40], 'saw'); beat(o, r, 0.15, 'x..xo..xx..xo.xo'); }],
     tune3: [2.4, (o, n, r) => { tune(o, r, 0.1, [69, 0, 69, 72, 0, 0, 64, 0, 69, 0, 76, 0, 74, 72, 0, 0, 67, 0, 67, 71, 0, 0, 62, 0], 'square'); beat(o, r, 0.2, 'x.ox.xo.x.oo'); }],
+    laugh: [1.4, (o, n, r) => { for (let i = 0; i < 6; i++) { tone(o, r, { from: i * 0.2, len: 0.14, a: 262 - i * 13, b: 196 - i * 9, bend: 12, shape: 13, vol: 0.55, kind: 'saw' }); tone(o, r, { from: i * 0.2, len: 0.13, a: 780 - i * 26, b: 640, shape: 17, vol: 0.28 }); wind(o, r, { from: i * 0.2 - (i ? 0.02 : 0), len: 0.08, a: 2300, low: 800, shape: 42, vol: 0.5 }); } }],
+    riff: [2.4, (o, n, r) => { tune(o, r, 0.15, [45, 0, 45, 48, 0, 45, 50, 0, 51, 50, 48, 0, 45, 43, 45, 0], 'saw'); crush(o, 2.6); beat(o, r, 0.15, 'x.o.x.o.x.o.x.oo'); }],
+    /* A little tune of squeaks. */
+    squeaks: [1.92, (o, n, r) => { tune(o, r, 0.12, [45, 0, 52, 0, 45, 0, 52, 53, 45, 0, 52, 0, 43, 0, 50, 47], 'square'); beat(o, r, 0.12, 'x.o.x.o.x.o.x.oo'); [[0, 1500], [2, 1500], [4, 1780], [7, 1340], [8, 1500], [10, 1500], [12, 2000], [14, 1780]].forEach(([i, f]) => tone(o, r, { from: i * 0.12, len: 0.1, a: f * 0.82, b: f * 1.12, bend: 9, shape: 17, vol: 0.32 })); }],
     beep: [0.22, (o, n, r) => { tone(o, r, { len: 0.2, a: 660, shape: 13, vol: 0.9 }); tone(o, r, { len: 0.2, a: 1320, shape: 18, vol: 0.25 }); }],
     sand1: [0.2, (o, n, r) => { wind(o, r, { len: 0.17, a: 2300, b: 620, low: 260, shape: 17, vol: 1, rise: 0.02 }); tone(o, r, { len: 0.07, a: 110, b: 60, shape: 34, vol: 0.4 }); }],
     sand2: [0.2, (o, n, r) => { wind(o, r, { len: 0.17, a: 1900, b: 540, low: 230, shape: 18, vol: 1, rise: 0.024 }); tone(o, r, { len: 0.07, a: 98, b: 55, shape: 34, vol: 0.4 }); }],

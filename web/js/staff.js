@@ -1,5 +1,5 @@
 /* Camera Shooter - the admin bar and the super admin bar, at the bottom of Settings.
-   An admin gives guns to players. The super admin sees who the admins are, takes their access away or gives it
+   An admin gives guns to players, a super admin anything (gifts.js). The super admin sees who the admins are, takes their access away or gives it
    back, bans players, and switches the whole admin bar on and off. One account is the owner, and only the owner
    adds more super admins. Firebase checks the passwords and who may do what
    (online/database.rules.json), so nothing here can be opened by changing the page.                          */
@@ -10,13 +10,13 @@
   const refused = (e) => e.status === 401 || e.status === 403, many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
   const PROBLEM = 'That did not work. Check your internet and try again.', NAME = /^[a-z0-9_]{3,12}$/;
   const SCREEN = { admin: 'admin', boss: 'chief' };
-  const GIVE = CS.WEAPON_IDS.filter((id) => CS.locked(id) && !CS.WEAPONS[id].hidden);
 
   CS.Staff = class Staff {
     constructor(app) {
       this.app = app;
       this.want = 'admin';
       this.rank = { key: '', kind: '' };
+      this.kind = 'bundle';
       this.shut();
       const click = (id, fn) => $(id).addEventListener('click', () => { app.sound.wake(); app.menu.tap(); fn(); });
       $('staffdoors').hidden = !app.account.on;
@@ -34,7 +34,7 @@
     }
     get account() { return this.app.account; }
     /* Which bars are open, until the game is closed or somebody else logs in. */
-    shut() { this.open = { key: '', admin: false, boss: false }; this.picked = new Set(); this.guns = new Set(); this.people = new Map(); this.gifts = {}; }
+    shut() { this.open = { key: '', admin: false, boss: false }; this.picked = new Set(); this.emptied(); this.people = new Map(); this.gifts = {}; }
     can(kind) { if (this.open.key !== this.account.key) { this.shut(); this.open.key = this.account.key; } return Boolean(this.account.key) && (this.open[kind] || (kind === 'admin' && this.open.boss)); }
 
     /* Only super admins get to see that button. Firebase says who they are. owner: the one with the password. chief: added by the owner. */
@@ -108,7 +108,7 @@
       if (['admin', 'chief'].includes(this.app.menu.at)) this.app.menu.back();
     }
 
-    /* ---------- giving guns ---------- */
+    /* ---------- giving: see gifts.js ---------- */
     async admin() {
       if (!this.can('admin')) { this.app.menu.show('staff'); return; }
       const note = $('givenote'), { account: a } = this;
@@ -139,50 +139,7 @@
       $('noplayer').hidden = rows.length > 0;
       this.button();
     }
-    armory() {
-      const { pics } = this.app;
-      $('gunlist').replaceChildren(...GIVE.map((id) => {
-        const b = make('button', { type: 'button' }, make('img', { src: pics[id], alt: '' }), make('span', { textContent: CS.WEAPONS[id].name }));
-        b.setAttribute('aria-pressed', this.guns.has(id));
-        b.addEventListener('click', () => { this.app.menu.tap(); if (this.guns.has(id)) this.guns.delete(id); else this.guns.add(id); b.setAttribute('aria-pressed', this.guns.has(id)); this.button(); });
-        return b;
-      }));
-    }
-    button() {
-      const p = this.picked.size, g = this.guns.size, go = $('give');
-      go.disabled = !p || !g || Boolean(this.busy);
-      go.textContent = !p ? 'Choose a player' : !g ? 'Choose a gun' : `Give ${many(g, 'gun')} to ${p === 1 ? this.nameOf([...this.picked][0]) : many(p, 'player')}`;
-    }
     nameOf(k) { const p = this.people.get(k); return p ? p.name : k; }
-    async give() {
-      const { account: a } = this, note = $('givenote'), all = {}, by = a.key;
-      for (const k of this.picked) for (const id of this.guns) if (!(this.gifts[k] || {})[id]) all[`${k}/${id}`] = { by, t: NOW };
-      const n = Object.keys(all).length;
-      if (!n) { note.textContent = 'They have that already.'; return; }
-      this.busy = true; this.button();
-      try {
-        await a.ask('gifts', { method: 'PATCH', body: all });
-        for (const at of Object.keys(all)) { const [k, id] = at.split('/'); this.gifts[k] = { ...this.gifts[k], [id]: { by, t: Date.now() } }; }
-        note.textContent = `Done. ${this.picked.size === 1 ? this.nameOf([...this.picked][0]) + ' gets it' : 'They get it'} within a minute, or the next time they open the game.`;
-        this.picked.clear(); this.guns.clear();
-        this.armory(); this.names(); this.given();
-        if (all[Object.keys(all).find((at) => at.startsWith(by + '/'))]) a.gifts();
-      } catch (e) { await this.fail(e, note); } finally { this.busy = false; this.button(); }
-    }
-    /* What was given so far, with a way back. */
-    given() {
-      const rows = Object.entries(this.gifts).flatMap(([k, on]) => Object.entries(on || {}).filter(([id]) => CS.WEAPONS[id]).map(([id, q]) => ({ k, id, by: String(q.by), t: +q.t || 0 }))).sort((x, y) => y.t - x.t);
-      $('giftlist').replaceChildren(...rows.slice(0, 200).map(({ k, id, by }) => {
-        const b = make('button', { type: 'button', textContent: 'Take back' });
-        b.setAttribute('aria-label', `Take the ${CS.WEAPONS[id].name} back from ${this.nameOf(k)}`);
-        b.addEventListener('click', async () => {
-          this.app.menu.tap(); b.disabled = true;
-          try { await this.account.ask(`gifts/${k}/${id}`, { method: 'DELETE' }); delete this.gifts[k][id]; this.given(); if (k === this.account.key) this.account.gifts(); } catch (e) { b.disabled = false; this.fail(e, $('givenote')); }
-        });
-        return make('li', {}, make('b', { textContent: this.nameOf(k) }), make('span', { textContent: `${CS.WEAPONS[id].name}, from ${this.nameOf(by)}` }), b);
-      }));
-      $('gifthead').hidden = !rows.length;
-    }
 
     /* ---------- the super admin ---------- */
     async boss() {
@@ -234,7 +191,7 @@
         return row(k, 'Super admin', b);
       }));
       $('findchief').hidden = !mine;
-      $('chiefinfo').textContent = mine ? 'Super admins you add can ban, unban, give guns and take admin access away. They need no password. Only you can add or remove them, and only you can give admin access back.' : `Only ${this.nameOf(owner)} can add or remove super admins, and give admin access back.`;
+      $('chiefinfo').textContent = mine ? 'Super admins you add can ban, unban, give gifts, build maps and take admin access away. They need no password. Only you can add or remove them, and only you can give admin access back.' : `Only ${this.nameOf(owner)} can add or remove super admins, and give admin access back.`;
       this.pick();
     }
     /* Only accounts that are really there, so nobody can grab a name you typed wrong. */

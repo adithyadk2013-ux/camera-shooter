@@ -113,6 +113,26 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     await no(ann, 'PUT', 'gifts/ben/uzi', gift('ann_7')); await yes(zoe, 'PUT', 'gifts/ben/uzi', gift('zoe')); await no(ann, 'PUT', 'staff/on', true);
     await yes(zoe, 'PUT', 'staff/on', true); await yes(ann, 'PUT', 'gifts/ben/uzi', gift('ann_7'));
   });
+  await t.test('a super admin gives anything, other admins only guns', async () => {
+    const THINGS = ['e-flip', 'j-space', 'p-lava', 'g-vest', 'u-raygun'], of = (by, more) => ({ ...gift(by), ...more });
+    for (const id of THINGS) { await no(ann, 'PUT', 'gifts/ben/' + id, gift('ann_7')); await yes(zoe, 'PUT', 'gifts/ben/' + id, gift('zoe')); await no(ann, 'DELETE', 'gifts/ben/' + id); }
+    for (const who of [ben, guest, null, max]) for (const id of ['e-flip', 'c-abc234']) { await no(who, 'PUT', 'gifts/ben/' + id, of('ben', id[0] === 'c' ? { n: 100 } : {})); await no(who, 'DELETE', 'gifts/ben/' + id); }
+    /* Coins have a number of their own, and an end. */
+    await yes(zoe, 'PUT', 'gifts/ben/c-abc234', of('zoe', { n: 5000 })); await no(ann, 'PUT', 'gifts/ben/c-abc235', of('ann_7', { n: 5 })); await no(ann, 'PUT', 'gifts/ben/c-abc234', of('ann_7', { n: 5 }));
+    for (const n of [0, -5, 1.5, 1000001, '100', null, true]) await no(zoe, 'PUT', 'gifts/ben/c-abc236', of('zoe', { n }));
+    await no(zoe, 'PUT', 'gifts/ben/uzi', of('zoe', { n: 5 })); await no(zoe, 'PUT', 'gifts/ben/e-flip', of('zoe', { n: 5 }));
+    for (const id of ['x-flip', 'e-', 'e-Flip', 'e-flip2', 'c-abc', 'c-ABC234', '-flip', 'e-flip-flip']) await no(zoe, 'PUT', 'gifts/ben/' + id, gift('zoe'));
+    /* A bundle: all at once, under one name. */
+    const all = { by: 'zoe', t: NOW, b: 'Party pack' };
+    await yes(zoe, 'PATCH', 'gifts', { 'ben/arx': all, 'ben/e-robot': all, 'ben/j-neon': all, 'ben/c-qrs567': { ...all, n: 1000 }, 'max/e-robot': all });
+    await yes(ben, 'GET', 'gifts/ben'); await no(ben, 'GET', 'gifts/max');
+    for (const b of ['', 'x'.repeat(21), 5]) await no(zoe, 'PUT', 'gifts/ben/arx', of('zoe', { b }));
+    await no(ann, 'PUT', 'gifts/ben/arx', of('ann_7', { b: 'Party pack' })); await no(ann, 'PATCH', 'gifts', { 'ben/minigun': gift('ann_7'), 'ben/e-twirl': gift('ann_7') });
+    await no(zoe, 'PUT', 'gifts/ben/arx', of('ann_7', { b: 'Party pack' })); await no(zoe, 'PUT', 'gifts/ben/arx', { ...all, more: 1 });
+    /* The ones a super admin added may do the same, until they are taken off the list. */
+    await yes(zoe, 'PUT', 'staff/chiefs/max', true); await yes(max, 'PUT', 'gifts/ben/e-bow', of('max', { b: 'Hello' })); await yes(zoe, 'DELETE', 'staff/chiefs/max'); await no(max, 'PUT', 'gifts/ben/e-shrug', gift('max'));
+    await yes(zoe, 'PATCH', 'gifts', { 'ben/e-robot': null, 'ben/j-neon': null, 'ben/c-qrs567': null, 'max/e-robot': null, 'ben/e-bow': null, 'ben/c-abc234': null, 'ben/arx': gift('zoe') });
+  });
   await t.test('the list of players has everybody under their own name', async () => {
     await yes(ben, 'PUT', 'people/ben', { n: 'Ben', t: NOW }); await no(ben, 'PUT', 'people/ben', { n: 'Zoe', t: NOW }); await no(ben, 'PUT', 'people/zoe', { n: 'Zoe', t: NOW });
     await no(guest, 'PUT', 'people/guest12', { n: 'Guest12', t: NOW }); await no(ben, 'DELETE', 'people/ben'); await no(ben, 'PUT', 'people/ben', { n: 'Ben', t: NOW, x: 1 });

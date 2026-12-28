@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '2.7';
+  CS.VERSION = '2.7.1';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -134,6 +134,12 @@
     { id: 'robot', name: 'Robot', tier: 'epic', price: 2500, time: 5 }, { id: 'twirl', name: 'Twirl', tier: 'epic', price: 3000, time: 3 }, { id: 'flip', name: 'Backflip', tier: 'epic', price: 3500, time: 1.7 },
     { id: 'moonwalk', name: 'Moonwalk', tier: 'legendary', price: 7000, time: 5 }, { id: 'groove', name: 'Zombie dance', tier: 'legendary', price: 8000, time: 6 }, { id: 'headspin', name: 'Headspin', tier: 'legendary', price: 9000, time: 4 },
     { id: 'sparks', name: 'Fireworks', tier: 'mythic', price: 18000, time: 5 }, { id: 'float', name: 'Floating', tier: 'mythic', price: 25000, time: 6 },
+    /* From here on they came with version 2.7.1. */
+    { id: 'point', name: 'Point', tier: 'common', price: 200, time: 2.2 }, { id: 'facepalm', name: 'Facepalm', tier: 'common', price: 300, time: 2.6 },
+    { id: 'laugh', name: 'Laugh', tier: 'rare', price: 800, time: 3 }, { id: 'dab', name: 'Dab', tier: 'rare', price: 1000, time: 3 }, { id: 'guitar', name: 'Air guitar', tier: 'rare', price: 1400, time: 5 },
+    { id: 'pushups', name: 'Push-ups', tier: 'epic', price: 2800, time: 5 }, { id: 'floss', name: 'Floss', tier: 'epic', price: 3200, time: 5 }, { id: 'kick', name: 'Spin kick', tier: 'epic', price: 3600, time: 1.8 },
+    { id: 'cartwheel', name: 'Cartwheel', tier: 'legendary', price: 7500, time: 3.2 }, { id: 'rat', name: 'Rat dance', tier: 'legendary', price: 8000, time: 6 }, { id: 'kicks', name: 'Kick dance', tier: 'legendary', price: 8500, time: 5 },
+    { id: 'hearts', name: 'Big heart', tier: 'mythic', price: 16000, time: 5 }, { id: 'thunder', name: 'Thunder', tier: 'mythic', price: 22000, time: 5 },
   ];
   /* Quick signals: no typing, only these. place: it marks the spot you are looking at. */
   CS.SIGNALS = [{ id: 'help', name: 'Help me!' }, { id: 'go', name: 'Go there!', place: true }, { id: 'follow', name: 'Follow me!' }, { id: 'wait', name: 'Wait!' }, { id: 'nice', name: 'Nice one!' }, { id: 'thanks', name: 'Thank you!' }];

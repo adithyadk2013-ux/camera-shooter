@@ -35,9 +35,9 @@
       this.dress();
     }
     /* What belongs to the player, not the phone. A guest's is kept with the settings, an account's by itself. */
-    progress() { const { best, total, tally, more, own, given, paint, look, loadout, parts, daily, cuts, gift } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, more, own, given, paint, look, loadout, parts, daily, cuts, gift, got: this.got })); }
+    progress() { const { best, total, tally, more, own, given, present, paint, look, loadout, parts, daily, cuts, gift } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, more, own, given, present, paint, look, loadout, parts, daily, cuts, gift, got: this.got })); }
     /* What is on your guns: every part you bought, less the ones you took off on this phone. */
-    get parts() { const { parts, off } = this.set; return Object.fromEntries(Object.entries(parts).map(([id, on]) => [id, Object.fromEntries(Object.entries(on).filter(([k]) => !(off[id] || []).includes(k)))])); }
+    get parts() { const { off } = this.set, parts = CS.partsWith(this.set); return Object.fromEntries(Object.entries(parts).map(([id, on]) => [id, Object.fromEntries(Object.entries(on).filter(([k]) => !(off[id] || []).includes(k)))])); }
     wearing(p) {
       const { got, when, ...rest } = CS.tidySave(p);
       Object.assign(this.set, rest);
@@ -125,8 +125,8 @@
         const alone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
         addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); b.hidden = false; b.onclick = async () => { b.hidden = true; e.prompt(); }; });
         if (!alone && /iphone|ipad/i.test(navigator.userAgent)) { b.hidden = false; b.onclick = () => this.menu.toast('In Safari, tap Share, then Add to Home Screen.'); }
-        if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
       }
+      this.watchUpdates();
     }
     sensorNote() { $('sensornote').textContent = device.kind === 'claude' && !device.can('motion') ? "Claude's phone app does not let pages use the camera or motion. Open this page in your phone's browser for those." : ''; }
 
@@ -352,7 +352,7 @@
 
       const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS, kind: opt.kind, size: opt.size, twist: opt.mode === 'range' ? '' : this.twist });
       if (!this.rows) this.missions();
-      const range = opt.mode === 'range', mine = this.progress(), load = { ...this.set.loadout, earned: range ? Object.keys(CS.WEAPONS) : CS.openGuns(mine), gear: mine.own.filter((id) => CS.good(id).kind === 'gear'), parts: this.parts };
+      const range = opt.mode === 'range', mine = this.progress(), load = { ...this.set.loadout, earned: range ? Object.keys(CS.WEAPONS) : CS.openGuns(mine), gear: CS.owned(mine).filter((id) => CS.good(id).kind === 'gear'), parts: this.parts };
       if (opt.mode !== 'survival') load.utility = 'grenade';
       if (range && (CS.WEAPONS[opt.trying] || {}).slot === 'utility') load.utility = opt.trying;
       const me = new CS.Player(game, load, this.net.myId || 'me', this.name);
@@ -390,7 +390,7 @@
       this.hud.shown = {};
       this.hints();
       this.uncover();
-      if (opt.mode === 'survival' && mine.own.includes('start')) setTimeout(() => { if (this.game === game && !this.offer && game.phase === 'rest' && !game.wave && this.playing) this.offerPerks(); }, 900);
+      if (opt.mode === 'survival' && CS.owned(mine).includes('start')) setTimeout(() => { if (this.game === game && !this.offer && game.phase === 'rest' && !game.wave && this.playing) this.offerPerks(); }, 900);
       if (!this.training) this.set.total.games++;
       this.day('games');
       this.save();
@@ -606,19 +606,6 @@
       if (this.account.banned) { this.seeking = null; if (!this.idle) await this.exit(); await this.closeRoom(); } else this.menu.toast('You can play again');
       this.menu.trail = [];
       this.menu.show('home');
-    }
-    /* What the admins gave this account: { gun: { by } }. A gun that is taken back is gone from the next game on. */
-    gifts(all) {
-      const { set, me } = this, was = set.given, given = CS.WEAPON_IDS.filter((id) => all[id] && CS.locked(id));
-      if (given.length === was.length && given.every((id) => was.includes(id))) return;
-      const had = CS.openGuns(this.progress()), news = given.filter((id) => !had.includes(id));
-      this.wearing({ ...this.progress(), given });
-      this.save();
-      if (!news.length) return;
-      const what = news.length > 2 ? `${news.length} new guns` : news.map((id) => CS.WEAPONS[id].name).join(' and '), by = String(all[news[0]].by || '').slice(0, 12), line = by && by !== this.account.key ? 'A gift from ' + by : 'A gift';
-      if (this.idle || !me) this.menu.toast(`${line}: ${what}`);
-      else { if (!this.ended) { news.forEach((id) => me.own(id)); this.hands(); } this.hud.banner(what, line + ', yours in every game mode', 4.5); }
-      this.sound.play('award', { vol: 1 });
     }
     /* A new gun, ready to use in the very same game. */
     unlock(id) {

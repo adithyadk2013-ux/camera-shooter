@@ -27,10 +27,17 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.TextView;
+import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** A full-screen window around the game. The game's own files are inside the app, in assets/www. */
+/** A full-screen window around the game. The game's own files are inside the app, in assets/www, and Updates keeps them new. */
 public class MainActivity extends Activity {
     static final int ASK_CAMERA = 1;
+    static final String SITE = "https://adithyadk2013-ux.github.io/camera-shooter/";
+    Updates updates;
+    private final ExecutorService fetcher = Executors.newSingleThreadExecutor();
     WebView web;
     /** The game is waiting for the camera while Android asks the player. */
     PermissionRequest waiting;
@@ -53,6 +60,7 @@ public class MainActivity extends Activity {
         }
         InputManager plugs = (InputManager) getSystemService(INPUT_SERVICE);
         if (plugs != null) plugs.registerInputDeviceListener(unplugged, null);
+        updates = new Updates(new File(getNoBackupFilesDir(), "game"), path -> getAssets().open("www/" + path), SITE);
         open();
     }
 
@@ -103,9 +111,28 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Pages());
         web.setWebChromeClient(new Asks());
         setContentView(web);
+        updates.choose();
         web.loadUrl(Files.HOME);
     }
 
+    /** Looks for a newer game, away from the screen, and tells the page how it went. */
+    void look() {
+        if (fetcher.isShutdown()) return;
+        fetcher.execute(() -> {
+            String how;
+            try { how = updates.look() ? "found" : "none"; } catch (Updates.NeedsApp e) { how = "app"; } catch (IOException | RuntimeException e) { how = "no"; }
+            String say = "window.onAndroidUpdate&&onAndroidUpdate('" + how + "')";
+            runOnUiThread(() -> tell(say));
+        });
+    }
+
+    /** The page says nobody is playing: open the newest version. */
+    void renew() {
+        if (web == null) return;
+        updates.choose();
+        web.clearCache(true);
+        web.loadUrl(Files.HOME);
+    }
 
     /** Three losses in a row: say so. A tap tries again. */
     private void giveUp() {
@@ -125,7 +152,7 @@ public class MainActivity extends Activity {
     class Pages extends WebViewClient {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            return Files.answer(getAssets(), request.getUrl());
+            return Files.answer(updates, request.getUrl());
         }
 
         @Override
@@ -227,7 +254,9 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         InputManager plugs = (InputManager) getSystemService(INPUT_SERVICE);
         if (plugs != null) plugs.unregisterInputDeviceListener(unplugged);
+        fetcher.shutdownNow();
         if (web != null) web.destroy();
+        web = null;
         super.onDestroy();
     }
 

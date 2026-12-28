@@ -1,19 +1,37 @@
 /* Camera Shooter - keeps a copy of the game on the phone, so it opens without internet.
    tools/build.js fills in the two lines below. Run it after changing any file.          */
-const VERSION = '026d373c6c';
-const FILES = ["css/style.css","fonts/archivo.woff2","icons/apple-180.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","js/account.js","js/arsenal.js","js/bosses.js","js/config.js","js/controls.js","js/crew.js","js/data.js","js/device.js","js/emotes.js","js/events.js","js/friends.js","js/fx.js","js/guns.js","js/hud.js","js/input.js","js/link-claude.js","js/link-firebase.js","js/main.js","js/maker.js","js/menu.js","js/models.js","js/movers.js","js/net.js","js/party.js","js/places.js","js/plans.js","js/progress.js","js/props.js","js/range.js","js/rescue.js","js/rules.js","js/shapes.js","js/shop.js","js/sound.js","js/staff.js","js/teams.js","js/view.js","js/wheel.js","js/world.js","manifest.webmanifest","maps/arena.jpg","maps/desert.jpg","maps/jungle.jpg","maps/moon.jpg","maps/neon.jpg","maps/station.jpg","vendor/firebase.min.js","vendor/three.min.js"];
+const VERSION = '6d12b998b6';
+const FILES = ["css/style.css","fonts/archivo.woff2","icons/apple-180.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","js/account.js","js/arsenal.js","js/bosses.js","js/config.js","js/controls.js","js/crew.js","js/data.js","js/device.js","js/emotes.js","js/events.js","js/friends.js","js/fx.js","js/gifts.js","js/guns.js","js/hud.js","js/input.js","js/link-claude.js","js/link-firebase.js","js/main.js","js/maker.js","js/menu.js","js/models.js","js/movers.js","js/net.js","js/party.js","js/places.js","js/plans.js","js/progress.js","js/props.js","js/range.js","js/rescue.js","js/rules.js","js/shapes.js","js/shop.js","js/sound.js","js/staff.js","js/teams.js","js/update.js","js/view.js","js/wheel.js","js/world.js","manifest.webmanifest","maps/arena.jpg","maps/desert.jpg","maps/jungle.jpg","maps/moon.jpg","maps/neon.jpg","maps/station.jpg","vendor/firebase.min.js","vendor/three.min.js"];
 
 const NAME = 'camera-shooter-' + VERSION;
+let began = 0;
 self.addEventListener('install', (e) => {
+  began = Date.now();
   e.waitUntil(caches.open(NAME)
     .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys()
-    .then((all) => Promise.all(all.filter((n) => n.startsWith('camera-shooter-') && n !== NAME).map((n) => caches.delete(n))))
-    .then(() => self.clients.claim()));
+  const done = (async () => {
+    const old = (await caches.keys()).filter((n) => n.startsWith('camera-shooter-') && n !== NAME);
+    await Promise.all(old.map((n) => caches.delete(n)));
+    await self.clients.claim();
+    return old.length > 0;
+  })();
+  e.waitUntil(done);
+  /* Not something to wait for here: a page that opens again needs this worker to be ready first. */
+  done.then((update) => { if (update && began && Date.now() - began < 9000) return wake(); }).catch(() => {});
 });
+/* A page from 2.7.1 on opens again by itself, when nobody is playing (update.js). One from before that knows nothing of
+   updates: if it was only just opened, open it again as the new version. Not one that somebody came to for a room. */
+async function wake() {
+  for (const c of await self.clients.matchAll({ type: 'window' })) {
+    if (new URL(c.url).hash) continue;
+    const { port1, port2 } = new MessageChannel();
+    const knows = await new Promise((ok) => { port1.onmessage = () => ok(true); setTimeout(() => ok(false), 700); c.postMessage('update?', [port2]); });
+    if (!knows) await c.navigate(c.url).catch(() => {});
+  }
+}
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url), home = new URL('./', self.location);
   if (e.request.method !== 'GET' || url.origin !== home.origin || !url.pathname.startsWith(home.pathname)) return;
