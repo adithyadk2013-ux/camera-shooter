@@ -9,15 +9,20 @@
                infect one of you starts as a zombie, whoever goes down becomes one too (side 0 people, side 1 zombies)
                last   everybody for themselves with one life, inside a zone that gets smaller (last.js)
                hide   hiders look like a crate or a barrel, seekers have to find them (side 0 and 1, hide.js)
+               lava   everybody for themselves with one life and a bat, while lava floods the ground (lava.js)
+               mix    everybody for themselves, and every round there is another rule (mix.js)
    One phone, the host, runs the bots, the flags and the score. Every phone owns its own player.      */
 (function (root) {
   const CS = root.CS, { clamp, damp, wrap } = CS;
   const T = (CS.TEAM = {
     /* Their order travels between phones, so only add at the end. */
-    kinds: ['fight', 'flag', 'guns', 'infect', 'last', 'hide'], names: { fight: 'Team fight', flag: 'Capture the flag', guns: 'Gun game', infect: 'Infection', last: 'Last one standing', hide: 'Hide and seek' }, sizes: [2, 3, 4],
-    /* The last two came with version 3.0 and have room for eight. Older apps do not know them, so they travel under another word. */
-    sizesOf: (kind) => (kind === 'last' || kind === 'hide' ? [2, 3, 4] : [2, 3]), late: (kind) => kind === 'last' || kind === 'hide',
-    goal: { fight: { 2: 15, 3: 20 }, flag: { 2: 3, 3: 3 }, guns: { 2: 10, 3: 13 }, infect: { 2: 1, 3: 1 }, last: { 2: 1, 3: 1, 4: 1 }, hide: { 2: 1, 3: 1, 4: 1 } }, time: { fight: 300, flag: 420, guns: 480, infect: 150, last: 140, hide: 150 },
+    kinds: ['fight', 'flag', 'guns', 'infect', 'last', 'hide', 'lava', 'mix'], names: { fight: 'Team fight', flag: 'Capture the flag', guns: 'Gun game', infect: 'Infection', last: 'Last one standing', hide: 'Hide and seek', lava: 'Floor is lava', mix: 'Surprise mode' }, sizes: [2, 3, 4],
+    /* What came with version 3.0 and later has room for eight. Older apps do not know these, so they travel under another word. */
+    late: (kind) => ['last', 'hide', 'lava', 'mix'].includes(kind), sizesOf: (kind) => (T.late(kind) ? [2, 3, 4] : [2, 3]),
+    word: (kind) => (kind === 'lava' || kind === 'mix' ? 'party3' : T.late(kind) ? 'party2' : T.party(kind) ? 'party' : 'team'),
+    /* One life each, and everybody for themselves. */
+    once: (kind) => kind === 'last' || kind === 'lava', alone: (kind) => ['guns', 'last', 'lava', 'mix'].includes(kind),
+    goal: { fight: { 2: 15, 3: 20 }, flag: { 2: 3, 3: 3 }, guns: { 2: 10, 3: 13 }, infect: { 2: 1, 3: 1 }, last: { 2: 1, 3: 1, 4: 1 }, hide: { 2: 1, 3: 1, 4: 1 }, lava: { 2: 1, 3: 1, 4: 1 }, mix: { 2: 99, 3: 99, 4: 99 } }, time: { fight: 300, flag: 420, guns: 480, infect: 150, last: 140, hide: 150, lava: 130, mix: 180 },
     party: (kind) => kind !== 'fight' && kind !== 'flag',
     /* Seconds until you are back, how long nobody can hurt you then, how close you take a flag, how long it lies around. */
     back: 4, safe: 1.6, grab: 1.35, lie: 15, load: 0.9,
@@ -85,9 +90,11 @@
       /* Infection: who was the first, and who was caught last. The winner is a place, or -1. */
       this.first = this.lastLeft = this.winner = -1;
       this.flags = kind === 'flag' ? [0, 1].map((side) => ({ side, at: 'home', by: -1, x: this.spots[side].flag.x, y: 0, z: this.spots[side].flag.z, t: 0 })) : [];
-      this.seats = Array.from({ length: size * 2 }, (_, n) => ({ n, side: kind === 'guns' || kind === 'last' ? n : this.party || n < size ? 0 : 1, who: 'bot', name: T.bots[n], hat: T.hats[n], f: null, body: null, back: 0, kills: 0, downs: 0 }));
+      this.seats = Array.from({ length: size * 2 }, (_, n) => ({ n, side: T.alone(kind) ? n : this.party || n < size ? 0 : 1, who: 'bot', name: T.bots[n], hat: T.hats[n], f: null, body: null, back: 0, kills: 0, downs: 0 }));
       if (kind === 'last') this.setZone();
       if (kind === 'hide') this.setThings();
+      if (kind === 'lava') this.setLava();
+      if (kind === 'mix') this.setMix();
     },
     seatOf(by) { return this.seats.find((s) => s.who === by || 'seat' + s.n === by) || null; },
     /* You take a place. Everyone else is drawn anew, because friends and enemies may have changed sides. */
@@ -104,13 +111,13 @@
     /* ---------- Gun game and Infection ---------- */
     levelOf(s) { return Math.min(s.kills, this.goal - 1); },
     /* What this place has in its hands, when the game decides that. */
-    armOf(s) { return this.ladder ? this.ladder[this.levelOf(s)] : this.kind === 'infect' && s.side ? 'claws' : this.kind === 'hide' && s.side ? 'pistol' : ''; },
+    armOf(s) { return this.ladder ? this.ladder[this.levelOf(s)] : this.mixed ? this.mixGun() : this.kind === 'lava' ? 'bat' : this.kind === 'infect' && s.side ? 'claws' : this.kind === 'hide' && s.side ? 'pistol' : ''; },
     armMe() {
       const { me, mySeat: s } = this, id = s && this.armOf(s);
       if (id) me.hold(id);
       if (this.kind === 'hide') this.dressUp();
     },
-    lookOf(s) { return this.kind === 'infect' && s.side ? T.zed : this.kind === 'guns' || this.kind === 'last' ? T.each[s.n] : s.side === this.side ? T.ours : T.theirs; },
+    lookOf(s) { return this.kind === 'infect' && s.side ? T.zed : T.alone(this.kind) ? T.each[s.n] : s.side === this.side ? T.ours : T.theirs; },
     uncaught() { return this.seats.filter((s) => !s.side); },
     /* Somebody becomes a zombie, or a seeker. There is no way back. */
     turn(s, first = false) {
@@ -222,26 +229,29 @@
       if (me && seat) {
         me.safe = Math.max(0, (me.safe || 0) - dt);
         me.load = this.flags.some((q) => q.at === 'held' && q.by === seat.n);
-        if (!me.alive && !seat.down) { seat.down = true; seat.back = T.back; this.felled(seat, this.seatOf(me.slain)); }
+        if (!me.alive && !seat.down) { seat.down = true; seat.back = this.mixed ? CS.MIX.back : T.back; this.felled(seat, this.seatOf(me.slain)); }
         if (seat.down && !seat.out && (seat.back -= dt) <= 0) { const here = seat.rise; seat.down = false; me.refill(here || this.startOf(seat)); if (here) { me.y = here.y; me.grounded = false; } seat.rise = null; me.safe = T.safe; this.armMe(); this.emit('back', {}); }
       }
       /* Red barrels come back after a while. */
       for (const s of this.solids) if (s.blast && s.gone && (s.away = (s.away || 0) + dt) > 25) { s.away = 0; s.gone = false; s.hp = s.full; this.grid.rebuild(this.solids); this.emit('restock', { solid: s }); }
       if (this.kind === 'last') this.stepZone(dt);
       if (this.kind === 'hide') this.stepHide(dt);
+      if (this.kind === 'lava') this.stepLava(dt);
+      if (this.kind === 'mix') this.stepMix(dt);
       if (!this.host) return;
       this.stepFlags(dt);
       if (this.phase === 'fight' && (this.timeLeft <= 0 || (this.party ? this.partyDone(dt) : this.points.some((p) => p >= this.goal)))) this.endTeam();
     },
     /* Is there nothing left to play for? */
     partyDone(dt) {
-      if (this.kind === 'last') return this.zoneDone(dt);
+      if (T.once(this.kind)) return this.zoneDone(dt);
+      if (this.kind === 'mix') return false;
       return this.kind === 'infect' || this.kind === 'hide' ? this.first >= 0 && !this.uncaught().length : this.seats.some((s) => s.kills >= this.goal);
     },
     /* Gun game: whoever is furthest. Infection: everybody who is left, or else the last one who was, and the first zombie for catching them all. */
     endParty() {
       const { mySeat: me } = this;
-      if (this.kind === 'last') { this.endLast(); return; }
+      if (T.once(this.kind)) { this.endLast(); return; }
       if (this.kind === 'hide') { const left = this.uncaught(); this.emit('teamover', { won: Boolean(me) && (left.length ? left.includes(me) : Boolean(me.first)), draw: false, left: left.length, winner: null }); return; }
       if (this.kind === 'infect') {
         const left = this.uncaught();
@@ -264,7 +274,7 @@
       victim.downs++;
       if (killer) killer.kills++;
       if (this.host) { if (this.kind === 'fight') this.points[1 - victim.side]++; this.dropFlag(victim.n); }
-      if (this.kind === 'last') this.dropOut(victim, killer);
+      if (T.once(this.kind)) this.dropOut(victim, killer);
       this.emit('felled', { victim, killer });
       if (this.ladder && killer) {
         if (killer.f) killer.f.gun = this.armOf(killer);
@@ -284,7 +294,7 @@
       const s = this.seats[f.seat];
       if (s.body) { this.mirror(s); }
       if (f.remote || info.told) return;
-      s.back = T.back + this.rand();
+      s.back = (this.mixed ? CS.MIX.back : T.back) + this.rand();
       this.felled(s, this.seatOf(info.by));
     },
 
@@ -328,13 +338,14 @@
         this.footing(f, def, dt, null);
         return;
       }
+      if (this.kind === 'lava' && this.thinkLava(f, def, dt, b, skill)) return;
       /* Look around five times a second. Whoever carries your flag matters most. */
       if ((b.look -= dt) <= 0) {
         b.look = 0.2;
         let low = 1e9;
         b.prey = null; b.sees = false;
         for (const p of this.rivals(f.side)) {
-          const tall = p.tall || 1 - 0.42 * (p.low || 0), sees = this.clear(f.x, f.up + 1.45 - 0.6 * f.low, f.z, p.x, p.y + 1.35 * tall, p.z) && (this.kind !== 'last' || this.notices(f, b, p));
+          const tall = this.tallOf(p), sees = this.clear(f.x, f.up + (1.45 - 0.6 * f.low) * this.grown, f.z, p.x, p.y + 1.35 * tall, p.z) && (this.kind !== 'last' || this.notices(f, b, p)) && (!this.mixed || !this.mixed.far || Math.hypot(p.x - f.x, p.z - f.z) < this.mixed.far);
           const d = Math.hypot(p.x - f.x, p.z - f.z) * (sees ? 1 : 3) * (p === b.last ? 0.7 : 1) * (this.flags.length && this.flags[f.side].at === 'held' && this.standing(this.seats[this.flags[f.side].by] || {}) === p ? 0.5 : 1);
           if (d < low) { low = d; b.prey = p; b.sees = sees; }
         }
@@ -366,6 +377,7 @@
         if (sees && !carries) { const k = Math.sin(this.time * 2.4 + f.seat) * 0.5, x = gx; gx += -gz * k; gz += x * k; }
       }
       if (f.skid > 0) speed *= 2.1;
+      speed *= this.quick;
       f.vx = damp(f.vx, gx * speed, 7, dt);
       f.vz = damp(f.vz, gz * speed, 7, dt);
       const ox = f.x, oz = f.z;
@@ -388,17 +400,20 @@
       const shot = p && this.botGun(f, dt, b, p, sees, skill * 0.9);
       if (!shot) return;
       const far = p.me || !p.remote ? null : this.seats[p.seat];
-      this.emit('botshot', { seat, to: shot.to, hit: shot.hit, target: shot.hit ? (p.me ? this.mySeat : this.seats[p.seat]) : null, dmg: def.dmg });
+      const dmg = (this.mixed && this.mixed.foe) || def.dmg;
+      this.emit('botshot', { seat, to: shot.to, hit: shot.hit, target: shot.hit ? (p.me ? this.mySeat : this.seats[p.seat]) : null, dmg });
       if (!shot.hit || far) return;
-      if (p.me) p.hurt(def.dmg, f.x, f.z, f.id); else this.hurtFoe(p, def.dmg * (this.kind === 'last' ? CS.ZONE.mild : 1), { by: f.id, part: 'body', at: shot.to, dir: shot.dir });
+      if (p.me) p.hurt(dmg, f.x, f.z, f.id); else this.hurtFoe(p, dmg * (this.kind === 'last' ? CS.ZONE.mild : 1), { by: f.id, part: 'body', at: shot.to, dir: shot.dir });
     },
+    /* How much of somebody there is to aim at: less while they slide, and in Surprise mode people come in all sizes. */
+    tallOf(p) { return p.me ? p.tall : (1 - 0.42 * (p.low || 0)) * this.grown; },
     /* A bot with claws or a knife has to come close. */
     claw(f, seat, b, p, dist, sees, dt) {
       b.bite = (b.bite === undefined ? 0.4 : b.bite) - dt;
       if (!p || !sees || dist > 1.95 || Math.abs(p.y - f.up) > 1.9 || b.bite > 0) return;
       b.bite = 1.05 - CS.LEVELS[this.level].bot * 0.15;
       f.slash = this.time;
-      const dmg = this.kind === 'infect' ? 40 : 34, to = [p.x, p.y + 1.1, p.z], dir = [Math.sin(f.yaw), 0, Math.cos(f.yaw)], far = !p.me && p.remote;
+      const dmg = this.kind === 'infect' ? 40 : this.kind === 'lava' ? 8 : 34, to = [p.x, p.y + 1.1, p.z], dir = [Math.sin(f.yaw), 0, Math.cos(f.yaw)], far = !p.me && p.remote;
       this.emit('botshot', { seat, to, hit: true, target: p.me ? this.mySeat : this.seats[p.seat], dmg, blade: true });
       this.emit('foeslash', { foe: f });
       if (far) return;

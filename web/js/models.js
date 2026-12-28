@@ -286,11 +286,11 @@
     16: { cloth: { rough: 0.35, paint: (x, y, z) => { const n = Math.sin(x * 17 + y * 13) + Math.sin(z * 21 - y * 9 + 1.3); return n > 0.75 ? { color: '#c04fd8', glow: 0.5 } : n < -0.8 ? { color: '#2f6fe0', glow: 0.35 } : { color: '#231a4a' }; } }, legs: '#171230', cap: '#2a1f5c', trim: '#a06bff', trim2: '#5ad8ff' },
     17: { cloth: { paint: (x, y) => ({ color: ['#e23b3b', '#f08a24', '#f2d02c', '#45b04a', '#2f7fe0', '#7a45cf'][Math.min(5, Math.max(0, Math.floor((0.46 - y) / 0.09)))] }) }, legs: '#3a3550', cap: '#d9438c', trim: '#ffffff' },
   };
-  /* bare: nothing in the hands, for emotes. */
-  function human(look, bare = false) {
+  /* What is in the hands comes from held.js. */
+  function human(look) {
     const k = new CS.Sculpt(), rig = 'person', coat = CS.JACKETS[look % CS.JACKETS.length], st = STYLE[look % CS.JACKETS.length] || {}, cloth = { color: coat, rough: 0.85, ...st.cloth }, legs = { color: st.legs || '#3b3a32', rough: 0.9, ...st.shine }, eye = st.trim2 || st.trim || coat;
     const band = (list, o) => { if (st.trim) k.loft(list, { seg: 16, open: true, color: st.trim, glow: st.suit ? 0.5 : 2.2, ...o }); };
-    const kit = { color: '#2a2d2b', rough: 0.75 }, gun = { color: '#191b1c', rough: 0.42, metal: 0.7 };
+    const kit = { color: '#2a2d2b', rough: 0.75 };
     on(k, rig, 'hips', () => { k.loft([[-0.12, 0.1, 0.09], [-0.03, 0.165, 0.12], [0.05, 0.162, 0.118], [0.115, 0.15, 0.106]], { seg: 14, color: '#35342e', rough: 0.9, square: 2.4 }); k.loft([[0.06, 0.168, 0.124], [0.11, 0.168, 0.124]], { seg: 14, ...kit, square: 2.4 }); for (const s of [1, -1]) k.box(0.05, 0.08, 0.05, { at: [s * 0.15, 0.03, 0.07], rot: [0, s * 0.6, 0], ...kit }); });
     on(k, rig, 'spine', () => {
       k.loft([[-0.05, 0.158, 0.116], [0.08, 0.158, 0.116], [0.2, 0.178, 0.126], [0.32, 0.2, 0.13], [0.42, 0.194, 0.116, 0, -0.006], [0.48, 0.12, 0.09, 0, -0.006], [0.52, 0.07, 0.072]], { seg: 16, ...cloth, square: 2.4 });
@@ -322,15 +322,6 @@
         k.loft([[-0.47, 0.05, 0.125, 0, 0.052], [-0.43, 0.052, 0.125, 0, 0.052], [-0.38, 0.05, 0.085, 0, 0.02], [-0.26, 0.056, 0.062]], { seg: 12, color: '#1e1b17', rough: 0.6, square: 2.6 });
       });
     }
-    /* The rifle rides on the right forearm, pointing where the forearm points. */
-    if (!bare) on(k, rig, 'foreR', () => k.place({ at: [0.02, -0.29, 0.02], rot: [Math.PI / 2, 0, 0] }, () => {
-      k.box(0.045, 0.075, 0.26, { at: [0, 0.03, 0.02], ...gun });
-      k.box(0.04, 0.05, 0.2, { at: [0, 0.035, 0.24], ...gun, dim: 1.6 });
-      k.can(0.012, 0.012, 0.18, { at: [0, 0.04, 0.42], rot: [Math.PI / 2, 0, 0], ...gun, seg: 8 });
-      k.box(0.034, 0.13, 0.055, { at: [0, -0.06, 0.08], rot: [-0.25, 0, 0], ...gun });
-      k.box(0.036, 0.06, 0.18, { at: [0, 0.02, -0.18], ...gun, dim: 1.4 });
-      k.box(0.028, 0.035, 0.08, { at: [0, 0.09, 0.05], ...gun });
-    }));
     return k;
   }
 
@@ -359,7 +350,7 @@
   CS.BARE = 64;
 
   CS.buildModel = function (kind, look) {
-    const n = kind === 'human' ? (look % CS.BARE) % LOOKS.human + (look >= CS.BARE ? CS.BARE : 0) : look % LOOKS[kind], key = kind + n;
+    const n = kind === 'human' ? (look % CS.BARE) % LOOKS.human : look % LOOKS[kind], key = kind + n;
     if (!cache[key]) { cache[key] = MAKE[kind](n).geometry(); cache[key].computeBoundingSphere(); }
     return cache[key];
   };

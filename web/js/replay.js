@@ -93,11 +93,13 @@
     }
     snap() {
       const { game, me } = this, seat = game.mySeat;
-      const you = { id: 'you', name: me.name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, alive: me.alive, low: me.low || 0, skid: me.skidding > 0 ? 1 : 0, guard: Boolean(me.guard), act: me.act || null, slash: this.slash, thing: me.thing && seat ? seat.thing : undefined, rot: me.rot, ...this.face() };
+      const you = { id: 'you', name: me.name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, alive: me.alive, holds: me.gun ? me.gun.id : '', low: me.low || 0, skid: me.skidding > 0 ? 1 : 0, guard: Boolean(me.guard), act: me.act || null, slash: this.slash, thing: me.thing && seat ? seat.thing : undefined, rot: me.rot, ...this.face() };
       const f = { at: this.clock, time: game.time, phase: game.phase, me: you, foes: game.foes.filter((q) => !q.dead).map((q) => [q, { ...q }]), pals: game.players.filter((p) => p !== me).map((p) => [p, { ...p }]) };
       for (const k of LISTS) f[k] = (game[k] || []).map((q) => [q, { ...q }]);
       if (game.flags && game.flags.length) f.flags = game.flags.map((q) => ({ ...q }));
       if (game.zone) f.zone = game.zoneNow();
+      if (game.towers) f.lava = game.lavaNow();
+      if (game.mixed) f.mixed = game.mixed;
       if (this.lifts.length) f.lifts = this.lifts.map((s) => [s.y0, s.y1]);
       this.frames.push(f);
     }
@@ -132,6 +134,8 @@
       own('flags', []);
       own('standing', (seat) => { const f = seat && (seat === game.mySeat ? this.you : seat.body || seat.f); return f ? (f === this.you ? f : this.ghosts.get(f)) : null; });
       if (game.zone) own('zoneNow', () => this.zone);
+      if (game.towers) own('lavaNow', () => this.lava);
+      if (game.mixed) own('mixed', game.mixed);
       this.you = this.ghost('you');
       /* How everybody looked when the tape first saw them. */
       for (const f of clip.frames) for (const l of ['foes', 'pals']) for (const [real, a] of f[l]) if (!this.ghosts.has(real)) this.ghosts.set(real, { ...a });
@@ -173,6 +177,8 @@
       g.players = [this.you, ...show(A.pals, B.pals)];
       for (const l of LISTS) g[l] = show(A[l], B[l]);
       g.flags = A.flags || [];
+      if (A.lava) this.lava = { ...A.lava, y: lerp(A.lava.y, B.lava.y, k) };
+      if (A.mixed) g.mixed = A.mixed;
       if (A.zone) this.zone = { ...A.zone, r: lerp(A.zone.r, B.zone.r, k) };
       if (A.lifts) this.clip.lifts.forEach((s, i) => { const q = this.ghost(s); q.y0 = lerp(A.lifts[i][0], B.lifts[i][0], k); q.y1 = lerp(A.lifts[i][1], B.lifts[i][1], k); });
     }

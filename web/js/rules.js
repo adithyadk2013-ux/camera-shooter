@@ -426,9 +426,13 @@
 
     /* The body parts of an enemy, placed in the world. */
     zones(f) {
-      const def = CS.ENEMIES[f.kind], k = def.scale || 1, low = def.low && f.low > 0.02 ? f.low : 0, yaw = f.yaw + low * (f.lean || 0), c = Math.cos(yaw) * k, s = Math.sin(yaw) * k;
+      const def = CS.ENEMIES[f.kind], man = f.kind === 'human', k = (def.scale || 1) * ((man && this.grown) || 1), low = def.low && f.low > 0.02 ? f.low : 0, yaw = f.yaw + low * (f.lean || 0), c = Math.cos(yaw) * k, s = Math.sin(yaw) * k;
       /* Somebody who slides is closer to the ground, legs first. */
-      const mix = (p, q) => [0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * low), list = low ? def.zones.map((z, i) => ({ ...z, a: mix(z.a, def.low[i][0]), b: mix(z.b, def.low[i][1]) })) : def.zones;
+      const mix = (p, q) => [0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * low);
+      let list = low ? def.zones.map((z, i) => ({ ...z, a: mix(z.a, def.low[i][0]), b: mix(z.b, def.low[i][1]) })) : def.zones;
+      /* Surprise mode: heads like balloons. They grow up from the neck. */
+      const head = man && this.mixed && this.mixed.head;
+      if (head) list = list.map((z) => (z.part === 'head' ? { ...z, r: z.r * head, a: [z.a[0], z.a[1] + 0.13 * (head - 1), z.a[2]], b: [z.b[0], z.b[1] + 0.13 * (head - 1), z.b[2]] } : z));
       return list.map((z) => ({
         part: z.part, mul: z.mul, r: z.r * k,
         a: [f.x + z.a[0] * c + z.a[2] * s, f.y + z.a[1] * k, f.z - z.a[0] * s + z.a[2] * c],
@@ -1145,7 +1149,7 @@
     }
     /* A bot's gun: seeing, bursts, reloading, and missing now and then. Gives back the bullet that left it, if one did. */
     botGun(f, dt, b, p, sees, skill) {
-      const tall = p.tall || 1 - 0.42 * (p.low || 0), stoop = 0.6 * (f.low || 0);
+      const { grown = 1 } = this, tall = (p.me ? p.tall : (1 - 0.42 * (p.low || 0)) * grown), stoop = 0.6 * (f.low || 0), easy = (this.mixed && this.mixed.easy) || 1;
       if (b.mag <= 0) { b.wait = (b.wait || 0) + dt; if (b.wait > 2.1) { b.mag = 24; b.wait = 0; } return null; }
       if (!sees) { b.see = 0; return null; }
       b.see += dt;
@@ -1153,8 +1157,8 @@
       if (b.see < (0.85 / (0.5 + skill * 0.7)) * (p.hush ? 1.5 : 1) || b.shot > 0) return null;
       b.mag--;
       b.burst = b.burst > 0 ? b.burst - 1 : 2 + Math.floor(this.rand() * 3);
-      b.shot = b.burst > 0 ? 0.15 : 0.75 / (0.6 + skill * 0.5);
-      const wide = 0.055 / (0.55 + skill * 0.55), from = [f.x + Math.sin(f.yaw) * 0.5, f.up + 1.42 - stoop, f.z + Math.cos(f.yaw) * 0.5];
+      b.shot = b.burst > 0 && easy === 1 ? 0.15 : (0.75 * easy) / (0.6 + skill * 0.5);
+      const wide = (0.055 * Math.min(easy, 1.8)) / (0.55 + skill * 0.55), from = [f.x + Math.sin(f.yaw) * 0.5, f.up + (1.42 - stoop) * grown, f.z + Math.cos(f.yaw) * 0.5];
       const rough = () => (this.rand() + this.rand() + this.rand() - 1.5) * wide * 1.6;
       const v = [b.aimx - from[0], b.aimy + 1.25 * tall - from[1], b.aimz - from[2]], len = Math.hypot(...v) || 1;
       const d = [v[0] / len + rough(), v[1] / len + rough() * 0.7, v[2] / len + rough()], dl = Math.hypot(...d);
@@ -1432,7 +1436,7 @@
     /* Returns true if this was the final blow. */
     hurtFoe(f, dmg, info = {}) {
       if (f.dead || f.safe > 0 || (f.seat !== undefined && this.phase !== 'fight')) return false;
-      if (f.kind === 'human') dmg *= (CS.WEAPONS[info.weapon] || {}).vs || 1;
+      if (f.kind === 'human') dmg *= ((CS.WEAPONS[info.weapon] || {}).vs || 1) * ((info.weapon && this.soft) || 1);
       dmg = Math.max(1, Math.round(dmg));
       const def = CS.ENEMIES[f.kind];
       f.flash = 0.1;
@@ -1616,7 +1620,7 @@
     /* One helping of bullets for this weapon. */
     pack(g) { return clamp(this.magSize(g), 5, 50); }
     /* Bullets go over your head while you slide. */
-    get tall() { return (this.thing ? 0.6 : 1) - 0.42 * this.low; }
+    get tall() { return ((this.thing ? 0.6 : 1) - 0.42 * this.low) * (this.game.grown || 1); }
     /* Only from a walk or a run, never standing still. Steps you really take count too. */
     get canSkid() { return this.alive && this.skidding <= 0 && this.skidRest <= 0 && (Math.hypot(this.vx, this.vz) > 1.2 || this.owed > 0.1); }
     /* Standing on something, or in the air above it. */
@@ -1642,7 +1646,7 @@
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw), push = Math.min(1, Math.hypot(ctl.x, ctl.y)), len = Math.hypot(ctl.x, ctl.y) || 1;
       this.running = Boolean(ctl.run && ctl.y > 0.35 && !this.scoped);
       /* In the air you keep most of the speed you jumped with. */
-      const speed = 3.5 * this.mods.speed * push * (this.chill > 0 ? 0.55 : 1) * (this.load ? CS.TEAM.load : 1) * (this.gun.def.swift || 1) * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass && !this.gun.def.fitted ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : this.flung > 0 ? 0.35 : 4;
+      const speed = 3.5 * this.mods.speed * (this.game.quick || 1) * push * (this.chill > 0 ? 0.55 : 1) * (this.load ? CS.TEAM.load : 1) * (this.gun.def.swift || 1) * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass && !this.gun.def.fitted ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : this.flung > 0 ? 0.35 : 4;
       if (this.skidWish > 0 && this.grounded && this.canSkid) this.startSkid(s, c);
       if (this.skidding > 0) {
         const d = this.skidDir, v = (SKID.end + (d.v - SKID.end) * (this.skidding / SKID.time)) * this.mods.speed * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1);
@@ -1689,7 +1693,7 @@
     }
 
     /* How many times you can jump again in mid air: the daggers do that, whatever you hold in your hands. */
-    get hops() { return (this.guns[2] && this.guns[2].def.hops) || 0; }
+    get hops() { const { mixed } = this.game; return (mixed && mixed.hops) || (this.guns[2] && this.guns[2].def.hops) || 0; }
     /* Ask for a jump. It counts for a moment, so pressing just before you land still works. */
     jump() {
       if (!this.alive) return;
@@ -1726,7 +1730,7 @@
       this.y = Math.max(0, lerp(from[1], to[1], k) + 0.45 * Math.min(1, (1 - k) * 8, k * 8) - sag);
       this.vx = ((to[0] - from[0]) / len) * q.v; this.vz = ((to[2] - from[2]) / len) * q.v;
       this.grounded = false;
-      this.eye = 1.45 + this.y - SKID.drop * this.low;
+      this.eye = (1.45 - SKID.drop * this.low) * (this.game.grown || 1) + this.y;
       if (q.d >= len - 0.5) this.letGo();
     }
 
@@ -1787,7 +1791,7 @@
           else { this.vy = 0; this.grounded = true; this.on = on; if (this.y > floor - 0.2) this.y = floor; if (fast < -2.5) game.emit('landed', { fast: -fast }); }
         }
       }
-      this.eye = 1.45 + this.y - SKID.drop * this.low;
+      this.eye = (1.45 - SKID.drop * this.low) * (this.game.grown || 1) + this.y;
     }
 
     /* Lava does not wait: get off it, or jump over it. */
@@ -2079,6 +2083,7 @@
     /* by: who did it, for the score of a team battle. */
     hurt(dmg, x, z, by) {
       if (!this.alive || this.safe > 0 || this.game.phase === 'over' || this.game.mode === 'range' || (this.game.mode !== 'survival' && this.game.phase !== 'fight')) return;
+      if (by) this.hitBy = { by, at: this.game.time };
       this.calm();
       dmg = Math.max(1, Math.round(dmg * (this.game.mode === 'survival' ? CS.LEVELS[this.game.level].dmg : 1)));
       if (this.guard) {

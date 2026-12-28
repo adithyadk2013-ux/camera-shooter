@@ -17,6 +17,8 @@
     { id: 'infect', name: CS.TEAM.names.infect, line: 'Whoever gets caught becomes a zombie.', go: battle('infect') },
     { id: 'last', name: CS.TEAM.names.last, line: 'One life each, and the safe zone gets smaller.', go: battle('last') },
     { id: 'hide', name: CS.TEAM.names.hide, line: 'Look like a crate, and do not move.', go: battle('hide') },
+    { id: 'lava', name: CS.TEAM.names.lava, line: 'The ground turns to lava. Climb, and knock the others down.', go: battle('lava') },
+    { id: 'mix', name: CS.TEAM.names.mix, line: 'New rules every round: tiny players, low gravity, only blades.', go: battle('mix') },
     { id: 'duel', name: 'Duel', line: 'One against one, five rounds.', go: (app, menu) => menu.open('duel') },
     { id: 'cup', name: 'Tournament', line: 'One map, one prize. The best score wins.', online: true, go: (app, menu) => menu.goBoard('cups') },
     { id: 'range', name: 'Practice', line: 'Try every gun on targets.', go: (app) => app.practise() },

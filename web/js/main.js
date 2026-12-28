@@ -5,7 +5,7 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
@@ -399,7 +399,7 @@
       if (opt.bot) game.spawn('human', CS.DUEL_SPOTS[2], { name: opt.bot, look: (this.set.look + 3) % 8, hat: CS.hatAt([...opt.bot].reduce((n, c) => n + c.charCodeAt(0), 0) % 15) });
       /* One life, or a place to hide: friends in your room get a moment to join before it starts. */
       if (opt.mode === 'team' && opt.net && !opt.guest && CS.TEAM.late(opt.kind)) { game.clock = 10; this.hud.tip('Friends in your room can join now', 5); }
-      if (opt.mode === 'team') this.hud.banner(CS.TEAM.names[game.kind], { fight: `First team to ${game.goal} points`, flag: `Bring their flag home ${game.goal} times`, guns: `Beat somebody and you get the next gun. ${game.goal} guns to go`, infect: 'One of you is about to turn into a zombie', last: `${game.seats.length} players, one life each. Stay inside the zone`, hide: `${CS.seekersOf(game.size) > 1 ? 'Two of you have' : 'One of you has'} to find the others` }[game.kind], 2.6);
+      if (opt.mode === 'team') this.hud.banner(CS.TEAM.names[game.kind], { fight: `First team to ${game.goal} points`, flag: `Bring their flag home ${game.goal} times`, guns: `Beat somebody and you get the next gun. ${game.goal} guns to go`, infect: 'One of you is about to turn into a zombie', last: `${game.seats.length} players, one life each. Stay inside the zone`, hide: `${CS.seekersOf(game.size) > 1 ? 'Two of you have' : 'One of you has'} to find the others`, lava: 'Climb the towers, and knock the others down', mix: game.mixed ? `First: ${game.mixed.name}. ${game.mixed.line}` : '' }[game.kind], game.kind === 'mix' ? 4 : 2.6);
       if (opt.mode === 'duel') this.hud.banner(opt.bot || (this.net.people.get(opt.rival) || {}).name || 'Duel', game.rounds > 1 ? game.rounds + ' rounds. Get ready' : 'Get ready', 1.5);
       if (range) this.rangeKit(me, opt.trying);
       /* What is in your hands, on the buttons. */
@@ -871,7 +871,7 @@
         return f ? { id: f.id, name: f.name || this.rivalName, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true } : null;
       }
       if (this.opt.mode === 'team') { const k = game.seatOf(me.slain), f = k && game.standing(k); if (f && f !== me) return { id: f.id, name: k.name, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true }; }
-      if (game.kind === 'last') return this.watchLast();
+      if (CS.TEAM.once(game.kind)) return this.watchLast();
       if (game.core) return { id: 'core', name: 'Your base', x: game.core.x, y: 0, z: game.core.z, yaw: me.yaw, orbit: true, far: 7 };
       const up = game.players.filter((p) => !p.me && p.alive), p = up.find((q) => q.id === this.watchId) || up.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
       if (!p) return null;
@@ -879,7 +879,7 @@
       return { id: p.id, name: p.name, x: p.x, y: p.y || 0, z: p.z, yaw: p.yaw, many: up.length > 1 };
     }
     watchNext() {
-      if (this.game.kind === 'last') { this.watchLast(true); return; }
+      if (CS.TEAM.once(this.game.kind)) { this.watchLast(true); return; }
       const up = this.game.players.filter((p) => !p.me && p.alive), i = up.findIndex((p) => p.id === this.watchId);
       if (up.length > 1) this.watchId = up[(i + 1) % up.length].id;
     }
@@ -943,6 +943,7 @@
       this.pace(raw);
       this.net.update(dt);
       this.input.poll(dt);
+      this.tuneStep(dt);
       if (this.idle) { this.idleStep(dt); return; }
       const { game, me, view, input } = this, still = this.overlay && !this.net.mode && !this.reel && this.overlay !== 'over';
       if (still) { if (!this.dirty && this.overlay !== 'perks') return; dt = 0; this.dirty = false; }

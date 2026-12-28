@@ -457,7 +457,9 @@
 
   /* How long one swing takes. */
   const TIME = { katana: 0.46, knife: 0.3 };
-  CS.forge = { KEEN, BUILD, KIT, SWINGS, TIME, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER };
+  /* Without gloves and sleeves. */
+  const plain = (fn) => { bare = true; try { return fn(); } finally { bare = false; } };
+  CS.forge = { plain, KEEN, BUILD, KIT, SWINGS, TIME, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER };
 
   /* A picture of each weapon for the menus, taken with the real models. */
   CS.takePictures = function (renderer, ids = CS.WEAPON_IDS.filter((id) => !CS.WEAPONS[id].hidden), paint = '', parts = {}, edge = '') {

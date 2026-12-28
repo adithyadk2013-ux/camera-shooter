@@ -19,6 +19,7 @@
         return z.closing ? 'The zone gets smaller' : left > 0 ? `The zone shrinks in ${left}` : 'The zone is gone';
       }
       if (game.phase === 'rest') return 'Starts in ' + Math.max(1, Math.ceil(game.clock));
+      if (game.kind === 'lava' || game.kind === 'mix') return this.wildLine();
       if (s.side) return game.hiding > 0 ? 'Eyes shut. No looking!' : 'Find them';
       return `You are ${CS.HIDE_NAMES[CS.HIDES[s.thing]]}`;
     },
@@ -37,8 +38,8 @@
     on_fooled({ kind }) { this.hud.tip(`That was only ${CS.HIDE_NAMES[kind]}: -${CS.HIDE.cost} health`, 2); },
     on_pipe({ mine }) { if (mine) this.hud.tip('You had to whistle!', 1.8); },
     on_closing() { this.sound.play('siren', { vol: 0.55, vary: 0 }); this.hud.tip('The zone gets smaller', 2.4); },
-    on_burnt() { this.buzz(25); if (this.hud.tips.every((q) => q.text !== 'Get back inside the zone!')) this.hud.tip('Get back inside the zone!', 1.6); },
-    on_prize() { this.hud.tip(`+${CS.ZONE.prize} health and bullets`, 2); this.hands(); },
+    on_burnt({ lava }) { this.buzz(25); if (lava) { if (this.hud.tips.every((q) => q.text !== 'Out of the lava!')) this.hud.tip('Out of the lava!', 1.2); return; } if (this.hud.tips.every((q) => q.text !== 'Get back inside the zone!')) this.hud.tip('Get back inside the zone!', 1.6); },
+    on_prize() { this.hud.tip(`+${CS.ZONE.prize} health${this.game.kind === 'lava' ? '' : ' and bullets'}`, 2); this.hands(); },
     hideTurned(seat, first, mine, left) {
       const { game } = this;
       if (mine) { this.hands(); this.hud.banner(first ? 'You are the seeker' : 'You were found', first ? `Wait ${CS.HIDE.first} seconds, then find them` : 'Now help to find the others', 3); this.buzz([60, 40, 90]); this.sound.play('level', { vol: 0.8 }); return; }
@@ -57,11 +58,12 @@
     lateDown(k) {
       const { game } = this, s = game.mySeat;
       if (game.kind === 'hide') return;
-      this.hud.banner(`You came ${nth(s && s.place ? s.place : game.inGame().length + (s && s.out ? 1 : 0))}`, k ? k.name + ' got you' : 'The zone got you', 2.6);
+      if (game.kind === 'mix') { this.hud.banner('Down', k ? k.name + ' got you' : '', 1.4); return; }
+      this.hud.banner(`You came ${nth(s && s.place ? s.place : game.inGame().length + (s && s.out ? 1 : 0))}`, game.kind === 'lava' ? (k ? k.name + ' knocked you into the lava' : 'The lava got you') : k ? k.name + ' got you' : 'The zone got you', 2.6);
     },
     backIn(game) {
       const s = game.mySeat, n = Math.max(1, Math.ceil(s.back));
-      if (game.kind === 'last') { const n = game.inGame().length; return `${n} ${n === 1 ? 'is' : 'are'} still in it. ${this.input.isTouch ? 'Tap' : 'Click'} to see somebody else`; }
+      if (CS.TEAM.once(game.kind)) { const n = game.inGame().length; return `${n} ${n === 1 ? 'is' : 'are'} still in it. ${this.input.isTouch ? 'Tap' : 'Click'} to see somebody else`; }
       return (game.kind === 'infect' ? 'You get up as a zombie in ' : game.kind === 'hide' && s.first === false ? 'You help to search in ' : 'Back in ') + n;
     },
     /* Out, so you look at the others. */
@@ -76,14 +78,17 @@
       return { id: f.id, name: s.name, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI };
     },
     lateWin(r) {
+      if (this.game.kind === 'lava') { this.tally('lavawins'); this.award('Hot Feet'); return; }
+      if (this.game.kind === 'mix') { this.tally('mixwins'); this.award('Full of Surprises'); return; }
       if (this.game.kind === 'last') { this.tally('lastwins'); this.award('Last One Standing'); return; }
       if (r.left) { this.tally('unseen'); this.award('Master of Disguise'); } else this.award('Eagle Eye');
     },
     lateOver(r, aim, paid) {
       const { game, me, run, menu } = this, mine = game.mySeat || { n: -1, kills: 0, downs: 0 }, coins = ['Coins', '+' + paid.toLocaleString('en')], won = r.winner && r.winner.name;
-      if (game.kind === 'last') {
-        const list = game.seats.slice().sort((a, b) => (a.out ? a.place : 0) - (b.out ? b.place : 0)).map((q) => ({ name: (q.out || q === r.winner ? '' : 'Still in: ') + q.name, kills: q === mine ? me.kills : q.kills, me: q === mine }));
-        menu.result({ head: r.won ? 'Last one standing!' : `You came ${nth(r.place)}`, line: r.won ? `You beat all ${r.of - 1} others.` : `${nth(r.place)} of ${r.of}.${won ? ` ${won} was the last one standing.` : ''}`, facts: [['Takedowns', me.kills], ['Place', nth(r.place)], ['Aim', aim], coins], lists: [{ name: 'Everybody, and their takedowns', kind: 'all', list }] });
+      if (game.kind === 'mix') { this.mixOver(r, aim, coins); return; }
+      if (CS.TEAM.once(game.kind)) {
+        const lava = game.kind === 'lava', list = game.seats.slice().sort((a, b) => (a.out ? a.place : 0) - (b.out ? b.place : 0)).map((q) => ({ name: (q.out || q === r.winner ? '' : 'Still in: ') + q.name, kills: q === mine ? me.kills : q.kills, me: q === mine }));
+        menu.result({ head: r.won ? 'Last one standing!' : `You came ${nth(r.place)}`, line: r.won ? (lava ? 'Everybody else fell into the lava.' : `You beat all ${r.of - 1} others.`) : `${nth(r.place)} of ${r.of}.${won ? ` ${won} was the last one standing.` : ''}`, facts: [['Takedowns', me.kills], ['Place', nth(r.place)], ...(lava ? [] : [['Aim', aim]]), coins], lists: [{ name: 'Everybody, and their takedowns', kind: 'all', list }] });
         return;
       }
       const seat = (q) => ({ name: q.name, kills: q.kills, me: q === mine }), left = game.uncaught(), seekers = game.seats.filter((q) => q.side);
@@ -102,6 +107,7 @@
       box(mid - gap, ...a); box(mid + gap, ...b);
     },
     late(s, cx, cy, u) {
+      if (s.game.kind === 'lava' || s.game.kind === 'mix') { this.wild(s, cx, cy, u, top(this)); return; }
       const { me, game, dt } = s, y = top(this), clock = (n) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
       if (game.kind === 'last') {
         const z = game.zoneNow(), left = Math.max(0, Math.ceil(z.left)), n = game.inGame().length;

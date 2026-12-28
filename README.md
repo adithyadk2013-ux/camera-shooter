@@ -21,11 +21,15 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Gun game and Infection:** climb through all the guns first, or be the last one who has not been caught by the zombies.
 - **Last one standing:** everybody against everybody while the safe zone gets smaller and smaller. If you are out, you watch the others.
 - **Hide and seek:** you turn into a barrel, a bin or a box. The seekers have to find you before the time is up, and whoever is found helps to look.
+- **Floor is lava:** the ground floods again and again, a bit higher each time. Climb the towers, and knock the others off with your bat.
+- **Surprise mode:** five rounds with a new rule each: low gravity, only blades, tiny players, giants, big heads, thick fog and six more.
 - **Build your base:** put up walls, automatic guns, spikes and first aid between the waves, and keep the power core safe. Alone or with friends.
 - **Boss rush:** six bosses, one after the other, against the clock. Alone or with friends.
 - **New enemies:** one that explodes, a ghost that comes through walls, one that heals the others, and a jelly that splits in two.
 - **Reward road:** a new row of 15 free prizes every month, unlocked with stars that you get just by playing. The last one, such as bunny ears or an astronaut helmet, only comes in that month.
 - **Best moment replay:** after a match you see your coolest shot again from the outside, in slow motion. You can skip it, watch it again, or switch it off in Settings.
+- **Music:** a calm tune in the menu and a fast one while you fight a boss, a bit different on every map. Its loudness has its own slider in Settings. The game works the tunes out itself (`web/js/music.js`), so there is nothing to download.
+- **Real weapons in hand:** everybody holds what they are really using, from the bat to the rocket launcher.
 - **Hats and blade paint:** 29 hats from a baseball cap to a little UFO, and 14 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
 - **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
 - **New Year party:** fireworks, lights and a present, by itself from 31 December to 2 January. Super admins can start it on any day or stop it.
@@ -96,7 +100,7 @@ Scores are worked out on each player's own phone. The rules stop anyone from cha
 
 ## After changing the game
 
-    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/town.test.js
+    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.

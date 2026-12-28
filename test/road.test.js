@@ -128,7 +128,7 @@ test('the prizes of the road are never for sale, but you can wear them and get t
 });
 
 /* ---------- the best moment ---------- */
-for (const f of ['last', 'hide', 'base', 'plans', 'replay']) require(`../web/js/${f}.js`);
+for (const f of ['last', 'hide', 'lava', 'mix', 'base', 'plans', 'replay']) require(`../web/js/${f}.js`);
 const near = (g) => g.foes.filter((f) => !f.dead && f.state !== 'rise').sort((a, b) => Math.hypot(a.x - g.me.x, a.z - g.me.z) - Math.hypot(b.x - g.me.x, b.z - g.me.z))[0];
 /* Somebody who looks at the nearest one and shoots. */
 const match = (o = {}, much = 3, shoots = true, limit = 90) => {

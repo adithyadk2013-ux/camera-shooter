@@ -397,7 +397,7 @@
     lying(on) {
       if (!on) { if (this.self) { this.store(this.self); this.self = null; } return; }
       const { me } = this;
-      if (!this.self) { this.self = this.borrow('human', this.myLook); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); this.self.wear(this.hat, this.myLook); }
+      if (!this.self) { this.self = this.borrow('human', this.myLook); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); this.self.wear(this.hat, this.myLook); this.arm(this.self, { look: this.myLook, gun: me.gun.id, holds: me.gun.id }); }
       const b = this.self;
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
       b.mesh.rotation.x = -1.45; b.mesh.position.y = 0.14;
@@ -420,6 +420,7 @@
       if (!this.actor) this.actor = this.borrow('human', look);
       const b = this.actor;
       b.wear(this.hat, this.myLook);
+      b.hold('');
       CS.pose(b, { kind: 'human', look: this.myLook, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0, act }, this.t);
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
       b.root.visible = q > 0.35;
@@ -524,6 +525,8 @@
           f.showing = act;
           if (b.asked !== want) { const { stepN } = f; this.store(b); b = this.borrow('human', want); this.bodies.set(f, b); f.stepN = stepN; }
           b.wear(this.hatOf(f), f.look);
+          this.sizeUp(b);
+          this.arm(b, f, act);
         }
         if (f.kind === 'human') { f.lean = this.legs(b, f, f.yaw, dt); f.swipe = f.slash === undefined ? -1 : game.time - f.slash; }
         if (!(f.ice > 0 && b.own.uIce.value > 0.4)) CS.pose(b, f.showing ? { ...f, act: f.showing } : f.act ? { ...f, act: null } : f, t + (f.look % 50));
@@ -576,6 +579,8 @@
         if (q && q.look !== look) { this.store(q.body); q.body = this.borrow('human', look); q.look = look; }
         if (!q) { q = { body: this.borrow('human', look), look, pace: 0, x: p.x, z: p.z, speed: 0 }; this.peers.set(p.id, q); }
         q.body.wear(p.hat, p.look || 0);
+        this.sizeUp(q.body);
+        this.arm(q.body, p, act);
         const went = Math.hypot(p.x - q.x, p.z - q.z);
         q.x = p.x; q.z = p.z;
         if (went < 1) q.pace += went;

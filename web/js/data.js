@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '3.2.0';
+  CS.VERSION = '3.3.0';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -360,6 +360,8 @@
     keg: { round: 0.36, h: 0.94 },
     pot: { round: 0.31, h: 0.98 },
     hydrant: { round: 0.24, h: 0.88 },
+    /* For Floor is lava: four steps, once around to get to the top (CS.STEPS in lava.js). */
+    tower: { boxes: [[-0.7, 0.7, 1.4, 1.4, 0.9, 0], [0.7, 0.7, 1.4, 1.4, 1.7, 0], [0.7, -0.7, 1.4, 1.4, 2.5, 0], [-0.7, -0.7, 1.4, 1.4, 3.2, 0]] },
   };
   /* What hiders can look like. The place in this list travels between phones, so only add at the end. */
   CS.HIDES = ['crate', 'barrel', 'bin', 'box', 'tyres', 'keg', 'pot', 'hydrant'];

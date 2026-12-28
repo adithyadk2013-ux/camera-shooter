@@ -8,6 +8,8 @@ require('../web/js/rules.js');
 require('../web/js/teams.js');
 require('../web/js/last.js');
 require('../web/js/hide.js');
+require('../web/js/lava.js');
+require('../web/js/mix.js');
 require('../web/js/plans.js');
 require('../web/js/controls.js');
 globalThis.window = globalThis;

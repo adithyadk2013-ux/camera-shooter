@@ -261,8 +261,11 @@
       };
       this.windBed = make(9, (d, n, r, c) => { let y = 0, z = 0; for (let i = 0; i < n; i++) { const t = i / r, k = 0.006 + 0.02 * Math.pow(0.5 + 0.5 * Math.sin(t * 0.7 + c + Math.sin(t * 0.31) * 2), 2); y += (hiss() - y) * k * 3; z += (y - z) * k; d[i] = z * 5.5; } });
       this.rainBed = make(4, (d, n, r) => { let y = 0, h = 0; for (let i = 0; i < n; i++) { y += (hiss() - y) * 0.42; h += (y - h) * 0.07; d[i] = (y - h) * 0.32 * (0.85 + Math.random() * 0.3) + (Math.random() < 0.0009 ? hiss() * 0.7 : 0); } });
+      /* Lava: a deep rumble, and bubbles that burst. */
+      this.lavaBed = make(6, (d, n, r, c) => { let y = 0, z = 0, p = 0, f = 0, a = 0; for (let i = 0; i < n; i++) { y += (hiss() - y) * 0.012; z += (y - z) * 0.02; if (Math.random() < 5.5 / r) { f = 70 + Math.random() * 150; a = 0.35 + Math.random() * 0.4; p = 0; } p += f / r; f *= 1 + 3.2 / r; a *= 1 - 13 / r; d[i] = z * 9 + Math.sin(p * TAU) * a; } });
       this.humBed = make(11, (d, n, r, c) => { let y = 0; for (let i = 0; i < n; i++) { const t = i / r; y += (((t * 41.2) % 1) + ((t * 43.65 + c * 0.3) % 1) + ((t * 61.8) % 1) * 0.6 - 1.3 - y) * 0.008; d[i] = y * 0.7 * (0.8 + 0.2 * Math.sin(t * 0.9)); } });
     }
+    lava(k) { if (this.lavaBed && k !== this.lavaK) { this.lavaK = k; this.lavaBed.gain.setTargetAtTime(k * 0.5, this.ac.currentTime, 0.4); } }
     mood({ wind = 0, rain = 0, fear = 0 }) {
       if (!this.windBed) return;
       const t = this.ac.currentTime;

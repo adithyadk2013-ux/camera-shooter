@@ -16,6 +16,7 @@
     ['Titan Slayer', 'Beat all six bosses in a Boss rush'], ['Ghost Hunter', 'Beat 25 ghosts'],
     ['Last One Standing', 'Win Last one standing'], ['Master of Disguise', 'Stay hidden until the end in Hide and seek'], ['Eagle Eye', 'Find everybody in Hide and seek'], ['Architect', 'Reach wave 10 in Build your base'],
     ['End of the Road', 'Take the last prize of a reward road'],
+    ['Hot Feet', 'Win Floor is lava'], ['Full of Surprises', 'Win Surprise mode'],
   ];
   CS.awardsIn = (got) => CS.AWARDS.filter(([name]) => got.includes(name)).length;
 
@@ -44,7 +45,9 @@
     'lastwins', 'unseen', 'found', 'bases', 'basebest',
     'bossship', 'bosspark', 'bossvolcano', 'bosscastle', 'bosscandy', 'onship', 'onpark', 'onvolcano', 'oncastle', 'oncandy',
     /* 3.2: prizes you took on a reward road. */
-    'stops'];
+    'stops',
+    /* 3.3: wins in Floor is lava and in Surprise mode. */
+    'lavawins', 'mixwins'];
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -134,6 +137,8 @@
     row('play', 'lastwins', 'Last one standing', 'Win Last one standing {n} times', [1, 5, 20], [100, 300, 900]),
     row('play', 'unseen', 'Never found', 'Stay hidden until the end {n} times', [1, 5, 20], [80, 250, 700]),
     row('play', 'found', 'Found you', 'Find {n} hiders', [3, 20, 80], [60, 200, 600]),
+    row('play', 'lavawins', 'Hot feet', 'Win Floor is lava {n} times', [1, 5, 20], [100, 300, 900]),
+    row('play', 'mixwins', 'Full of surprises', 'Win Surprise mode {n} times', [1, 5, 20], [100, 300, 900]),
     row('play', 'zips', 'High wire', 'Ride {n} zip lines', [5, 25, 100, 400]),
     row('play', 'emotes', 'Show off', 'Use {n} emotes', [3, 25, 100, 400]),
     row('play', 'dailies', 'Day by day', 'Finish {n} daily missions', [3, 15, 60, 200], [60, 150, 400, 1200]),
@@ -326,7 +331,7 @@
 
   /* Coins are worked out, never stored: what you did, minus what you bought. So playing on two phones
      can never lose or double them, and everybody starts with coins for what they did before there was a shop. */
-  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + (save.more.bonus || 0) + ((save.more.gunwins || 0) + (save.more.survived || 0)) * 40 + (save.more.catches || 0) * 3 + ((save.more.lastwins || 0) * 50 + (save.more.unseen || 0) * 40 + (save.more.found || 0) * 5 + (save.more.bases || 0) * 10) + CS.awardsIn(save.got) * 100
+  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + (save.more.bonus || 0) + ((save.more.gunwins || 0) + (save.more.survived || 0)) * 40 + (save.more.catches || 0) * 3 + (((save.more.lastwins || 0) + (save.more.lavawins || 0) + (save.more.mixwins || 0)) * 50 + (save.more.unseen || 0) * 40 + (save.more.found || 0) * 5 + (save.more.bases || 0) * 10) + CS.awardsIn(save.got) * 100
     + CS.EARNED.reduce((s, id) => s + CS.progressOf(id, save).filter((m) => m.done).length * GUN_COINS, 0)
     + CS.dailyCoins(save.daily) + CS.roadCoins(save.road)
     + CS.rowsOf(save).reduce((s, r) => s + r.coins.slice(0, r.done).reduce((a, b) => a + b, 0), 0);
@@ -342,7 +347,7 @@
   CS.STARS = [
     { n: 1, text: 'for every enemy', of: (s) => s.total.kills }, { n: 3, text: 'for every player you beat', of: (s) => s.more.takedowns },
     { n: 5, text: 'for every wave you clear', of: (s) => s.more.waves }, { n: 2, text: 'for every minute in a game', of: (s) => s.more.minutes },
-    { n: 25, text: 'for every battle or duel you win', of: (s) => s.total.duels + ['teams', 'gunwins', 'survived', 'lastwins', 'unseen', 'rushes'].reduce((n, k) => n + (s.more[k] || 0), 0) },
+    { n: 25, text: 'for every battle or duel you win', of: (s) => s.total.duels + ['teams', 'gunwins', 'survived', 'lastwins', 'unseen', 'rushes', 'lavawins', 'mixwins'].reduce((n, k) => n + (s.more[k] || 0), 0) },
     { n: 40, text: 'for every mission of the day', of: (s) => s.more.dailies },
   ];
   CS.starsOf = (save) => CS.STARS.reduce((s, q) => s + q.n * (q.of(save) || 0), 0);
@@ -475,12 +480,13 @@
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
   CS.WORN = ['win', 'edge', 'hat'];
-  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops');
+  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins');
   const MARKS = [
     { mark: '#', goods: [GOODS_271, goods31], counts: [0, count31], worn: ['win'], coat: true },
     { mark: '$1', goods: [goods31, goods32], counts: [count31, count32], worn: ['edge', 'hat'] },
     /* worn here is only written for something that came with it: an app of before keeps the words but cannot read them. */
-    { mark: '$2', goods: [goods32, CS.GOODS.length], counts: [count32, CS.FRESH.length], worn: ['win', 'edge', 'hat'], coat: true, only: goods32 },
+    { mark: '$2', goods: [goods32, goods33], counts: [count32, count33], worn: ['win', 'edge', 'hat'], coat: true, only: goods32 },
+    { mark: '$3', goods: [goods33, CS.GOODS.length], counts: [count33, CS.FRESH.length], worn: [] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };

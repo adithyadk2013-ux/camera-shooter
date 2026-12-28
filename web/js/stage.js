@@ -117,7 +117,7 @@
         this.clearThings();
         this.staged = game;
         (game.things || []).forEach((p, n) => {
-          const mesh = new T.Mesh(shapeOf(p.kind), this.world.stuff);
+          const mesh = new T.Mesh(shapeOf(p.kind, p.look), this.world.stuff);
           mesh.castShadow = mesh.receiveShadow = true;
           mesh.position.set(p.x, 0, p.z); mesh.rotation.y = p.rot;
           this.scene.add(mesh);

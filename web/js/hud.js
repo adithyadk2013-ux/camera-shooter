@@ -175,7 +175,7 @@
       for (const f of game.foes) {
         const rival = f.kind === 'human', def = CS.ENEMIES[f.kind], since = view.t - (f.seenHurt === undefined ? -9 : f.seenHurt);
         if (CS.veiled(f, view.t) || f.kind === 'boss' || (!rival && f.kind !== 'dummy' && since > 2.6) || f.y < -0.5) continue;
-        const p = view.place(f.x, f.y + def.height * (def.scale ? 1 : 1) + 0.28, f.z);
+        const p = view.place(f.x, f.y + def.height * ((rival && game.grown) || 1) + 0.28, f.z);
         if (!p) continue;
         if (rival && s.watch && view.watchK > 0 && (s.watch.id === f.id || game.mode !== 'team')) continue;
         if (rival && !game.clear(view.eye.x, view.eye.y, view.eye.z, f.x, f.y + 1.5, f.z)) continue;
