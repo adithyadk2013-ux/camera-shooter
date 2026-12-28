@@ -55,6 +55,8 @@
       click('restart', () => app.again());
       click('exit', () => app.exit());
       click('again', () => app.again());
+      click('rewatch', () => app.rollAgain());
+      $('replay').addEventListener('click', () => app.reelSkip());
       click('overexit', () => app.exit());
       click('brag', async () => { const r = await CS.device.share(app.brag(), app.link()); if (r === 'copied') this.toast('Copied. Paste it anywhere.'); if (!r) this.toast('Sharing is not available here.'); });
       click('together', () => app.together());
@@ -129,6 +131,7 @@
       tick('s-hold', 'hold');
       tick('s-steps', 'steps', (on) => { if (on) app.askMotion(); });
       tick('s-buzz', 'buzz', (on) => { if (on) CS.device.buzz(30); });
+      tick('s-replay', 'replay');
       tick('s-lefty', 'lefty', () => { set.spots = CS.flipSpots(set.spots); app.save(); app.dress(); });
       this.keyList();
       this.placer();
@@ -191,6 +194,7 @@
     }
     /* With a controller in the menus: the stick or the arrows go from button to button, the bottom button presses, the right one goes back. */
     steer(hit, now, mx, my, ly, dt) {
+      if (this.app.reel) { if ([CS.PAD.jump, CS.PAD.slide, CS.PAD.pause].some(hit)) this.app.reelSkip(); return; }
       const { app } = this, top = [$('asked'), ...document.querySelectorAll('#menu > .screen')].find((s) => !s.hidden && s.offsetParent !== null || (s.id === 'asked' && !s.hidden));
       if (!top) return;
       const dx = now[15] || mx > 0.55 ? 1 : now[14] || mx < -0.55 ? -1 : 0, dy = now[13] || my > 0.55 ? 1 : now[12] || my < -0.55 ? -1 : 0, way = Math.abs(mx) > Math.abs(my) || now[14] || now[15] ? [dx, 0] : [0, dy], go = way.join();
@@ -317,6 +321,7 @@
       for (const s of document.querySelectorAll('#menu > .screen')) s.hidden = s.id !== id;
       if (id === 'arms') this.rack();
       if (id === 'awards') this.awards();
+      if (id === 'road') this.roadPage();
       if (id === 'shop') this.shop();
       if (id === 'maps') { $('maplist').lastElementChild.hidden = !CS.device.can('camera'); $('maplist').redraw(); this.madeMaps(); }
       if (id === 'friends') { this.people(); this.app.pals.note(''); this.app.pals.draw(); this.app.pals.tick(true); }
@@ -356,6 +361,7 @@
       this.greet();
       this.newsBar();
       $('toshop').classList.toggle('ready', CS.giftNow(set.gift).ready);
+      this.roadDot();
       const { spot } = this.app, go = $('mapnow');
       go.textContent = '';
       go.append(spot === 'camera' ? make('i', {}, icon(CAMERA)) : make('img', { src: CS.mapPic(spot), alt: '' }), make('b', { textContent: spot === 'camera' ? 'Your room' : CS.MAPS[spot].name }), make('span', { textContent: 'Change map' }));
@@ -633,9 +639,11 @@
       $('overline').textContent = line;
       $('again').textContent = again || 'Play again';
       $('brag').hidden = !canShare;
+      $('rewatch').hidden = !this.app.clip;
       const dl = $('result');
       dl.textContent = '';
-      for (const [k, v] of facts) dl.append(this.fact(k, v));
+      const stars = this.app.run ? CS.starsOf(this.app.set) - this.app.run.stars : 0;
+      for (const [k, v] of [...facts, ...(stars > 0 ? [['Stars', '+' + stars.toLocaleString('en')]] : [])]) dl.append(this.fact(k, v));
       const box = $('sides');
       if (sides) lists = sides.map((list, k) => ({ name: k ? 'The others' : 'Your team', kind: k ? 'red' : 'blue', list: list.sort((a, b) => b.kills - a.kills) }));
       box.hidden = !lists;
@@ -651,6 +659,8 @@
       const { app } = this, b = $('next'), save = app.progress(), news = app.unlocked || [], fresh = news[news.length - 1];
       const far = (list) => list.reduce((k, m) => k + Math.min(1, m.at / m.n), 0) / list.length;
       const all = CS.EARNED.map((id) => ({ id, list: CS.progressOf(id, save) })).filter((g) => g.list.some((m) => !m.done)).sort((x, y) => far(y.list) - far(x.list)), id = fresh || (all[0] && all[0].id);
+      b.hidden = false;
+      if (!fresh && this.roadNext(b)) return;
       b.hidden = !id;
       if (!id) return;
       const w = CS.WEAPONS[id], todo = fresh ? null : all[0].list.filter((m) => !m.done).sort((x, y) => y.at / y.n - x.at / x.n)[0];

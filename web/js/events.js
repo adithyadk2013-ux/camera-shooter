@@ -37,7 +37,7 @@
     get eventLine() { const on = SHOWN.filter((k) => this.eventOn(k)); return on.length ? on.map((k) => `${CS.EVENTS[k].name} until ${CS.until(this.events[k].u)}`).join('. ') + '.' : ''; },
     /* Coins are worked out from what you did. While double coins are on, whatever comes in is put on top once more. */
     bank() {
-      const { set } = this, now = CS.earnedCoins(this.progress()) - (set.more.bonus || 0), more = now - this.paidAt;
+      const { set } = this, now = CS.playedCoins(this.progress()), more = now - this.paidAt;
       if (more > 0 && this.eventOn('coins')) set.more.bonus = (set.more.bonus || 0) + more;
       this.paidAt = now;
     },

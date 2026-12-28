@@ -24,7 +24,9 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Build your base:** put up walls, automatic guns, spikes and first aid between the waves, and keep the power core safe. Alone or with friends.
 - **Boss rush:** six bosses, one after the other, against the clock. Alone or with friends.
 - **New enemies:** one that explodes, a ghost that comes through walls, one that heals the others, and a jelly that splits in two.
-- **Hats and blade paint:** 22 hats from a baseball cap to a little UFO, and 13 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
+- **Reward road:** a new row of 15 free prizes every month, unlocked with stars that you get just by playing. The last one, such as bunny ears or an astronaut helmet, only comes in that month.
+- **Best moment replay:** after a match you see your coolest shot again from the outside, in slow motion. You can skip it, watch it again, or switch it off in Settings.
+- **Hats and blade paint:** 29 hats from a baseball cap to a little UFO, and 14 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
 - **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
 - **New Year party:** fireworks, lights and a present, by itself from 31 December to 2 January. Super admins can start it on any day or stop it.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.
@@ -42,7 +44,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
-- **Missions:** 438 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
+- **Missions:** 441 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
 - **Daggers:** while they are your blade you can jump a second time in mid air. It is ready again when you land.
 - **Upgrades:** scopes, silencers, bigger magazines and more damage for your guns, bought with coins. More damage only counts in waves.
 - **Shop:** coins buy guns, blades, gadgets, gear for waves, paint for guns and blades, jackets and hats. There is no real money anywhere.

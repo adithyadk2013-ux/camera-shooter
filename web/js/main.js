@@ -5,7 +5,7 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
@@ -35,7 +35,7 @@
       this.dress();
     }
     /* What belongs to the player, not the phone. A guest's is kept with the settings, an account's by itself. */
-    progress() { const { best, total, tally, more, own, given, present, paint, look, loadout, parts, daily, cuts, gift } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, more, own, given, present, paint, look, ...Object.fromEntries(CS.WORN.map((k) => [k, this.set[k]])), loadout, parts, daily, cuts, gift, got: this.got })); }
+    progress() { const { best, total, tally, more, own, given, present, paint, look, loadout, parts, daily, cuts, gift, road, free } = this.set; return JSON.parse(JSON.stringify({ best, total, tally, more, own, given, present, paint, look, ...Object.fromEntries(CS.WORN.map((k) => [k, this.set[k]])), loadout, parts, daily, cuts, gift, road, free, got: this.got })); }
     /* What is on your guns: every part you bought, less the ones you took off on this phone. */
     get parts() { const { off } = this.set, parts = CS.partsWith(this.set); return Object.fromEntries(Object.entries(parts).map(([id, on]) => [id, Object.fromEntries(Object.entries(on).filter(([k]) => !(off[id] || []).includes(k)))])); }
     wearing(p) {
@@ -43,8 +43,9 @@
       Object.assign(this.set, rest);
       this.got = got;
       this.rows = null;
-      this.paidAt = CS.earnedCoins(this.progress()) - (this.set.more.bonus || 0);
-      if (this.menu) { this.menu.me(); this.menu.jackets(); if (['home', 'arms', 'awards', 'shop'].includes(this.menu.at)) this.menu.show(this.menu.at); this.dress(); }
+      this.paidAt = CS.playedCoins(this.progress());
+      this.milestone = undefined;
+      if (this.menu) { this.menu.me(); this.menu.jackets(); if (['home', 'arms', 'awards', 'shop', 'road'].includes(this.menu.at)) this.menu.show(this.menu.at); this.dress(); }
     }
     save() {
       this.bank();
@@ -63,8 +64,15 @@
     dress() {
       document.body.classList.toggle('lefty', this.set.lefty);
       this.input.place();
-      if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look], this.set.paint, this.parts, this.set.edge); this.view.look = this.set.look; this.view.hat = this.set.hat; }
+      if (this.idle) this.clothe(); else this.stale = true;
       this.net.last = '';
+    }
+    /* What you picked goes on you and your hands. After a match that is when the next one starts. */
+    clothe() {
+      const { view, set } = this;
+      if (!view) return;
+      this.stale = false;
+      view.arms.dispose(); view.arms = new CS.Arms(CS.JACKETS[set.look], set.paint, this.parts, set.edge); view.look = set.look; view.hat = set.hat;
     }
 
     /* ================= getting ready ================= */
@@ -346,6 +354,7 @@
     async closeRoom() { const link = this.net.link; if (!link || !link.codes) return; await link.close(); if (device.kind === 'web') try { history.replaceState(null, '', location.pathname); } catch (e) { /* harmless */ } this.net.use(link); }
 
     async start(opt) {
+      this.reelOff();
       this.net.leave();
       this.opt = opt;
       const kind = opt.world, video = $('cam');
@@ -354,7 +363,7 @@
       if (opt.wanted && !real) this.menu.toast(device.kind === 'claude' ? `The camera is not available here, so you're ${CS.MAPS[opt.world].where}. Try your phone's browser.` : `No camera, so you're ${CS.MAPS[opt.world].where}.`);
       if (!real) device.closeCamera(video);
       document.body.classList.toggle('real', real);
-      if (this.view.kind !== opt.world) { await this.build(opt.world); this.warm(); }
+      if (this.view.kind !== opt.world) { await this.build(opt.world); this.warm(); } else if (this.stale) this.clothe();
 
       const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS, kind: opt.kind, size: opt.size, luck: opt.guest && opt.luck ? opt.luck : 1 + Math.floor(Math.random() * 1e6), play: opt.mode === 'survival' ? opt.play || '' : '', twist: opt.mode === 'range' || opt.cup ? '' : this.twist });
       if (!this.rows) this.missions();
@@ -374,8 +383,9 @@
       this.offer = null;
       /* Counted for this game only, and what you unlocked in it. */
       this.forge = null;
-      this.run = { top: this.set.more.basebest || 0, high: 0, blades: 0, flags: 0, downs: 0, time: 0, walked: 0, friends: false, rush: false, coins: CS.earnedCoins(mine) };
+      this.run = { top: this.set.more.basebest || 0, high: 0, blades: 0, flags: 0, downs: 0, time: 0, walked: 0, friends: false, rush: false, coins: CS.earnedCoins(mine), stars: CS.starsOf(mine) };
       this.watchId = null;
+      this.newTape();
       this.unlocked = [];
       this.input.clear();
       this.input.gyro.fresh = true; this.input.gyro.off = 0;
@@ -420,6 +430,7 @@
     /* ================= screens over the game ================= */
 
     uncover() {
+      this.reelOff();
       this.overlay = null;
       document.body.classList.remove('in-menu');
       document.body.classList.add('playing');
@@ -428,6 +439,7 @@
       if (!this.input.isTouch) this.input.lock();
     }
     cover(id) {
+      if (id !== 'replay') this.reelOff();
       this.overlay = id;
       document.body.classList.remove('playing');
       this.input.clear();
@@ -453,6 +465,7 @@
       try { this.sound.wake(); await this.start({ ...o, world: o.wanted && this.view.kind === 'camera' ? 'camera' : o.world }); } finally { this.busy = false; }
     }
     async exit() {
+      this.reelOff();
       if (!this.idle) { this.save(); this.cupDone(); }
       this.net.leave();
       if (this.roomBefore !== undefined) this.quickOver();
@@ -473,6 +486,7 @@
     }
     /* The Back button on Android. Returns true if there was something to close. */
     goBack() {
+      if (this.reel) { this.reelSkip(); return true; }
       if (this.playing) { this.pause(); return true; }
       if (this.menu.at === 'pause') { this.resume(); return true; }
       if (this.menu.at === 'perks') return true;
@@ -563,6 +577,7 @@
         this.hud.tip(`Mission done. ${CS.WEAPONS[id].name}: ${done} of ${list.length}`, 4);
         this.sound.play('award', { vol: 0.7 });
       }
+      this.roadTip();
       /* The ones that pay coins. */
       const rows = CS.rowsOf(now), was = this.rows;
       this.rows = rows.map((r) => r.done);
@@ -904,7 +919,7 @@
         else this.menu.result({ head: best && game.wave > 1 ? 'New best run' : `Wave ${game.wave || 1} got you`, line: best && game.wave > 1 ? `You reached wave ${game.wave}.` : `Your best is wave ${set.best.wave}, ${set.best.score.toLocaleString('en')} points.`, facts: [['Score', me.score], ['Kills', me.kills], ['Headshots', me.heads], ['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: true });
       };
       /* Time to see who got you. */
-      setTimeout(show, duel && !r.left && !me.alive ? 4200 : r.won ? 1700 : 2100);
+      setTimeout(() => { if (this.game === game) this.replay(show); }, duel && !r.left && !me.alive ? 4200 : r.won ? 1700 : 2100);
     }
     credit(run) { const { best } = this.set, top = run.score > best.score; this.set.best = { wave: Math.max(best.wave, run.wave), score: top ? run.score : best.score, at: top ? run.wave : best.at }; }
     brag() { const r = this.lastRun || this.set.best; return `I reached wave ${r.wave} with ${r.score.toLocaleString('en')} points in Camera Shooter.`; }
@@ -929,7 +944,7 @@
       this.net.update(dt);
       this.input.poll(dt);
       if (this.idle) { this.idleStep(dt); return; }
-      const { game, me, view, input } = this, still = this.overlay && !this.net.mode && this.overlay !== 'over';
+      const { game, me, view, input } = this, still = this.overlay && !this.net.mode && !this.reel && this.overlay !== 'over';
       if (still) { if (!this.dirty && this.overlay !== 'perks') return; dt = 0; this.dirty = false; }
       let turn = { x: 0, y: 0 };
       if (dt) {
@@ -940,7 +955,9 @@
         const cuts = Math.max(1, Math.ceil(dt / 0.034)), stop = { x: 0, y: 0 };
         for (let i = 0; i < cuts && this.game === game; i++) { me.step(dt / cuts, this.playing && !me.blind ? input.move : stop); game.step(dt / cuts); }
         if (this.game !== game) return;
+        this.tapeStep(dt);
       }
+      if (this.reel) { this.reelStep(dt); return; }
       const ray = this.ray(), watch = this.watched();
       if (dt) this.forgeStep(dt);
       if (dt && !this.ended) this.wander(dt);

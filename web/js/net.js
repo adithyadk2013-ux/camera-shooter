@@ -472,6 +472,9 @@
         /* The host beat the last one. */
         if (game.core) this.fort(s, phase);
         if (game.play && phase === 'over' && w[7]) { for (const f of game.foes) if (!f.dead) game.kill(f, { calm: true }); game.wave = wave; game.win(); }
+        /* It is over there, and not here: somebody got up, or came in, at that very moment. Nobody waits for a wave that never comes. */
+        if (phase !== 'over') game.overAt = 0; else game.overAt = game.overAt || this.time + 2;
+        if (game.overAt && game.phase !== 'over' && this.time > game.overAt) { game.phase = 'over'; game.emit('over', {}); }
       }
       for (const a of list(s.f, 40)) {
         if (!Array.isArray(a)) continue;

@@ -43,6 +43,66 @@
     pumpkin: { make(k) { const seg = 40, R = (a) => 1 - 0.09 * Math.abs(Math.sin(a * 5)) ** 0.5, p = [], t = [], rows = 12; for (let j = 0; j <= rows; j++) { const b = -Math.PI / 2 + (j / rows) * Math.PI; for (let i = 0; i < seg; i++) { const a = (i / seg) * TAU, r = Math.cos(b) * 0.176 * R(a); p.push(Math.sin(a) * r, 0.12 + Math.sin(b) * 0.158 - Math.max(0, Math.sin(b)) ** 8 * 0.02, Math.cos(a) * r); } } for (let j = 0; j < rows; j++) for (let i = 0; i < seg; i++) { const a = j * seg + i, b = j * seg + ((i + 1) % seg); t.push(a, b, b + seg, a, b + seg, a + seg); } k.raw(p, null, t, { color: '#f0761a', rough: 0.55 }); k.tube([[0, 0.25, 0], [0.005, 0.3, 0], [0.03, 0.335, -0.01]], [0.028, 0.02, 0.022], { color: '#4f6b2a', rough: 0.9, seg: 7 }); const lit = { color: '#ffd23c', glow: 2.4, rough: 0.5, bevel: 0.002 }; for (const s of [1, -1]) k.slab(TRI, 0.02, { at: [s * 0.058, 0.155, 0.157], rot: [-0.18, s * 0.36, 0], ...lit }); k.slab(TRI.map(([x, y]) => [x * 0.5, y * 0.6]), 0.02, { at: [0, 0.118, 0.174], ...lit }); for (let i = -3; i <= 3; i++) k.box(0.0235, i % 2 ? 0.018 : 0.03, 0.02, { at: [i * 0.023, 0.066 + i * i * 0.0035, 0.166 - i * i * 0.0034], rot: [0.2, i * 0.13, 0], ...lit }); } },
     jester: { make(k) { const C = ['#c72a6b', '#2b7fd0', '#e8b52b']; dome(k, { ...FELT, paint: (x, y, z) => ({ color: C[Math.floor((Math.atan2(x, z) / TAU + 0.5) * 3) % 3] }) }, { top: 0.29, seg: 30 }); for (let i = 0; i < 3; i++) { const a = [Math.PI, 0.95, -0.95][i], s = Math.sin(a), c = Math.cos(a), at = (r, y) => [s * r, y, c * r - 0.01]; k.tube([at(0.03, 0.25), at(0.1, 0.315), at(0.175, 0.32), at(0.225, 0.25)], [0.07, 0.056, 0.034, 0.01], { color: C[(i + 1) % 3], ...FELT, seg: 12 }); k.ball(0.021, { at: at(0.232, 0.232), ...GOLD, seg: 10, rows: 7 }); } k.loft([[0.13, 0.116, 0.134], [0.165, 0.118, 0.136]], { seg: 24, open: true, ...GOLD, at: [0, 0, -0.012] }); } },
     year: { make(k) { k.loft([[0.16, 0.104, 0.12], [0.33, 0.104, 0.12], [0.338, 0.098, 0.114]], { seg: 28, rough: 0.3, metal: 0.3, color: '#1f2a72', at: [0, 0, -0.012] }); lights(k, Array.from({ length: 26 }, (_, i) => [0.235 + ((i * 7) % 10) * 0.009, 0.1035, i * 2.4, 0.004 + (i % 3) * 0.0022]), { color: '#ffe9a0', glow: 2 }); k.loft([[0.17, 0.108, 0.124], [0.215, 0.108, 0.124]], { seg: 28, open: true, ...GOLD, at: [0, 0, -0.012] }); brim(k, 0.09, 0.17, 0.163, { ...GOLD }, { side: 0.02 }); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; k.tube([[Math.sin(a) * 0.05, 0.33, Math.cos(a) * 0.055 - 0.012], [Math.sin(a) * 0.075, 0.39, Math.cos(a) * 0.08 - 0.012], [Math.sin(a) * 0.115, 0.42 + (i % 3) * 0.02, Math.cos(a) * 0.12 - 0.012]], [0.006, 0.005, 0.002], { color: ['#ffd23c', '#ff5fa8', '#5ad8ff'][i % 3], glow: 1.4, seg: 5 }); } } },
+    /* The last prize of a reward road, each in a month of its own. */
+    snowman: { make(k) {
+      const snow = { color: '#f3f8fb', rough: 0.95 }, coal = { color: '#17181c', rough: 0.6, seg: 8, rows: 6 };
+      dome(k, snow, { top: 0.27, wide: 0.118 }); k.ball([0.118, 0.105, 0.118], { at: [0, 0.335, -0.01], ...snow, seg: 22, rows: 14 });
+      for (const x of [1, -1]) k.ball(0.0145, { at: [x * 0.042, 0.362, 0.096], ...coal });
+      for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.27; k.ball(0.0085, { at: [Math.sin(a) * 0.1, 0.296 + Math.abs(i - 2) ** 2 * 0.004, Math.cos(a) * 0.112 - 0.006], ...coal }); }
+      k.tube([[0, 0.334, 0.095], [0, 0.332, 0.15], [0.004, 0.326, 0.19]], [0.0165, 0.011, 0.001], { color: '#ff7a1c', rough: 0.7, seg: 10 });
+      k.loft([[0.225, 0.121, 0.13], [0.243, 0.131, 0.14], [0.262, 0.12, 0.128]], { seg: 26, color: '#d8342b', ...FELT, at: [0, 0, -0.012] }); k.slab([[-0.022, 0], [0.022, 0], [0.026, -0.085], [-0.026, -0.085]], 0.012, { at: [-0.075, 0.248, 0.108], rot: [0.05, -0.55, -0.12], color: '#d8342b', ...FELT, bevel: 0.004 });
+      k.loft([[0.415, 0.068, 0.068], [0.5, 0.064, 0.064], [0.506, 0.058, 0.058]], { seg: 22, color: '#1b1a20', rough: 0.45, at: [0, 0, -0.01] }); k.can(0.108, 0.108, 0.01, { at: [0, 0.418, -0.01], color: '#1b1a20', rough: 0.45, seg: 24 }); k.loft([[0.426, 0.0695, 0.0695], [0.446, 0.0685, 0.0685]], { seg: 22, open: true, color: '#d8342b', at: [0, 0, -0.01] });
+    } },
+    clover: { make(k) {
+      const felt = { color: '#1f8a3c', rough: 0.85 };
+      k.loft([[0.155, 0.107, 0.123], [0.34, 0.096, 0.11], [0.348, 0.09, 0.104]], { seg: 28, ...felt, at: [0, 0, -0.012] }); brim(k, 0.09, 0.185, 0.16, felt, { side: 0.035 });
+      k.loft([[0.168, 0.11, 0.126], [0.212, 0.1075, 0.1235]], { seg: 28, open: true, color: '#14301c', rough: 0.6, at: [0, 0, -0.012] }); for (const [w, h, o] of [[0.062, 0.052, GOLD], [0.036, 0.028, { color: '#14301c' }]]) k.box(w, h, w > 0.05 ? 0.012 : 0.015, { at: [0, 0.19, 0.115], ...o });
+      k.place({ at: [-0.074, 0.262, 0.088], rot: [0, -0.7, 0.15] }, () => { for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + TAU / 8; for (const s of [1, -1]) k.ball([0.0155, 0.0155, 0.007], { at: [Math.sin(a + s * 0.33) * 0.031, Math.cos(a + s * 0.33) * 0.031, 0.006], color: '#7ee05a', rough: 0.5, seg: 9, rows: 6 }); } for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + TAU / 8; k.ball([0.0105, 0.0195, 0.0065], { at: [Math.sin(a) * 0.017, Math.cos(a) * 0.017, 0.006], rot: [0, 0, -a], color: '#7ee05a', rough: 0.5, seg: 9, rows: 6 }); } k.tube([[0, 0, 0.004], [0.008, -0.03, 0.004], [0.022, -0.052, 0.002]], 0.004, { color: '#7ee05a', seg: 5 }); });
+    } },
+    bunny: { make(k) {
+      const fur = { color: '#f6f2ee', ...FELT };
+      k.tube([[-0.112, 0.12, -0.01], [-0.108, 0.2, -0.01], [-0.07, 0.262, -0.01], [0, 0.284, -0.01], [0.07, 0.262, -0.01], [0.108, 0.2, -0.01], [0.112, 0.12, -0.01]], 0.0125, { ...fur, seg: 8 });
+      for (const s of [1, -1]) {
+        const bend = s > 0;
+        k.place({ at: [s * 0.052, 0.27, -0.008], rot: [0, 0, -s * 0.16] }, () => {
+          const up = [[0, 0, 0], [0, 0.09, 0], [0, 0.19, -0.004]], tip = bend ? [[0.028, 0.255, 0.018], [0.078, 0.246, 0.044]] : [[0, 0.27, -0.01], [0, 0.325, -0.02]];
+          k.tube([...up, ...tip], [0.022, 0.036, 0.038, 0.03, 0.006], { ...fur, seg: 14 }); k.tube([[0, 0.03, 0.024], [0, 0.1, 0.0295], [0, 0.18, 0.0285], ...(bend ? [[0.02, 0.232, 0.038]] : [[0, 0.25, 0.018]])], [0.006, 0.0165, 0.0165, 0.005], { color: '#ff9db8', rough: 0.9, seg: 10 });
+        });
+      }
+      k.ball(0.022, { at: [-0.115, 0.17, 0.02], color: '#ffb4c8', rough: 0.9, seg: 9, rows: 7 }); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; k.ball([0.0155, 0.0155, 0.008], { at: [-0.12, 0.17 + Math.sin(a) * 0.026, 0.02 + Math.cos(a) * 0.026], rot: [0, Math.PI / 2, 0], color: '#fff5d8', rough: 0.9, seg: 8, rows: 6 }); }
+    } },
+    straw: { make(k) {
+      const weave = (x, y, z) => ({ color: '#e3bd6e', dim: 0.84 + 0.16 * Math.sin(Math.atan2(x, z) * 34) * Math.sin(Math.hypot(x, z) * 260 + y * 260) });
+      k.loft([[0.155, 0.112, 0.128], [0.225, 0.106, 0.122], [0.262, 0.086, 0.1], [0.275, 0.05, 0.06], [0.279, 0.004, 0.004]], { seg: 36, rough: 0.95, paint: weave, at: [0, 0, -0.012] }); brim(k, 0.1, 0.245, 0.158, { rough: 0.95, paint: weave }, { side: -0.02, nose: -0.03, seg: 44 });
+      k.loft([[0.165, 0.1145, 0.1305], [0.205, 0.1105, 0.1265]], { seg: 30, open: true, color: '#ff5a5f', rough: 0.8, at: [0, 0, -0.012] });
+      /* Sunglasses pushed up on the crown. */
+      for (const s of [1, -1]) k.ball([0.036, 0.027, 0.012], { at: [s * 0.045, 0.232, 0.106], rot: [-0.35, s * 0.36, 0], color: '#10131a', rough: 0.08, metal: 0.3, seg: 16, rows: 8 }); k.box(0.03, 0.008, 0.008, { at: [0, 0.236, 0.116], color: '#ffd23c' }); for (const s of [1, -1]) k.tube([[s * 0.078, 0.235, 0.092], [s * 0.107, 0.215, 0.02]], 0.0045, { color: '#ffd23c', seg: 5 });
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU; k.ball([0.0175, 0.0175, 0.007], { at: [-0.092 + Math.cos(a) * 0.017, 0.187 + Math.sin(a) * 0.026, 0.083 + Math.cos(a) * 0.02], rot: [0, -0.86, 0], color: '#ffffff', rough: 0.8, seg: 8, rows: 6 }); } k.ball(0.0125, { at: [-0.099, 0.187, 0.091], color: '#ffc928', seg: 8, rows: 6 });
+    } },
+    astro: { make(k) {
+      const shell = { color: '#eef2f4', rough: 0.3 };
+      k.ball([0.178, 0.182, 0.186], { at: [0, 0.135, -0.012], ...shell, seg: 30, rows: 20 });
+      k.ball([0.139, 0.112, 0.09], { at: [0, 0.14, 0.108], color: '#ffb52e', rough: 0.07, metal: 0.55, glow: 0.12, seg: 28, rows: 16 });
+      const p = []; for (let i = 0; i <= 34; i++) { const a = (i / 34) * TAU; p.push([Math.sin(a) * 0.141, 0.14 + Math.cos(a) * 0.115, 0.113 - Math.abs(Math.sin(a)) ** 3 * 0.034]); } k.tube(p, 0.0115, { color: '#9aa5ad', rough: 0.35, metal: 0.4, seg: 8 });
+      for (const s of [1, -1]) { k.can(0.04, 0.04, 0.034, { at: [s * 0.181, 0.13, -0.012], rot: [0, 0, Math.PI / 2], color: s > 0 ? '#e23b3b' : '#2f7fe0', rough: 0.4, seg: 18 }); k.can(0.022, 0.022, 0.042, { at: [s * 0.184, 0.13, -0.012], rot: [0, 0, Math.PI / 2], ...SILVER, seg: 14 }); }
+      k.tube([[0.186, 0.15, -0.012], [0.2, 0.25, -0.02], [0.2, 0.33, -0.026]], [0.005, 0.0035, 0.003], { ...SILVER, seg: 5 }); k.ball(0.012, { at: [0.2, 0.335, -0.026], color: '#ff5a3c', glow: 2.4, seg: 9, rows: 6 });
+      k.loft([[-0.045, 0.142, 0.148], [-0.022, 0.15, 0.156], [0, 0.146, 0.152]], { seg: 30, color: '#9aa5ad', rough: 0.35, metal: 0.4, at: [0, 0, -0.012] });
+    } },
+    spider: { make(k) {
+      const fuzz = { color: '#4a2378', ...FELT }, leg = { color: '#331557', rough: 0.8 };
+      k.ball([0.088, 0.07, 0.102], { at: [0, 0.325, -0.06], ...fuzz, seg: 22, rows: 14 }); k.ball([0.058, 0.05, 0.056], { at: [0, 0.315, 0.056], ...fuzz, seg: 18, rows: 11 });
+      for (const [x, z] of [[0, -0.02], [0, -0.07], [0, -0.12]]) k.ball([0.026 - Math.abs(z + 0.07) * 0.18, 0.009, 0.016], { at: [x, 0.394 - (z + 0.06) ** 2 * 6, z], color: '#c8ff4a', glow: 0.55, seg: 10, rows: 6 });
+      for (const [x, y, w] of [[0.022, 0.332, 0.0165], [-0.022, 0.332, 0.0165], [0.046, 0.345, 0.0085], [-0.046, 0.345, 0.0085]]) { k.ball(w, { at: [x, y, 0.1 - Math.abs(x) * 0.3], color: '#ffffff', rough: 0.15, seg: 10, rows: 8 }); k.ball(w * 0.55, { at: [x * 1.02, y - 0.001, 0.1 - Math.abs(x) * 0.3 + w * 0.62], color: '#14101c', rough: 0.1, seg: 8, rows: 6 }); }
+      for (const s of [1, -1]) { k.tube([[s * 0.014, 0.29, 0.104], [s * 0.011, 0.274, 0.114]], [0.006, 0.001], { color: '#ffffff', seg: 6 }); for (let i = 0; i < 4; i++) { const z = 0.052 - i * 0.032, out = [0.115, 0.15, 0.15, 0.115][i], far = [0.098, 0.03, -0.055, -0.13][i]; k.tube([[s * 0.04, 0.315, z], [s * out * 0.82, 0.392 - Math.abs(i - 1.5) * 0.008, (z + far) / 2], [s * (out + 0.012), 0.27, far * 0.92], [s * (out - 0.008), 0.165, far]], [0.0095, 0.0085, 0.0065, 0.003], { ...leg, seg: 7 }); } }
+    } },
+    tree: { make(k) {
+      dome(k, { color: '#1f6b34', ...FELT }, { top: 0.3, wide: 0.12 });
+      const g = ['#1f6b34', '#268040', '#2f944b'], R = [[0.15, 0.172, 0.14], [0.268, 0.134, 0.12], [0.37, 0.094, 0.105]];
+      R.forEach(([y, r, h], j) => k.loft([[y, r * 0.93, r * 0.93], [y + 0.012, r, r], [y + h * 0.6, r * 0.5, r * 0.5], [y + h + 0.02, j === 2 ? 0.004 : r * 0.24, j === 2 ? 0.004 : r * 0.24]], { seg: 22, rough: 0.95, at: [0, 0, -0.012], paint: (x, yy, z) => ({ color: g[j], dim: 0.78 + 0.22 * Math.abs(Math.sin(Math.atan2(x, z) * 11)) }) }));
+      const ball = ['#ff3b3b', '#ffd23c', '#35a4ff', '#ff6ec7']; R.forEach(([y, r], j) => { const n = [9, 7, 5][j]; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + j; k.ball(0.0135, { at: [Math.sin(a) * r * 0.97, y + 0.014, Math.cos(a) * r * 0.97 - 0.012], color: ball[(i + j) % 4], glow: 0.9, rough: 0.2, seg: 9, rows: 6 }); } });
+      const snow = { color: '#f4fafc', ...FELT }; k.loft([[0.14, 0.172, 0.172], [0.152, 0.179, 0.179], [0.163, 0.168, 0.168]], { seg: 26, ...snow, at: [0, 0, -0.012] });
+      k.place({ at: [0, 0.518, -0.012] }, () => { const s = []; for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, r = i % 2 ? 0.0165 : 0.04; s.push([Math.sin(a) * r, Math.cos(a) * r]); } k.slab(s.reverse(), 0.012, { color: '#ffd84a', glow: 1.4, bevel: 0.004 }); });
+    } },
   };
 
   const shapes = {}, shape = (id, part) => shapes[id + part] || (shapes[id + part] = (() => { const k = new CS.Sculpt(); CS.HATS[id][part](k); return k.p.length ? k.geometry() : null; })());
@@ -123,5 +183,7 @@
     'b-dragon': edge([1, 0.3, 0.1], 'vec2 q = vec2(z * 62.0 + 0.5 * mod(floor(y * 44.0), 2.0), y * 44.0), f = fract(q) - 0.5; float r = length(vec2(f.x, f.y - 0.16)) * 1.9, e = smoothstep(0.94, 1.08, r); coat = mix(mix(vec3(0.8, 0.05, 0.02), vec3(0.1, 0.004, 0.006), smoothstep(0.25, 0.95, r)), vec3(1.0, 0.5, 0.06), e); lit = 0.1 + e * (0.7 + 0.4 * sin(uTime * 2.5 + y * 9.0)); surfRough = 0.28;'),
     'b-ghost': edge([0.6, 1, 0.9], 'float w = smoothstep(0.35, 0.65, big.g + 0.16 * sin(y * 13.0 - uTime * 1.1)); coat = mix(vec3(0.04, 0.16, 0.18), vec3(0.72, 1.0, 0.95), w); lit = 0.25 + 0.7 * w; surfRough = 0.5; surfMetal = 0.0;'),
     'b-year': edge([1, 0.85, 0.4], 'float s = step(0.955, fract(sin(dot(floor(vRest.zy * 170.0), vec2(12.9898, 78.233))) * 43758.5453)), tw = 0.5 + 0.5 * sin(uTime * 3.5 + y * 60.0), b = smoothstep(0.3, 0.36, fract(y * 3.0 + z * 2.0)); coat = mix(mix(vec3(0.95, 0.62, 0.16), vec3(0.014, 0.018, 0.07), b), vec3(1.0, 0.9, 0.6), s); lit = 0.08 + s * tw * 2.4;'),
+    /* The last prize of the reward road in May. */
+    'b-blossom': edge([1, 0.7, 0.85], 'vec2 q = vec2(z * 30.0 + 0.5 * mod(floor(y * 26.0), 2.0), y * 26.0), f = fract(q) - 0.5; float h = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453), a = atan(f.y, f.x) + h * 6.0, r = length(f), p = 1.0 - smoothstep(0.0, 0.05, r - (0.2 + 0.11 * cos(a * 5.0)) * step(0.25, h)), m = 1.0 - smoothstep(0.05, 0.09, r); coat = mix(mix(vec3(0.62, 0.16, 0.3), vec3(0.3, 0.05, 0.16), big.r), vec3(1.0, 0.72, 0.82), p); coat = mix(coat, vec3(1.0, 0.75, 0.2), m * p); lit = 0.1 + 0.3 * p; surfRough = 0.3; surfMetal = 0.1;'),
   };
 })();

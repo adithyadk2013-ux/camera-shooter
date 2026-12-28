@@ -75,7 +75,7 @@
         <button data-to="friends" id="tofriends">Friends</button>
         <button data-to="shop" id="toshop">Shop <span id="purse"></span></button>
       </div>
-      <button id="mapnow" data-to="maps"></button>
+      <div class="pair"><button id="mapnow" data-to="maps"></button><button id="toroad" data-to="road"></button></div>
     </div>
     <nav class="corner">
       <button data-to="leaders" id="toleaders" hidden>Leaderboard</button>
@@ -215,6 +215,7 @@
     <label class="field thumbs"><span>Keep turning while you hold a long swipe</span><input id="s-hold" type="checkbox"></label>
     <label class="field"><span>Real footsteps move you</span><input id="s-steps" type="checkbox"></label>
     <label class="field"><span>Vibrate</span><input id="s-buzz" type="checkbox"></label>
+    <label class="field"><span>Show your best moment after a match</span><input id="s-replay" type="checkbox"></label>
     <label class="field"><span>Left-handed buttons</span><input id="s-lefty" type="checkbox"></label>
     <div class="field"><span>Graphics</span><div class="pick" id="s-quality" role="radiogroup" aria-label="Graphics"><button role="radio" data-v="auto">Auto</button><button role="radio" data-v="low">Low</button><button role="radio" data-v="medium">Medium</button><button role="radio" data-v="high">High</button></div></div>
     <p class="note" id="sensornote"></p>
@@ -310,6 +311,13 @@
     <div id="placebar"><p id="placesay" role="status"></p><div class="go"><button id="smaller">Smaller</button><button id="bigger">Bigger</button><button id="placeback">Start over</button><button class="main back">Done</button></div></div>
   </section>
 
+  <section id="road" class="screen sheet" hidden>
+    <header><h2>Reward road</h2><b id="roadstars" role="img"></b><button class="back">Back</button></header>
+    <p class="note" id="roadnote"></p>
+    <ol id="roadlist"></ol>
+    <h3>How to get stars</h3>
+    <ul id="roadhow"></ul>
+  </section>
   <section id="awards" class="screen sheet" hidden>
     <header><h2>Missions</h2><b id="jobcoins"></b><button class="back">Back</button></header>
     <p id="jobcount"></p>
@@ -397,7 +405,7 @@
   </section>
 
   <section id="over" class="screen sheet small" hidden>
-    <header><h2 id="overhead"></h2></header>
+    <header><h2 id="overhead"></h2><button id="rewatch" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500l11 6.500-11 6.500z"/></svg>Replay</button></header>
     <p id="overline"></p>
     <dl id="result"></dl>
     <div id="sides" hidden></div>
@@ -407,6 +415,8 @@
     <div class="go"><button id="again" class="main">Play again</button><button id="brag">Share score</button><button id="overexit">Menu</button></div>
   </section>
 </main>
+
+<div id="replay" role="dialog" aria-labelledby="replayname" hidden><div class="edge"><b id="replayname">Best moment</b></div><div class="edge"><i id="replaytime"></i><span id="replayline"></span><button id="replayskip" type="button">Skip</button></div></div>
 
 <div id="asked" role="alertdialog" aria-labelledby="askedline" hidden><p id="askedline"></p><div class="go"><button id="yes" class="main">Accept</button><button id="no">Not now</button></div></div>
 <div id="present" role="dialog" aria-labelledby="presentname" hidden><div><h2 id="presentname"></h2><p id="presentby"></p><ul id="presentlist"></ul><button id="presentok" class="main">Thank you!</button></div></div>
@@ -463,6 +473,8 @@
 <script src="js/newyear.js"></script>
 <script src="js/friends.js"></script>
 <script src="js/gifts.js"></script>
+<script src="js/road.js"></script>
+<script src="js/replay.js"></script>
 <script src="js/codes.js"></script>
 <script src="js/clans.js"></script>
 <script src="js/cups.js"></script>
