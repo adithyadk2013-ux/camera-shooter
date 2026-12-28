@@ -134,7 +134,7 @@
       clearTimeout(this.later);
       if (this.top !== null) this.later = setTimeout(() => this.next(() => this.send()).catch((e) => console.warn(e)), 1500);
     }
-    outfit() { const { look, paint, loadout } = this.app.set; return JSON.stringify([look, paint, loadout]); }
+    outfit() { const { look, paint, loadout } = this.app.set; return JSON.stringify([look, paint, loadout, ...CS.WORN.map((k) => this.app.set[k])]); }
     /* One thing at a time, so two saves never cross. */
     next(work) { const p = this.line.then(work); this.line = p.catch(() => {}); return p; }
     async ask(path, { method = 'GET', body, open, ...more } = {}) {

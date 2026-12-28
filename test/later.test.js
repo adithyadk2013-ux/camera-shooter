@@ -126,7 +126,7 @@ test('you can ride every lift onto a roof and take every zip line', () => {
 /* ---------- three new enemies ---------- */
 
 test('the new ones come one after the other, and stay away when an old app is in the game', () => {
-  const names = (wave, late) => new Set(Array.from({ length: 30 }, (_, i) => CS.waveList(wave, 2, 1, CS.random(i + 1), late)).flat());
+  const names = (wave, era) => new Set(Array.from({ length: 30 }, (_, i) => CS.waveList(wave, 2, 1, CS.random(i + 1), era)).flat());
   assert.ok(!names(3).has('spitter') && CS.waveList(4, 1, 1, CS.random(1)).includes('spitter'));
   assert.ok(!names(5).has('leaper') && CS.waveList(6, 1, 1, CS.random(1)).includes('leaper'));
   assert.ok(!names(6).has('riot') && CS.waveList(7, 1, 1, CS.random(1)).includes('riot'));
@@ -181,7 +181,7 @@ test('ten waves with everything in them can be finished on every map', () => {
   }
 });
 test('an event brings a boss every second wave, or makes you light', () => {
-  assert.ok(CS.waveList(2, 1, 1, CS.random(1), true, true).includes('boss') && !CS.waveList(2, 1, 1, CS.random(1)).includes('boss'));
+  assert.ok(CS.waveList(2, 1, 1, CS.random(1), CS.ERA, true).includes('boss') && !CS.waveList(2, 1, 1, CS.random(1)).includes('boss'));
   const high = (twist) => { const { p, run } = setup({ twist }); let top = 0; p.jump(); run(3, STILL, () => { top = Math.max(top, p.y); }); return top; };
   assert.ok(high('moon') > high('') * 1.7);
 });
@@ -210,7 +210,7 @@ test('four offers a day: the same for everybody, cheaper, and each thing comes r
     assert.equal(s.length, 4); assert.equal(new Set(s.map((q) => q.id)).size, 4);
     for (const q of s) { const g = CS.good(q.id), o = CS.offerOf(g, d); seen.add(q.id); assert.ok(o.open && o.cut >= 1 && o.price < g.price && o.price > g.price * 0.45 && Number.isInteger(o.price), q.id); }
   }
-  for (const g of CS.GOODS) assert.ok(seen.has(g.id), g.id + ' is never on offer');
+  for (const g of CS.GOODS.filter((q) => !q.season)) assert.ok(seen.has(g.id), g.id + ' is never on offer');
   const only = CS.GOODS.filter((g) => g.daily);
   assert.ok(only.length >= 6 && only.some((g) => !CS.offerOf(g, day).open), 'some things are only there now and then');
   for (const g of CS.GOODS) if (!CS.salesOf(day).some((q) => q.id === g.id)) assert.equal(CS.offerOf(g, day).price, g.price);

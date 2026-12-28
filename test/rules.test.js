@@ -649,9 +649,9 @@ test('missions: every one can be counted, and everything fits in a saved account
   assert.deepEqual(Object.keys(CS.MISSIONS), CS.EARNED);
   const all = CS.tidySave({ best: { wave: 1000, score: 1e7 }, total: { kills: 1e7, duels: 1e7, games: 1e7 }, tally: Object.fromEntries(CS.TALLY.map((k) => [k, 1e7])), more: Object.fromEntries([...CS.MORE, ...CS.LATER].map((k) => [k, 1e7])), got: CS.AWARDS.map(([n]) => n), loadout: { primary: 'crossbow', secondary: 'raygun' }, when: Date.now() });
   assert.deepEqual(CS.earnedGuns(all), CS.EARNED);
-  /* The database takes 3000 letters, and older versions of the app keep the first 40 awards. */
+  /* The database takes 3000 letters. An app keeps the first 100 words, and there are never that many. */
   assert.ok(JSON.stringify(CS.packSave(all)).length < 1500);
-  assert.ok(CS.AWARDS.length <= 40 - 8);
+  assert.ok(CS.packSave(all).got.length < 90);
 });
 
 test('missions: two phones on one account keep the most of each count', () => {
@@ -724,7 +724,7 @@ test('there are over 200 new missions, each can be done, and none ever pays less
     assert.ok(counted.has(r.k), r.k); assert.equal(r.ns.length, r.coins.length, r.id); assert.ok(r.text.includes('{n}'), r.id);
     for (let i = 1; i < r.ns.length; i++) { assert.ok(r.ns[i] > r.ns[i - 1], r.id); assert.ok(r.coins[i] >= r.coins[i - 1], r.id); }
   }
-  for (const k of CS.COUNTED.filter((q) => q !== 'bonus')) assert.ok(CS.ROWS.some((r) => r.k === k), k + ' is counted for nothing');
+  for (const k of CS.COUNTED.filter((q) => !['bonus', 'rushbest', 'nyear'].includes(q))) assert.ok(CS.ROWS.some((r) => r.k === k), k + ' is counted for nothing');
   assert.ok(CS.ROWS.find((r) => r.k === 'owned').ns.at(-1) <= CS.GOODS.length);
   assert.ok(CS.ROWS.find((r) => r.k === 'awards').ns.at(-1) <= CS.AWARDS.length);
   assert.ok(CS.ROWS.find((r) => r.k === 'parts').ns.at(-1) <= CS.TUNED.reduce((n, id) => n + CS.PARTS.filter((q) => CS.takes(id, q.id)).reduce((m, q) => m + q.price.length, 0), 0));

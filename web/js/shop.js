@@ -28,27 +28,67 @@
   /* The moment that shows best what an emote is. */
   const BEST = { wave: 1, clap: 0.95, thumbs: 0.8, shrug: 0.9, bow: 1.1, cheer: 0.8, salute: 1, bounce: 0.6, strong: 0.6, chicken: 1, robot: 1.2, twirl: 1.2, flip: 0.78, moonwalk: 0.7, groove: 0.9, headspin: 1.6, sparks: 1.1, float: 2, point: 1, facepalm: 1.2, laugh: 1, dab: 0.5, guitar: 1.3, pushups: 1.2, floss: 0.72, kick: 0.78, cartwheel: 0.6, kicks: 0.6, rat: 1.2, hearts: 1.5, thunder: 0.9 };
 
+  /* A win effect in a small dark scene of its own, with a zombie that falls over: ids one after the other, each at the seconds in times. */
+  CS.takeWins = function (renderer, ids, times, draw, W = 300, H = 230) {
+    const T = window.THREE, scene = new T.Scene(), cam = new T.PerspectiveCamera(38, W / H, 0.1, 60), key = new T.DirectionalLight('#fff4e2', 2.6), STEP = 1 / 30;
+    scene.fog = new T.FogExp2('#1a2230', 0);
+    scene.background = new T.Color('#141b28');
+    key.position.set(-2, 3, 3);
+    const floor = new T.Mesh(new T.CircleGeometry(7, 40), new T.MeshLambertMaterial({ color: '#2a3140', fog: false }));
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(key, new T.HemisphereLight('#9fb4d8', '#2a2f3a', 1.5), floor);
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    ids.forEach((id, n) => {
+      /* The small ones from close by, the ones that go up high from further back. */
+      const near = ['confetti', 'snow', 'hearts', 'coins'].includes(id);
+      cam.position.set(0, near ? 1.9 : 2.3, near ? 5.6 : 8.4); cam.lookAt(0, near ? 1.45 : 2.15, 0);
+      const fx = new CS.Fx({ scene, quality: 'high' }), body = new CS.Body('zombie', 3), dead = { body, kind: 'zombie', t: 0, back: -1, spin: 1, y: 0, x: 0, z: 0 };
+      fx.eye = cam.position; fx.eyeX = cam.position.x; fx.eyeZ = cam.position.z;
+      scene.add(body.root);
+      CS.pose(body, { kind: 'zombie', look: 3, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0);
+      fx.show.win(id, 0, 0, 0);
+      let t = 0;
+      times[n].forEach((at, i) => {
+        while (t < at - 1e-4) { fx.update(STEP, cam.position); if (body.root.visible && !CS.poseDead(body, dead, STEP)) body.root.visible = false; t += STEP; }
+        body.root.updateMatrixWorld(true);
+        renderer.clear();
+        renderer.render(scene, cam);
+        draw(renderer.domElement, id, i, W, H);
+      });
+      scene.remove(body.root); body.dispose(); fx.dispose();
+    });
+    floor.geometry.dispose(); floor.material.dispose();
+  };
+  const PEAK = { confetti: 0.34, snow: 0.3, hearts: 0.7, coins: 0.36, stars: 1.1, bolt: 0.1, rocket: 0.86, rainbow: 0.5, hole: 0.8, year: 0.55 }, LASTS = 2.3;
+
   (CS.MENU_ADDONS = CS.MENU_ADDONS || []).push({
+    winPics(list) {
+      const { app } = this, paper = document.createElement('canvas'), g = paper.getContext('2d');
+      CS.takeWins(app.renderer, list.map((q) => q.win), list.map((q) => [PEAK[q.win] || 0.5]), (from, id, i, w, h) => { paper.width = w; paper.height = h; g.drawImage(from, 0, 0); app.pics['w-' + id] = paper.toDataURL('image/jpeg', 0.9); });
+    },
     emotePics(list) {
       const { app } = this, { pics } = app, paper = document.createElement('canvas'), g = paper.getContext('2d');
       for (const q of list) CS.takeMoves(app.renderer, q.emote, app.set.look, [BEST[q.emote] || 1], (from, i, w, h) => { paper.width = w; paper.height = h; g.drawImage(from, 0, 0); pics[q.id] = paper.toDataURL('image/png'); });
     },
     /* Tap the picture and it moves: worked out in one go, then shown like a film, twice. */
     moving(q, art) {
-      const { app } = this, all = CS.actTime(q.emote), n = Math.min(44, Math.round(all * 11)), film = [], show = make('canvas', { width: 300, height: 230 }), g = show.getContext('2d');
-      CS.takeMoves(app.renderer, q.emote, app.set.look, Array.from({ length: n }, (_, i) => (i / 11)), (from, i, w, h) => { const c = make('canvas', { width: w, height: h }); c.getContext('2d').drawImage(from, 0, 0); film.push(c); });
+      const { app } = this, all = q.win ? LASTS : CS.actTime(q.emote), rate = q.win ? 15 : 11, n = Math.min(44, Math.round(all * rate)), film = [], show = make('canvas', { width: 300, height: 230 }), g = show.getContext('2d'), times = Array.from({ length: n }, (_, i) => i / rate);
+      const keep = (from, w, h) => { const c = make('canvas', { width: w, height: h }); c.getContext('2d').drawImage(from, 0, 0); film.push(c); };
+      if (q.win) CS.takeWins(app.renderer, [q.win], [times], (from, id, i, w, h) => keep(from, w, h));
+      else CS.takeMoves(app.renderer, q.emote, app.set.look, times, (from, i, w, h) => keep(from, w, h));
       app.fit();
       const img = art.querySelector('img');
       img.replaceWith(show);
       art.classList.add('on');
       const from = performance.now(), step = () => {
-        const i = Math.floor(((performance.now() - from) / 1000) * 11);
+        const i = Math.floor(((performance.now() - from) / 1000) * rate);
         if (i >= n * 2 || !show.isConnected) { show.replaceWith(img); art.classList.remove('on'); return; }
         g.clearRect(0, 0, 300, 230); g.drawImage(film[i % n], 0, 0);
         requestAnimationFrame(step);
       };
       step();
-      const s = CS.EMOTE_SOUND[q.emote]; if (s) app.sound.play(s[0], { vol: 0.5, vary: 0 });
+      const s = q.win ? [{ confetti: 'popper', snow: 'freeze', coins: 'coin', bolt: 'zap', rocket: 'whistle', hole: 'charge', year: 'popper' }[q.win] || 'twinkle'] : CS.EMOTE_SOUND[q.emote]; if (s) app.sound.play(s[0], { vol: 0.5, vary: 0 });
     },
     /* The picture of an emote is a button of its own. */
     emoteArt(g) {
@@ -69,6 +109,7 @@
       for (let i = 0; i < 7; i++) row.append(make('i', { className: i < Math.min(7, days) ? 'on' : '' }));
       row.setAttribute('aria-label', `${days} ${days === 1 ? 'day' : 'days'} in a row`);
       box.append(make('li', { className: 'gift' }, make('b', { textContent: 'Free coins of the day' }, row), make('span', { textContent: q.ready ? 'You get more for every day in a row, up to 200.' : `Tomorrow you get ${next.coins}. Miss a day and it starts again at 50.` }), go));
+      this.season(box);
       for (const s of CS.salesOf(day)) box.append(this.card(CS.good(s.id), day));
       const end = new Date(); end.setHours(24, 0, 0, 0);
       const left = Math.max(1, Math.round((end - Date.now()) / 60000)), h = Math.floor(left / 60), m = left % 60;

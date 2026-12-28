@@ -30,7 +30,9 @@
     dusk: { fog: C(0.42, 0.19, 0.095), thick: 0.01, low: 0.022, lie: 0.5, drift: 0.8, glow: C(1.15, 0.45, 0.13), sky: C(0.1, 0.07, 0.17), sunAt: [-0.42, 0.2, -0.88], sun: C(1, 0.48, 0.2), power: 3.5, top: C(0.34, 0.28, 0.46), under: C(0.34, 0.17, 0.09), fill: 0.9, env: 0.4, wet: 0, torch: 0, rain: 0, motes: 1, sand: 0.4, lamp: 0.7 },
     storm: { fog: C(0.085, 0.05, 0.026), thick: 0.024, low: 0.034, lie: 0.4, drift: 1, glow: C(0.22, 0.13, 0.062), sky: C(0.012, 0.012, 0.022), sunAt: [-0.42, 0.42, -0.8], sun: C(0.72, 0.72, 0.9), power: 0.8, top: C(0.21, 0.19, 0.24), under: C(0.12, 0.08, 0.05), fill: 0.75, env: 0.18, wet: 0, torch: 0.8, rain: 0, motes: 0, sand: 1, lamp: 1, moon: 0.8 },
   };
-  CS.moods = (set) => { for (const m in set) set[m] = { ...BASE, ...set[m] }; return set; };
+  /* Nights on every map while it is on: like the darkest hours, but clear and dry. */
+  CS.partyMood = (m) => { const n = { ...m, rain: 0, sand: 0, thick: m.thick * 0.5, low: m.low * 0.55, wet: m.wet * 0.5, torch: Math.min(m.torch, 0.45), power: m.power * 1.5, fill: m.fill * 1.35, lamp: 1, moon: Math.max(m.moon || 0, 0.7), motes: Math.max(m.motes || 0, 0.25) }; if (m.snow) n.snow = Math.min(m.snow, 0.5); return n; };
+  CS.moods = (set) => { for (const m in set) set[m] = { ...BASE, ...set[m] }; if (set.storm && !set.party) set.party = CS.partyMood({ ...BASE, ...set.storm }); return set; };
   for (const set of [ROAD, SNOW, SAND]) CS.moods(set);
   CS.moodFor = (wave) => ['day', 'dusk', 'storm'][Math.floor((Math.max(1, wave) - 1) / 3) % 3];
 
@@ -686,6 +688,7 @@
     }
 
     setMood(name, now = false) {
+      if (CS.season && !this.real && this.moods.party) name = 'party';
       if (this.mood === name) return;
       this.mood = name;
       const m = this.moods[name], old = this.env;

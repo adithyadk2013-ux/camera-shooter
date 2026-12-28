@@ -599,6 +599,16 @@ body:not(.loading) #load { opacity: 0; pointer-events: none; }
 #thecode { display: block; padding: 14px; background: var(--ink); color: #fff; border-radius: 6px; font-size: clamp(20px, 5.6vw, 30px); font-weight: 750; letter-spacing: .04em; text-align: center; user-select: all; -webkit-user-select: all; }
 #rescuecode { display: grid; gap: 10px; }
 #record.event { color: var(--rec); font-weight: 720; }
+/* The New Year party: a string of lights along the top, and a line with the present. */
+#party { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: clamp(16px, 2.8vh, 22px); }
+#party[hidden] { display: none; }
+#party b { font-weight: 780; color: #ffd36b; text-shadow: 0 0 18px rgba(255, 170, 40, .55); font-variant-numeric: tabular-nums; }
+#home #openit { min-height: 44px; padding: 0 18px; font-size: 16px; background: #ffc53d; color: #1b1405; animation: gleam 1.8s ease-in-out infinite; }
+@keyframes gleam { 50% { box-shadow: 0 0 0 5px rgba(255, 197, 61, .28); } }
+.party #record:not(.event) { display: none; }
+.party #home::before { content: ''; position: absolute; inset: 0 0 auto; height: 40px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='40'%3E%3Cpath d='M0 3Q60 30 120 3Q180 30 240 3' fill='none' stroke='%23222' stroke-width='1.500'/%3E%3Cg%3E%3Ccircle cx='15' cy='14' r='4.500' fill='%23ff3b30'/%3E%3Ccircle cx='42' cy='21' r='4.500' fill='%23ffb21a'/%3E%3Ccircle cx='78' cy='21' r='4.500' fill='%232fd15a'/%3E%3Ccircle cx='105' cy='14' r='4.500' fill='%232f9bff'/%3E%3Ccircle cx='135' cy='14' r='4.500' fill='%23ff4fc0'/%3E%3Ccircle cx='162' cy='21' r='4.500' fill='%23ff3b30'/%3E%3Ccircle cx='198' cy='21' r='4.500' fill='%23ffb21a'/%3E%3Ccircle cx='225' cy='14' r='4.500' fill='%232fd15a'/%3E%3C/g%3E%3C/svg%3E") repeat-x; filter: drop-shadow(0 0 5px rgba(255, 220, 150, .7)); animation: blink 2.4s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .62; } }
+@media (prefers-reduced-motion: reduce) { .party #home::before, #home #openit { animation: none; } }
 .rows .on { box-shadow: inset 4px 0 0 var(--rec); }
 #eventbox { display: grid; gap: 8px; }
 /* Practice range. */

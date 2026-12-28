@@ -15,8 +15,12 @@
   };
 
   /* Everything that walks and moans. What their eyes shine like. */
-  const WALKERS = ['zombie', 'runner', 'spitter', 'riot', 'leaper'];
-  const EYES = { drone: [0.25, 1, 1.5], zombie: [1.5, 0.95, 0.25], riot: [1.5, 0.95, 0.25], spitter: [0.75, 1.5, 0.15], leaper: [0.95, 0.35, 1.6] };
+  const WALKERS = ['zombie', 'runner', 'spitter', 'riot', 'leaper', 'exploder', 'medic', 'splitter', 'mini'];
+  const EYES = { drone: [0.25, 1, 1.5], zombie: [1.5, 0.95, 0.25], riot: [1.5, 0.95, 0.25], spitter: [0.75, 1.5, 0.15], leaper: [0.95, 0.35, 1.6], exploder: [1.9, 0.75, 0.1], ghost: [0.25, 0.9, 1.2], medic: [0.25, 1.4, 0.7], splitter: [0, 0, 0], mini: [0, 0, 0] };
+  const VOICE = { ghost: ['ghostly'], splitter: ['squelch'], mini: ['squelch'], exploder: ['gurgle', 'moan2'] };
+
+  /* What the jelly is made of. */
+  const JAM = [[0.12, 0.6, 0.2], [0.7, 0.14, 0.42], [0.1, 0.42, 0.75]];
 
   CS.View = class View {
     /* opt: { renderer, kind, game, quality, sound, hud, color, paint, parts } */
@@ -87,8 +91,9 @@
     }
 
     /* ---------- bodies are reused, never thrown away mid-fight ---------- */
+    /* A big one looks like the place it comes from. */
+    lookOf(f) { return f.kind === 'boss' ? Math.max(0, CS.PLACES.indexOf(f.base || this.base)) : f.look; }
     borrow(kind, look) {
-      if (kind === 'boss') look = Math.max(0, CS.PLACES.indexOf(this.base));
       const list = this.pool[kind] || (this.pool[kind] = []), want = CS.buildModel(kind, look);
       const i = list.findIndex((b) => b.mesh.geometry === want);
       const b = i >= 0 ? list.splice(i, 1)[0] : new CS.Body(kind, look);
@@ -98,6 +103,8 @@
       b.own.uIce.value = 0;
       b.mesh.rotation.set(0, 0, 0);
       b.mesh.position.set(0, 0, 0);
+      b.mesh.scale.setScalar(b.size);
+      if (kind === 'ghost') b.mesh.material.opacity = 0.2;
       b.root.visible = true;
       this.scene.add(b.root);
       return b;
@@ -106,8 +113,8 @@
     /* Build one of everything early, so nothing hitches when it first shows up. */
     /* have: the weapons this player owns. The others are only built if they are ever picked up. */
     warm(have = CS.WEAPON_IDS) {
-      const made = ['zombie', 'zombie', 'runner', 'drone', 'brute', 'boss', 'human', 'spitter', 'riot', 'leaper'].map((k, i) => this.borrow(k, i));
-      made.forEach((b, i) => { b.root.position.set((i - 3) * 2, 0, -9); b.own.uGone.value = 0.2; });
+      const made = ['zombie', 'zombie', 'runner', 'drone', 'brute', 'boss', 'human', 'spitter', 'riot', 'leaper', 'exploder', 'ghost', 'medic', 'splitter'].map((k, i) => this.borrow(k, this.lookOf({ kind: k, look: i })));
+      made.forEach((b, i) => { b.root.position.set((i - 6) * 1.4, 0, -9); b.own.uGone.value = 0.2; });
       for (const id of have) if (CS.WEAPONS[id].slot !== 'utility') this.arms.gun(id); else this.arms.kit(id);
       for (const id in this.arms.guns) this.arms.guns[id].root.visible = true;
       this.fx.blast(0, -50, 0, 1);
@@ -125,8 +132,10 @@
     /* ================= events ================= */
 
     on_spawn({ foe: f }) {
-      this.bodies.set(f, this.borrow(f.kind, f.look));
+      this.bodies.set(f, this.borrow(f.kind, this.lookOf(f)));
       if (f.quiet) return;
+      if (f.kind === 'ghost') { this.fx.puff(f.x, 0.4, f.z, [0, 0.5, 0], 5, [0.42, 0.55, 0.65], 0.4, 0.25); this.sound.play('ghostly', { x: f.x, z: f.z, vol: 0.8 }); return; }
+      if (f.kind === 'mini') { this.sound.play('squelch', { x: f.x, z: f.z, vol: 0.8, rate: 1.6 }); return; }
       if (WALKERS.includes(f.kind)) { if (!this.world.real) this.fx.dirt(f.x, f.z, 1); this.sound.play('crumble', { x: f.x, z: f.z, vol: 0.8 }); }
       if (f.kind === 'drone') this.sound.play('charge', { x: f.x, z: f.z, vol: 0.25, rate: 0.6 });
     }
@@ -134,6 +143,9 @@
     on_windup({ foe: f }) {
       if (f.kind === 'spitter' && f.state === 'charge') { this.sound.play('gurgle', { x: f.x, z: f.z, vol: 1 }); return; }
       if (f.kind === 'leaper' && f.state === 'charge') { this.sound.play('snarl', { x: f.x, z: f.z, vol: 1, rate: 1.35 }); return; }
+      if (f.kind === 'exploder' && f.state === 'charge') { this.sound.play('fuse', { x: f.x, z: f.z, vol: 1.3, vary: 0 }); return; }
+      if (f.kind === 'medic' && f.state === 'charge') { this.sound.play('hymn', { x: f.x, z: f.z, vol: 0.5, rate: 2.2 }); return; }
+      if (f.kind === 'ghost') { this.sound.play('ghostly', { x: f.x, z: f.z, vol: 1.1, rate: 1.7 }); return; }
       if (f.state === 'charge') { this.sound.play('charge', { x: f.x, z: f.z, vol: 0.55 }); return; }
       const id = WALKERS.includes(f.kind) ? 'snarl' : 'grunt';
       this.sound.play(id, { x: f.x, z: f.z, vol: 0.8, rate: f.kind === 'zombie' || f.kind === 'riot' ? 0.76 : f.kind === 'boss' ? 0.62 : 1 });
@@ -145,6 +157,12 @@
     }
     on_quake({ foe: f }) { this.fx.slam(f.x, f.z, 4, Math.max(0, f.up)); this.sound.play('slam', { x: f.x, z: f.z, vol: 1.6, rate: 0.7, echo: true, far: 60 }); this.sound.play('crumble', { x: f.x, z: f.z, vol: 1.3, rate: 0.6, far: 50 }); this.fx.shakeAt(f.x, f.z, 1); }
     on_leap({ foe: f }) { if (f.kind !== 'boss') { this.fx.dirt(f.x, f.z, 0.5); this.sound.play('hop', { x: f.x, z: f.z, vol: 1, rate: 0.8 }); this.sound.play('shriek', { x: f.x, z: f.z, vol: 0.55, rate: 1.4 }); return; } this.fx.dirt(f.x, f.z, 1.6); this.sound.play('hop', { x: f.x, z: f.z, vol: 1.6, rate: 0.5, far: 40 }); this.sound.play('snarl', { x: f.x, z: f.z, vol: 1.3, rate: 0.55, far: 40 }); }
+    /* The healer: a ring runs out, and a green thread to everybody it reaches. */
+    on_mend({ foe: f, list }) {
+      this.sound.play('heal', { x: f.x, z: f.z, vol: 1, rate: 0.8 });
+      this.fx.mended(f.x, f.y + 1, f.z, CS.ENEMIES.medic.mends);
+      for (const q of list.slice(0, 8)) { const h = q.y + CS.ENEMIES[q.kind].height * 0.55; this.fx.beam([f.x, f.y + 1.9, f.z], [q.x, h, q.z], [0.3, 1.9, 0.8]); this.fx.plus(q.x, q.y + 0.5, q.z, 5); }
+    }
     on_pounced({ foe: f }) { if (f.up < 0.1) this.fx.dirt(f.x, f.z, 0.6); this.sound.play('step2', { x: f.x, z: f.z, vol: 1, rate: 0.7 }); }
     /* The plate stopped it. */
     on_plated({ at, by }) { this.fx.spark(at[0], at[1], at[2], [0, 0.4, 0], 7, [2.4, 1.9, 1], 5); this.sound.play('clang', { x: at[0], z: at[2], vol: 0.55, rate: 1.5, vary: 0.2, gap: 0.05 }); if (by === undefined || by === (this.me && this.me.id)) this.hud.stopped(); }
@@ -203,11 +221,15 @@
       const b = this.bodies.get(f);
       this.bodies.delete(f);
       if (!b) return;
+      /* Nothing is left of this one. The bang itself comes from the rules. */
+      if (f.kind === 'exploder' && !info.calm) { this.store(b); this.fx.spark(f.x, f.y + 1, f.z, [0, 0.7, 0], 26, [3.4, 1.3, 0.25], 8); this.fx.gobs(f.x, f.y + 1, f.z, [0.5, 0.2, 0.06], 12); return; }
       const dir = info.dir || [0, 0, -1], front = dir[0] * Math.sin(f.yaw) + dir[2] * Math.cos(f.yaw) < 0;
       this.dead.push({ body: b, kind: f.kind, t: 0, back: front ? -1 : 1, spin: Math.random() < 0.5 ? 1 : -1, y: f.y, x: f.x, z: f.z, foe: f });
       const at = { x: f.x, z: f.z };
       if (f.kind === 'drone') { this.sound.play('crash', { ...at, vol: 0.9 }); this.fx.spark(f.x, f.y, f.z, [0, 0.5, 0], 16, [1.4, 2.2, 3], 6); this.fx.puff(f.x, f.y, f.z, [0, 0.5, 0], 4, [0.12, 0.12, 0.12], 0.4, 0.5); }
       else if (f.kind === 'boss') { this.sound.play('roar', { vol: 1.3, rate: 0.7, echo: true }); setTimeout(() => { if (this.fx) { this.fx.blast(f.x, 1.4, f.z, 5); this.sound.play('boom', { ...at, vol: 1.8, echo: true }); } }, 900); }
+      else if (f.kind === 'ghost') { this.sound.play('ghostly', { ...at, vol: 1.2, rate: 2.1 }); this.fx.puff(f.x, f.y + 1, f.z, [0, 1.2, 0], 8, [0.5, 0.66, 0.78], 0.4, 0.4); this.fx.spark(f.x, f.y + 1.1, f.z, [0, 1, 0], 14, [0.5, 1.6, 2.4], 3); }
+      else if (f.kind === 'splitter' || f.kind === 'mini') { const c = JAM[(f.look % 3 + 3) % 3], big = f.kind === 'splitter'; this.sound.play('squelch', { ...at, vol: 1.2, rate: big ? 0.8 : 1.5 }); this.fx.gobs(f.x, f.y + (big ? 0.8 : 0.4), f.z, c, big ? 16 : 7); }
       else if (f.kind !== 'human') this.sound.play(f.kind === 'brute' ? 'grunt' : f.kind === 'runner' ? 'shriek' : pick(['moan1', 'moan2']), { ...at, vol: 0.8, rate: f.kind === 'brute' ? 0.7 : f.kind === 'leaper' ? 1.5 : 1.25 });
       if (f.kind === 'spitter') { this.fx.spark(f.x, 1.1, f.z, [0, 0.8, 0], 22, [1, 2.2, 0.2], 5); this.sound.play('spit', { ...at, vol: 1, rate: 0.7 }); }
     }
@@ -354,6 +376,8 @@
       }
       return { id, t };
     }
+    /* Somebody was beaten, and whoever did it has a win effect. */
+    on_flair({ id, x, y, z }) { this.fx.show.win(id, x, y, z, this.sound); }
     on_revive() { this.sound.play('heal', { vol: 0.9 }); }
 
     /* ================= every frame ================= */
@@ -475,7 +499,7 @@
       let fear = 0;
       for (const f of game.foes) {
         let b = this.bodies.get(f);
-        if (!b) { if (f.dead) continue; b = this.borrow(f.kind, f.look); this.bodies.set(f, b); }
+        if (!b) { if (f.dead) continue; b = this.borrow(f.kind, this.lookOf(f)); this.bodies.set(f, b); }
         if (f.kind === 'human') {
           const act = f.act ? this.acting(f) : null, want = f.look + (act ? CS.BARE : 0);
           f.showing = act;
@@ -490,6 +514,7 @@
         if (f.fire && dt) fx.burning(f, CS.ENEMIES[f.kind].height, CS.ENEMIES[f.kind].size * 0.6);
         if (f.kind === 'human' && f.guard) fx.bubble(f.x, f.y, f.z);
         const dx = f.x - this.eye.x, dz = f.z - this.eye.z, d = Math.hypot(dx, dz);
+        if (f.kind === 'ghost') this.haze(b, f, d, dt);
         fear = Math.max(fear, 1 - d / 14);
         b.root.visible = f.y > -CS.ENEMIES[f.kind].height;
         if (f.kind !== 'human' && f.kind !== 'dummy' && f.y > -0.4) this.eyes(b, f, d);
@@ -501,9 +526,9 @@
           if (f.trick === 'leap' && f.t > q.at && f.t < q.till) fx.warn({ x: f.hop ? f.hop.tx : f.x, y: f.up, z: f.hop ? f.hop.tz : f.z }, q.slam, clamp((f.t - q.at) / (q.till - q.at), 0, 1));
           if (f.trick === 'quake' && f.t < q.at) fx.warn(f, 2.4, clamp(f.t / q.at, 0, 1));
         }
-        if (f.kind === 'boss' && !['neon', 'moon', 'station'].includes(this.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
+        if (f.kind === 'boss' && !['neon', 'moon', 'station'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
         /* A moan now and then, from whoever feels like it. */
-        if (f.state === 'move' && !['human', 'drone', 'dummy'].includes(f.kind) && (f.moan = (f.moan === undefined ? rand(0, 6) : f.moan) - dt) < 0) { f.moan = rand(3.5, 9); this.sound.play(f.kind === 'runner' || f.kind === 'leaper' ? 'snarl' : f.kind === 'spitter' && Math.random() < 0.5 ? 'gurgle' : WALKERS.includes(f.kind) ? pick(['moan1', 'moan2', 'moan3']) : 'grunt', { x: f.x, z: f.z, vol: f.kind === 'boss' ? 1.1 : 0.75, vary: 0.3, rate: f.kind === 'boss' ? 0.6 : 1, gap: 0.25 }); }
+        if (f.state === 'move' && !['human', 'drone', 'dummy'].includes(f.kind) && (f.moan = (f.moan === undefined ? rand(0, 6) : f.moan) - dt) < 0) { f.moan = rand(3.5, 9); this.sound.play(f.kind === 'runner' || f.kind === 'leaper' ? 'snarl' : f.kind === 'spitter' && Math.random() < 0.5 ? 'gurgle' : VOICE[f.kind] ? pick(VOICE[f.kind]) : WALKERS.includes(f.kind) ? pick(['moan1', 'moan2', 'moan3']) : 'grunt', { x: f.x, z: f.z, vol: f.kind === 'boss' ? 1.1 : 0.75, vary: 0.3, rate: f.kind === 'boss' ? 0.6 : f.kind === 'mini' ? 1.7 : 1, gap: 0.25 }); }
       }
       for (const [f, b] of this.bodies) if (f.dead || !game.foes.includes(f)) { this.bodies.delete(f); this.store(b); }
 
@@ -563,9 +588,16 @@
       this.sound.mood({ wind: world.real ? 0.12 : 0.75, rain: world.real ? 0 : world.now.rain, fear: 0.35 + this.fear * 0.65 });
     }
 
+    /* You can hardly see a ghost until it is close, strikes, or was hit. */
+    haze(b, f, d, dt) {
+      const near = clamp((7.5 - d) / 5, 0, 1), hit = this.t - (f.seenHurt === undefined ? -9 : f.seenHurt), want = f.ice > 0 ? 0.9 : Math.max(0.09 + 0.05 * Math.sin(this.t * 1.9 + f.look), near * 0.5, f.state === 'attack' ? 0.75 : 0, hit < 1.2 ? 0.8 : 0);
+      b.mesh.material.opacity = damp(b.mesh.material.opacity, want, 7, dt);
+      if (dt && Math.random() < 0.1) this.fx.puff(f.x, f.y + rand(0.2, 1.4), f.z, [0, 0.2, 0], 1, [0.4, 0.52, 0.62], 0.3, 0.1);
+    }
+
     /* Eyes that glow through the fog, but only when they look your way. */
     eyes(b, f, d) {
-      const big = f.kind === 'boss' ? CS.GLOWS[this.base] || CS.GLOWS.arena : null, bone = b.bones.head || b.bones.eye, c = big ? big.eyes : EYES[f.kind] || [1.7, 0.4, 0.12];
+      const big = f.kind === 'boss' ? CS.GLOWS[f.base] || CS.GLOWS.arena : null, bone = b.bones.head || b.bones.eye, c = big ? big.eyes : EYES[f.kind] || [1.7, 0.4, 0.12];
       b.root.updateMatrixWorld(true);
       this.w.set(0, f.kind === 'drone' ? 0 : 0.12, f.kind === 'drone' ? 0.1 : 0.14).applyMatrix4(bone.matrixWorld);
       const look = ((this.eye.x - f.x) * Math.sin(f.yaw) + (this.eye.z - f.z) * Math.cos(f.yaw)) / (d || 1);
@@ -575,6 +607,8 @@
       if (f.kind === 'boss') { this.w.set(0, 0.42, 0.5).applyMatrix4(b.bones.spine.matrixWorld); this.fx.glow(this.w.x, this.w.y, this.w.z, 2.6, big.core, k * 0.5); }
       /* Charging up: the eye lights, or the ground around it glows. */
       if (big && f.state === 'throw') { const trick = this.game.trickOf(f), q = CS.TRICKS[trick], h = clamp(f.t / q.at, 0, 1); if (f.t < q.at && (trick === 'laser' || trick === 'curse')) this.fx.glow(this.w.x, this.w.y + (trick === 'laser' ? 0.9 : 0), this.w.z, 0.6 + h * 2.6, trick === 'laser' ? [2.6, 0.4, 1.6] : [0.5, 2.2, 0.5], h); }
+      if (f.kind === 'exploder') { const h = f.state === 'charge' ? clamp(f.t / 0.85, 0, 1) : 0; this.fx.glow(f.x, f.y + 1.05, f.z, 1.1 + h * 2.4, [1.5, 0.5, 0.06], 0.28 + h * (0.4 + 0.5 * Math.sin(h * h * 34))); }
+      if (f.kind === 'medic') this.fx.glow(f.x, f.y + 1.35, f.z, f.state === 'charge' ? 1.2 + f.t * 2 : 0.9, [0.1, 0.9, 0.4], f.state === 'charge' ? 0.7 : 0.22);
       if (f.kind === 'spitter' && f.state === 'charge') this.fx.glow(f.x + Math.sin(f.yaw) * 0.6, f.y + 1.02, f.z + Math.cos(f.yaw) * 0.6, 0.7 + f.t * 0.7, [0.35, 0.85, 0.06], clamp(f.t * 0.8, 0, 0.6));
       if (f.kind === 'drone' && f.state === 'charge') this.fx.glow(this.w.x, this.w.y, this.w.z, 0.5 + f.t * 1.5, [0.5, 1.8, 2.5], clamp(f.t, 0, 1));
     }

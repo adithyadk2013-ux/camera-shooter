@@ -185,7 +185,7 @@
   }
 
   const METAL = new Set(['bus', 'car', 'van', 'barrel', 'wagon', 'container', 'lamp', 'bar', 'kiosk', 'vending', 'dumpster', 'holo', 'streetlight', 'pad', 'hab', 'lander', 'rover', 'solar', 'tank', 'case', 'plate', 'mast', 'torch']), DUSTY = new Set(['house', 'adobe', 'well', 'blocks', 'pillar', 'sandbags']);
-  const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02], spitter: [0.16, 0.3, 0.02], riot: [0.13, 0.2, 0.03], leaper: [0.22, 0.12, 0.2] };
+  const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02], spitter: [0.16, 0.3, 0.02], riot: [0.13, 0.2, 0.03], leaper: [0.22, 0.12, 0.2], exploder: [0.45, 0.2, 0.05], ghost: [0.36, 0.5, 0.62], medic: [0.13, 0.26, 0.1], splitter: [0.15, 0.42, 0.25], mini: [0.15, 0.42, 0.25] };
   /* What comes off the big one of each map. */
   const OOZE = { station: [0.45, 0.6, 0.75], desert: [0.42, 0.36, 0.22], neon: [0.1, 0.12, 0.16], moon: [0.3, 0.1, 0.4], jungle: [0.3, 0.29, 0.24] };
 
@@ -291,13 +291,14 @@
       if (foe.kind === 'drone') { this.spark(x, y, z, back, heavy ? 16 : 9, [1.4, 2.4, 3.2], 6); this.glow(x, y, z, 0.6, [0.8, 1.6, 2.2], 0.8); return; }
       if (foe.kind === 'human') { this.spark(x, y, z, back, 7, [2.6, 2.2, 1.4], 4); this.puff(x, y, z, back, 2, [0.42, 0.4, 0.36], 0.14, 0.35); return; }
       if (foe.kind === 'dummy') { this.puff(x, y, z, back, 2, [0.62, 0.5, 0.28], 0.13, 0.4); return; }
-      const c = (foe.kind === 'boss' && this.world && OOZE[this.world.base]) || GOO[foe.kind] || GOO.zombie;
+      const c = (foe.kind === 'boss' && OOZE[foe.base]) || GOO[foe.kind] || GOO.zombie;
       this.puff(x, y, z, back, heavy ? 4 : 2, c.map((v) => v * 1.5), heavy ? 0.26 : 0.17, 0.5);
       for (let i = 0; i < (heavy ? 9 : 5) * this.many; i++) this.dull.add({ x, y, z, vx: back[0] * rand(0.5, 2.4) + rand(-1.2, 1.2), vy: rand(0.4, 2.6), vz: back[2] * rand(0.5, 2.4) + rand(-1.2, 1.2), life: rand(0.35, 0.7), size: rand(0.025, 0.065), r: c[0], g: c[1], b: c[2], a: 0.95, fall: 9, cell: CELL.blob, fade: 0.4 });
       if (foe.kind === 'boss') this.spark(x, y, z, back, 6, [3, 1.4, 0.4], 5);
     }
     splatter(foe) {
-      const c = (foe.kind === 'boss' && this.world && OOZE[this.world.base]) || GOO[foe.kind];
+      const c = (foe.kind === 'boss' && OOZE[foe.base]) || GOO[foe.kind];
+      if (foe.kind === 'ghost') return;
       if (!c || (this.world && this.world.real)) return;
       if ((foe.y || 0) > 0.3) return;
       this.splats.add(foe.x, 0.004, foe.z, [0, 1, 0], foe.kind === 'boss' ? 4.4 : foe.kind === 'brute' ? 2.2 : rand(1, 1.5), this.tone.setRGB(c[0] * 0.55, c[1] * 0.55, c[2] * 0.55));
@@ -421,6 +422,18 @@
       }
     }
     healed(x, z) { for (let i = 0; i < 9; i++) this.lit.add({ x: x + rand(-0.5, 0.5), y: rand(0.7, 1.4), z: z + rand(-0.5, 0.5), vy: rand(0.4, 1.1), life: rand(0.5, 1), size: rand(0.05, 0.1), r: 0.35, g: 1.3, b: 0.55, a: 0.9, spin: 0, cell: CELL.cross }); }
+
+    plus(x, y, z, n, color = [0.35, 1.5, 0.6]) { for (let i = 0; i < n; i++) this.lit.add({ x: x + rand(-0.4, 0.4), y: y + rand(0, 1), z: z + rand(-0.4, 0.4), vy: rand(0.5, 1.2), life: rand(0.5, 1), size: rand(0.06, 0.12), r: color[0], g: color[1], b: color[2], a: 0.95, spin: 0, cell: CELL.cross }); }
+    mended(x, y, z, far) {
+      this.lit.add({ x, y, z, size: 0.4, grow: far * 1.9, life: 0.7, r: 0.2, g: 1.2, b: 0.55, a: 0.7, spin: 0, cell: CELL.ring });
+      this.lit.add({ x, y: y + 0.6, z, size: 0.8, grow: 5, life: 0.3, r: 0.4, g: 1.8, b: 0.8, a: 0.8, cell: CELL.flash });
+      this.plus(x, y - 0.3, z, 7);
+    }
+    /* Lumps that fly and stay where they fall. */
+    gobs(x, y, z, c, n) {
+      for (let i = 0; i < n * this.many; i++) { const a = rand(0, 6.28), v = rand(0.6, 3.4); this.dull.add({ x, y, z, vx: Math.sin(a) * v, vy: rand(1.2, 4.6), vz: Math.cos(a) * v, life: rand(0.6, 1.2), size: rand(0.05, 0.14), r: c[0], g: c[1], b: c[2], a: 0.95, fall: 9, cell: CELL.blob, fade: 0.4 }); }
+      if (!(this.world && this.world.real) && y < 1.3) this.splats.add(x, 0.004, z, [0, 1, 0], n > 10 ? 2 : 1.1, this.tone.setRGB(c[0] * 0.55, c[1] * 0.55, c[2] * 0.55));
+    }
 
     /* ---------- things in flight and on the ground ---------- */
     model(kind) {
@@ -603,12 +616,14 @@
       const w = this.world, light = this.dull.mesh.material.uniforms.uLight.value;
       if (w && !w.real) { const n = w.now, k = 1 + w.shine * 5; light.setRGB((n.top.r * 1.1 + n.sun.r * n.power * 0.28) * k + this.boom * 1.2, (n.top.g * 1.1 + n.sun.g * n.power * 0.28) * k + this.boom * 0.6, (n.top.b * 1.1 + n.sun.b * n.power * 0.28) * k + this.boom * 0.25); } else light.setScalar(1.5 * (w ? w.room.light : 1));
       for (const c of [this.lit, this.dull]) { c.mesh.material.uniforms.fogDensity.value = this.scene.fog.density; c.update(dt); }
+      if (this.shown) this.shown.update(dt, this.scene.fog.density);
       this.shells.update(dt);
       this.rubble.update(dt);
       for (const [key, m] of this.things) if (this.time - m.used > dt * 1.5) { this.group.remove(m); this.things.delete(key); }
     }
-    dispose() { this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); this.tex.dispose(); this.scene.remove(this.group); }
+    dispose() { this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); }); this.tex.dispose(); if (this.shown) this.shown.tex.dispose(); this.scene.remove(this.group); }
   };
   CS.Fx.CELL = CELL;
+  CS.Fx.Cloud = Cloud;
   CS.Fx.any = any;
 })();

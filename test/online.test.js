@@ -179,8 +179,8 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
   await t.test('events: a super admin starts them, everybody sees them', async () => {
     const ev = (by, u = Date.now() + 36e5) => ({ u, by, t: NOW });
     for (const [who, n] of [[ann, 'ann_7'], [ben, 'ben'], [guest, 'guest'], [null, 'x'], [max, 'max']]) await no(who, 'PUT', 'events/coins', ev(n));
-    await yes(zoe, 'PUT', 'events/coins', ev('zoe')); await yes(null, 'GET', 'events'); await yes(guest, 'GET', 'events');
-    await no(zoe, 'PUT', 'events/coins', ev('ben')); await no(zoe, 'PUT', 'events/coins', ev('zoe', Date.now() - 5000)); await no(zoe, 'PUT', 'events/coins', ev('zoe', Date.now() + 864e5 * 30)); await no(zoe, 'PUT', 'events/other', ev('zoe')); await no(zoe, 'PUT', 'events/moon', { ...ev('zoe'), x: 1 });
+    await yes(zoe, 'PUT', 'events/coins', ev('zoe')); await yes(null, 'GET', 'events'); await yes(guest, 'GET', 'events'); await yes(zoe, 'PUT', 'events/newyear', ev('zoe')); await yes(zoe, 'PUT', 'events/noparty', ev('zoe', Date.now() + 864e5 * 5)); await yes(zoe, 'DELETE', 'events/newyear');
+    await no(zoe, 'PUT', 'events/coins', ev('ben')); await no(zoe, 'PUT', 'events/coins', ev('zoe', Date.now() - 5000)); await no(zoe, 'PUT', 'events/coins', ev('zoe', Date.now() + 864e5 * 30)); await no(zoe, 'PUT', 'events/Other1', ev('zoe')); await no(zoe, 'PUT', 'events/moon', { ...ev('zoe'), x: 1 });
     await yes(zoe, 'PUT', 'staff/chiefs/max', true); await yes(max, 'PUT', 'events/boss', ev('max')); await yes(max, 'DELETE', 'events/coins'); await no(ann, 'DELETE', 'events/boss');
   });
   await t.test('maps: only super admins make them, everybody can play them', async () => {

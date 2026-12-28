@@ -19,6 +19,10 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Team battles:** two against two or three against three. In a team fight the first team to reach the score wins; in capture the flag you bring the other flag home three times. Friends join when they like, and bots fill the empty places. No upgrades from waves and no boots or vests here, so it is fair.
 - **Quick match:** one tap finds other players. No room code, and nobody can write to you. If nobody is there, you play with bots until somebody comes.
 - **Gun game and Infection:** climb through all the guns first, or be the last one who has not been caught by the zombies.
+- **Boss rush:** all six bosses, one after the other, against the clock. Alone or with friends.
+- **New enemies:** one that explodes, a ghost that comes through walls, one that heals the others, and a jelly that splits in two.
+- **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
+- **New Year party:** fireworks, lights and a present, by itself from 31 December to 2 January. Super admins can start it on any day or stop it.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.
 - **Map maker:** super admins build maps on their phone or computer. Everybody can play them, from the list or with a code.
 - **Friends:** see who is online and invite them with one tap.

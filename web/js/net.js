@@ -7,9 +7,10 @@
   const CS = window.CS, { clamp, damp, wrap } = CS;
   const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
   /* Which version of the game somebody has, as far as it matters to others: 27 knows the enemies and the modes of version 2.7. */
-  const ERA = 27, STAND_IN = { spitter: 'zombie', riot: 'zombie', leaper: 'runner' };
+  const ERA = CS.ERA, STAND_IN = { spitter: ['zombie', 27], riot: ['zombie', 27], leaper: ['runner', 27], exploder: ['runner', 28], ghost: ['zombie', 28], medic: ['zombie', 28], splitter: ['zombie', 28], mini: ['runner', 28] };
+  const stand = (kind, era) => (STAND_IN[kind] && era < STAND_IN[kind][1] ? STAND_IN[kind][0] : kind);
   /* Words that keep older apps out of what they do not know. Here they mean the usual thing. */
-  const ROOMS = { coop2: 'coop', party: 'team' };
+  const ROOMS = { coop2: 'coop', rush: 'coop', party: 'team' }, PLAYS = { rush: 'rush' };
   const BEAT = 1 / 12, QUIET = 4, GRACE = 5, KEEP = 2.5, GLIMPSE = 0.6;
   const num = (v, lo, hi, or = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, lo, hi) : or; };
   const int = (v, lo, hi, or = 0) => Math.round(num(v, lo, hi, or));
@@ -42,10 +43,11 @@
 
     /* ---------- starting and stopping ---------- */
     /* Join the game that is on in this room, or open one. */
-    together() {
-      const host = this.host('coop');
-      if (host) return { gid: host.raw.g, guest: true, level: int((host.raw.w || [])[5], 0, 2, 1), world: placeOf(host.raw.o) };
-      return { gid: Math.random().toString(36).slice(2, 10), guest: false, world: this.app.place };
+    /* play: only a game of that kind ('' for ordinary waves, 'rush' for a boss rush). Left out: whatever is on. */
+    together(play) {
+      const host = this.host('coop', '', play);
+      if (host) return { gid: host.raw.g, guest: true, level: int((host.raw.w || [])[5], 0, 2, 1), world: placeOf(host.raw.o), play: host.raw.play || '' };
+      return { gid: Math.random().toString(36).slice(2, 10), guest: false, world: this.app.place, play: play || '' };
     }
     /* The team battle that is on in this room, with what you need to know before you join it. */
     battle(gid) {
@@ -91,9 +93,9 @@
     }
     leave() { this.mode = this.game = this.rival = null; this.out = []; this.last = ''; this.sentAt = -9; }
 
-    host(mode, gid) {
+    host(mode, gid, play) {
       let best = null;
-      for (const p of this.people.values()) if (p.raw && p.raw.s === mode && p.raw.h && placeOf(p.raw.o) && (gid ? p.raw.g === gid : mode !== 'team' || int((p.raw.w || [])[0], 0, 2) !== 2) && this.time - p.seen < QUIET && (!best || p.raw.h > best.raw.h || (p.raw.h === best.raw.h && p.id < best.id))) best = p;
+      for (const p of this.people.values()) if (p.raw && p.raw.s === mode && p.raw.h && placeOf(p.raw.o) && (gid ? p.raw.g === gid : int((p.raw.w || [])[mode === 'team' ? 0 : 1], 0, 2) !== 2) && (play === undefined || (p.raw.play || '') === play) && this.time - p.seen < QUIET && (!best || p.raw.h > best.raw.h || (p.raw.h === best.raw.h && p.id < best.id))) best = p;
       return best;
     }
 
@@ -144,6 +146,7 @@
       if (type === 'jump' && me) this.say(GLIMPSE, 'j');
       /* Emotes and quick signals travel as a number: there is nothing to read in them but what is in our own lists. */
       if (type === 'emote' && me && d.by === me.id) this.say(KEEP, 'e', CS.EMOTES.findIndex((q) => q.id === d.id));
+      if (type === 'flair' && me && d.by === me.id) this.say(KEEP, 'v', CS.WINS.indexOf(d.id), cm(d.x), cm(d.y), cm(d.z));
       if (type === 'signal' && me && d.by === me.id) this.say(KEEP, 'y', CS.SIGNALS.findIndex((q) => q.id === d.id), ...(d.at ? [cm(d.at[0]), cm(d.at[1])] : []));
       if (type === 'barrel' && d.mine) { this.say(KEEP, 'x', d.solid.id); this.burstAt.set(d.solid.id, this.time); }
       if (type === 'take' && d.mine) { this.say(KEEP, 't', d.drop.id); this.took.set(d.drop.id, this.time); }
@@ -165,6 +168,8 @@
       s.g = this.gid;
       /* Apps from before there were two maps do not know the word coop2, so they keep out. */
       if (this.mode === 'coop' && game.world !== 'arena') { s.s = 'coop2'; Object.assign(s, o(game.world)); }
+      /* Nor do the ones from before 2.8 know a boss rush. */
+      if (this.mode === 'coop' && game.play) s.s = game.play;
       if (this.mode === 'team') { Object.assign(s, o(game.world)); s.y = game.mySeat ? game.mySeat.n : -1; if (game.party) s.s = 'party'; }
       s.p = [cm(me.x), cm(me.z), Math.round(me.yaw * 1000), Math.round(me.pitch * 1000), Math.ceil(me.hp), me.maxHp, me.alive ? 1 : 0, CS.WEAPON_IDS.indexOf(me.gun.id), me.score, cm(me.y), me.guard ? 1 : 0, me.skidding > 0 ? 1 : 0];
       this.out = this.out.filter((e) => this.time - e.t < e.life && !(e.d[1] === 'h' && this.mode === 'coop' && e.d[0] <= this.acked));
@@ -185,8 +190,8 @@
       s.q = 1;
       let mask = 0, bit = 0;
       for (const q of game.solids) if (q.blast) { if (!q.gone) mask |= 1 << bit; bit++; }
-      s.w = [game.wave, PHASES.indexOf(game.phase), Math.round(game.clock * 10), game.left, mask, game.level];
-      s.f = game.foes.filter((f) => !f.dead).slice(0, 30).map((f) => { const a = [f.id, CS.ENEMY_IDS.indexOf((!game.late && STAND_IN[f.kind]) || f.kind), cm(f.x), cm(f.z), Math.round(wrap(f.yaw) * 100), Math.ceil(f.hp), f.max, STATES.indexOf(f.state), cm(f.t), f.n, f.look]; if (f.fly) a.push(cm(f.fly)); else if (f.up > 0.02) a.push(cm(f.up)); return a; });
+      s.w = [game.wave, PHASES.indexOf(game.phase), Math.round(game.clock * 10), game.left, mask, game.level, ...(game.play ? [Math.round(game.raced * 10), game.beaten ? 1 : 0] : [])];
+      s.f = game.foes.filter((f) => !f.dead).slice(0, 30).map((f) => { const a = [f.id, CS.ENEMY_IDS.indexOf(stand(f.kind, game.era)), cm(f.x), cm(f.z), Math.round(wrap(f.yaw) * 100), Math.ceil(f.hp), f.max, STATES.indexOf(f.state), cm(f.t), f.n, f.look]; if (f.fly) a.push(cm(f.fly)); else if (f.up > 0.02) a.push(cm(f.up)); return a; });
       if (game.drops.length) s.d = game.drops.slice(0, 12).map((d) => [d.id, DROPS.indexOf(d.type), cm(d.x), cm(d.z), Math.round(Math.min(d.life, 25))]);
       const heard = {};
       for (const p of this.people.values()) if (p.inGame) heard[p.id] = p.seq;
@@ -230,7 +235,7 @@
         here.add(q.id);
         let p = this.people.get(q.id);
         if (!p) { const past = this.past.get(q.id); p = { id: q.id, seen: this.time, seq: past && past.j === q.state.j ? past.seq : 0, since: this.time }; this.people.set(q.id, p); changed = true; }
-        const s = ROOMS[q.state.s] ? { ...q.state, s: ROOMS[q.state.s] } : q.state;
+        const s = ROOMS[q.state.s] ? { ...q.state, s: ROOMS[q.state.s], play: PLAYS[q.state.s] || '' } : q.state;
         if (p.raw && s.i === p.raw.i && s.j === p.raw.j) continue;
         if (p.raw && p.raw.j !== s.j) p.seq = 0;
         const was = p.raw ? p.raw.s + p.name + ((p.raw.w || [])[0] || 0) : '';
@@ -311,6 +316,8 @@
       const game = this.game, view = this.app.view, a = e.slice(2).map((v) => num(v, -1e6, 1e6));
       const team = this.mode === 'team', mine = team ? game.seatOf(p.id) : null, at = team ? (mine && mine.f) || { ...p.at, yaw: p.at.yaw + Math.PI } : p.body || this.foe || p.at;
       switch (e[1]) {
+        /* Their win effect. Where it is comes from them, so keep it near this map. */
+        case 'v': { const id = CS.WINS[int(a[0], 0, 99, 99)], half = game.half || 60; if (id) game.emit('flair', { by: p.id, id, x: num(a[1] / 100, -half, half), y: num(a[2] / 100, 0, 14), z: num(a[3] / 100, -half, half) }); break; }
         case 'k': if (team && mine) game.felled(mine, game.seats[int(a[0], -1, 9, -1)]); break;
         case 'z': { const s = team && game.seats[int(a[0], 0, 9)]; if (s && !game.host && s.who === 'bot') game.felled(s, game.seats[int(a[1], -1, 9, -1)]); break; }
         case 'q': {
@@ -431,11 +438,14 @@
     picture(s) {
       const game = this.game;
       game.chills = Boolean(s.q);
-      const w = list(s.w, 6), wave = int(w[0], 0, 999), phase = PHASES[int(w[1], 0, 2)], heard = num((s.k || {})[this.myId], 0, 1e9), seen = new Set();
+      const w = list(s.w, 9), wave = int(w[0], 0, 999), phase = PHASES[int(w[1], 0, 2)], heard = num((s.k || {})[this.myId], 0, 1e9), seen = new Set();
       this.acked = heard;
       if (game.phase !== 'over') {
-        if (phase === 'fight' && (game.phase !== 'fight' || game.wave !== wave)) { game.wave = wave; game.phase = 'fight'; game.emit('wave', { wave, boss: wave % 5 === 0 }); } else if (phase === 'rest' && game.phase === 'fight') { game.phase = 'rest'; game.emit('cleared', { wave }); }
+        if (phase === 'fight' && (game.phase !== 'fight' || game.wave !== wave)) { game.wave = wave; game.phase = 'fight'; game.emit('wave', { wave, boss: game.play === 'rush' || wave % 5 === 0 }); } else if (phase === 'rest' && game.phase === 'fight') { game.phase = 'rest'; game.emit('cleared', { wave }); }
         if (phase !== 'over') { game.wave = wave; game.clock = num(w[2] / 10, 0, 60); game.left = int(w[3], 0, 200); }
+        if (game.play) game.raced = num(w[6] / 10, 0, 1e5);
+        /* The host beat the last one. */
+        if (game.play && phase === 'over' && w[7]) { for (const f of game.foes) if (!f.dead) game.kill(f, { calm: true }); game.wave = wave; game.win(); }
       }
       for (const a of list(s.f, 40)) {
         if (!Array.isArray(a)) continue;
@@ -476,15 +486,15 @@
     stepCoop() {
       const game = this.game, boss = this.host(this.mode, this.gid);
       /* The new enemies only come when everybody's app knows them. */
-      if (this.mode === 'coop') game.late = [...this.people.values()].every((p) => !p.inGame || p.raw.x >= ERA);
+      if (this.mode === 'coop') game.era = Math.min(ERA, ...[...this.people.values()].filter((p) => p.inGame).map((p) => int(p.raw.x, 0, 999)));
       if (game.host) {
         /* Two hosts for one game: the one who took over last keeps it. */
         if (boss && (boss.raw.h > this.epoch || (boss.raw.h === this.epoch && boss.id < this.myId))) { game.host = false; this.epoch = 0; this.heardHost = this.time; return; }
         /* Two people pressed the button at the same moment: the second one moves over. */
         if (this.time - this.began < (this.mode === 'team' ? 8 : 3) && ![...this.people.values()].some((p) => p.inGame)) {
           if (this.mode === 'team') { const b = this.battle(), age = CS.TEAM.time[game.kind] - game.timeLeft; if (b && b.gid !== this.gid && !b.full && (b.seats.filter(Boolean).length > 1 || b.age > age + 1.5 || (b.age > age - 1.5 && b.host.id < this.myId))) this.app.joinBattle(); return; }
-          const other = this.host('coop');
-          if (this.time - this.began < 3 && other && other.raw.g !== this.gid && other.id < this.myId) this.app.together();
+          const other = this.host('coop', '', game.play);
+          if (this.time - this.began < 3 && other && other.raw.g !== this.gid && other.id < this.myId) this.app.together(game.play);
         }
         return;
       }

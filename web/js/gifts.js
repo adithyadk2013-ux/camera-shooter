@@ -14,7 +14,7 @@
   const goods = (kind) => CS.GOODS.filter((g) => g.kind === kind && !isGun(g.id)).map((g) => g.id);
   const KINDS = [
     ['bundle', 'Bundles', []], ['gun', 'Guns', slot(['primary', 'secondary'])], ['blade', 'Blades', slot(['melee'])], ['gadget', 'Gadgets', slot(['utility'])],
-    ['part', 'Upgrades', CS.TUNED.map((id) => 'u-' + id)], ['emote', 'Emotes', goods('emote')], ['jacket', 'Jackets', goods('jacket')], ['paint', 'Paint', goods('paint')], ['gear', 'Gear', goods('gear')], ['coins', 'Coins', []],
+    ['part', 'Upgrades', CS.TUNED.map((id) => 'u-' + id)], ['emote', 'Emotes', goods('emote')], ['win', 'Win effects', goods('win')], ['jacket', 'Jackets', goods('jacket')], ['paint', 'Paint', goods('paint')], ['gear', 'Gear', goods('gear')], ['coins', 'Coins', []],
   ];
   const GUNS = slot(['primary', 'secondary', 'melee', 'utility']), ALL = KINDS.flatMap((k) => k[2]);
   /* Ready to give. Choosing one puts all of it in the gift, and then you can still change it. */
@@ -27,7 +27,7 @@
     { name: 'Golden pack', things: ['gold', 'u-gold', 'p-gold', 'j-gold'], coins: 5000 },
     { name: 'Everything', things: ALL, coins: 0 },
   ];
-  CS.giftName = (id) => (id.startsWith('u-') ? `${CS.WEAPONS[id.slice(2)].name} upgrades` : CS.good(id) && !isGun(id) ? CS.good(id).name + (CS.good(id).kind === 'paint' ? ' paint' : CS.good(id).kind === 'emote' ? ' emote' : '') : CS.WEAPONS[id].name);
+  CS.giftName = (id) => (id.startsWith('u-') ? `${CS.WEAPONS[id.slice(2)].name} upgrades` : CS.good(id) && !isGun(id) ? CS.good(id).name + ({ paint: ' paint', emote: ' emote', win: ' win effect' }[CS.good(id).kind] || '') : CS.WEAPONS[id].name);
   /* In the database gear has a g- before its name, so that nothing but a gun looks like one. Coins have a number of their own. */
   const keyOf = (id) => (CS.good(id) && CS.good(id).kind === 'gear' ? 'g-' + id : id);
   const idOf = (key) => { const id = key.startsWith('g-') ? key.slice(2) : key; return ALL.includes(id) && keyOf(id) === key ? id : ''; };
@@ -124,7 +124,7 @@
       box.classList.toggle('bundles', kind === 'bundle');
       if (kind === 'bundle') {
         box.replaceChildren(...CS.BUNDLES.map((q) => tile(make('em', {}, ...q.things.filter((id, i, a) => (a.length > 20 ? ['arx', 'saber', 'j-space', 'e-float'].includes(id) : i < 4)).map((id) => menu.giftArt({ id }))), q.name, null, () => { this.guns = new Set(q.things); this.purse = q.coins; this.title = q.name; this.basket(); $('basket').scrollIntoView({ block: 'nearest' }); }, many(q.things.length, 'thing') + (q.coins ? ` and ${q.coins.toLocaleString('en')} coins` : ''))));
-      } else box.replaceChildren(...list.map((id) => tile(menu.giftArt({ id }), CS.giftName(id).replace(/ (emote|paint|upgrades|jacket)$/, ''), this.guns.has(id), (b) => { if (this.guns.has(id)) this.guns.delete(id); else this.guns.add(id); b.setAttribute('aria-pressed', this.guns.has(id)); this.basket(); })));
+      } else box.replaceChildren(...list.map((id) => tile(menu.giftArt({ id }), CS.giftName(id).replace(/ (emote|paint|upgrades|jacket|win effect)$/, ''), this.guns.has(id), (b) => { if (this.guns.has(id)) this.guns.delete(id); else this.guns.add(id); b.setAttribute('aria-pressed', this.guns.has(id)); this.basket(); })));
       this.basket();
     },
     /* What is in the gift so far. A tap takes something out again. */

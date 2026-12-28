@@ -16,7 +16,7 @@
   CS.TRICKS = TRICKS;
   /* Sliding: how long it lasts, how long until the next one, how fast it starts from a sprint, from a walk, and ends, and how far your eyes go down. */
   const SKID = { time: 0.8, rest: 0.4, run: 9, walk: 7.6, end: 3.8, drop: 0.7 };
-  const CLIMB = { zombie: 1.15, runner: 2.6, brute: 0.9 };
+  const CLIMB = { zombie: 1.15, runner: 2.6, brute: 0.9, exploder: 1.5, medic: 1.1, splitter: 0.9, mini: 2.4 };
 
   /* ================= rays against simple shapes ================= */
 
@@ -209,9 +209,11 @@
   /* ================= the game itself ================= */
 
   /* Who turns up in a wave. Every fifth wave brings the Titan. */
-  /* late: whether the enemies of version 2.7 may come. bosses: on a boss day a big one comes every second wave. */
+  /* era: the version of the oldest app in this game, so nobody meets an enemy their app cannot draw. bosses: on a boss day a big one comes every second wave. */
+  CS.ERA = 28;
   CS.bossWave = (wave, bosses) => wave % 5 === 0 || Boolean(bosses && wave % 2 === 0);
-  CS.waveList = function (wave, players, level, rand, late = true, bosses = false) {
+  CS.waveList = function (wave, players, level, rand, era = CS.ERA, bosses = false) {
+    const late = era >= 27, newest = era >= 28;
     const boss = CS.bossWave(wave, bosses);
     let total = Math.round((4 + wave * 1.7) * (1 + 0.55 * (players - 1)) * CS.LEVELS[level].count);
     if (boss) total = Math.round(total * 0.6);
@@ -224,6 +226,10 @@
       ['spitter', !late || wave < 4 ? 0 : Math.min(0.34, 0.1 + (wave - 4) * 0.03)],
       ['leaper', !late || wave < 6 ? 0 : Math.min(0.36, 0.1 + (wave - 6) * 0.03)],
       ['riot', !late || wave < 7 ? 0 : Math.min(0.3, 0.08 + (wave - 7) * 0.025)],
+      ['splitter', !newest || wave < 3 ? 0 : Math.min(0.26, 0.1 + (wave - 3) * 0.02)],
+      ['exploder', !newest || wave < 5 ? 0 : Math.min(0.32, 0.1 + (wave - 5) * 0.025)],
+      ['ghost', !newest || wave < 7 ? 0 : Math.min(0.26, 0.08 + (wave - 7) * 0.02)],
+      ['medic', !newest || wave < 9 ? 0 : Math.min(0.16, 0.06 + (wave - 9) * 0.012)],
     ];
     const sum = weights.reduce((s, w) => s + w[1], 0), list = [];
     for (let i = 0; i < total; i++) {
@@ -237,13 +243,24 @@
     if (late && wave === 4) { list[1] = 'spitter'; list[4] = 'spitter'; }
     if (late && wave === 6) { list[1] = 'leaper'; list[4] = 'leaper'; }
     if (late && wave === 7) { list[1] = 'riot'; list[4] = 'riot'; }
+    if (newest && wave === 2) list[2] = 'splitter';
+    if (newest && wave === 4) list[2] = 'exploder';
+    if (newest && wave === 6) { list[2] = 'ghost'; list[5] = 'ghost'; }
+    if (newest && wave === 8) { list[1] = 'medic'; list[5] = 'medic'; }
     if (boss) list.splice(2, 0, 'boss');
+    return list;
+  };
+  /* Boss rush: the big one comes first, and a few small ones with it. */
+  CS.rushList = function (n, players, level, rand) {
+    const { minions } = CS.BOSSES[CS.RUSH[n - 1]] || CS.BOSSES.arena, total = clamp(Math.round((2 + n) * (1 + 0.5 * (players - 1)) * CS.LEVELS[level].count), 2, 24), few = minions === 'brute' ? 'zombie' : minions, list = ['boss'];
+    for (let i = 0; i < total; i++) list.push(rand() < 0.45 ? few : rand() < 0.7 ? 'zombie' : 'runner');
     return list;
   };
 
   CS.Game = class Game {
     /* twist: what an event does to the game: 'boss' brings more big ones, 'moon' makes everybody light. */
-    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2, twist = '' } = {}) {
+    /* play: '' for ordinary waves, 'rush' for one boss after the other. */
+    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2, twist = '', play = '' } = {}) {
       const map = CS.MAPS[world];
       this.world = world;
       this.mode = mode;
@@ -251,7 +268,11 @@
       this.half = map.half;
       this.start = map.start;
       this.twist = twist;
-      this.late = true;
+      this.era = CS.ERA;
+      this.play = play;
+      /* Boss rush: how long you have been fighting. The breaks do not count. */
+      this.raced = 0;
+      this.beaten = false;
       this.pull = twist.includes('moon') ? Math.min(map.pull || 1, 0.5) : map.pull || 1;
       this.rand = CS.random(seed);
       this.time = 0;
@@ -516,20 +537,26 @@
       this.wave++;
       this.phase = 'fight';
       this.hold = false;
-      this.queue = CS.waveList(this.wave, this.players.length || 1, this.level, this.rand, this.late, this.twist.includes('boss'));
+      this.queue = this.play === 'rush' ? CS.rushList(this.wave, this.players.length || 1, this.level, this.rand) : CS.waveList(this.wave, this.players.length || 1, this.level, this.rand, this.era, this.twist.includes('boss'));
       this.spawnIn = 0;
       this.spawned = 0;
       this.left = this.queue.length;
       this.emit('wave', { wave: this.wave, boss: this.queue.includes('boss') });
       if (this.host && CS.ROCKET_WAVES.includes(this.wave)) this.placeRocket();
     }
+    /* Whose turn it is: the big one of this map, or in a boss rush the next in the row. */
+    get lair() { return this.play === 'rush' ? CS.RUSH[clamp(this.wave, 1, CS.RUSH.length) - 1] : CS.BOSSES[CS.baseOf(this.world)] ? CS.baseOf(this.world) : 'arena'; }
 
     endWave() {
+      if (this.play === 'rush' && this.wave >= CS.RUSH.length) { this.win(); return; }
       this.phase = 'rest';
-      this.clock = 12;
+      this.clock = this.play === 'rush' ? 9 : 12;
       this.restoreBarrels();
       this.emit('cleared', { wave: this.wave });
     }
+
+    /* The last of the big ones is down. */
+    win() { this.phase = 'over'; this.beaten = true; this.emit('rushed', { time: this.raced }); }
 
     stepPhase(dt) {
       if (this.mode === 'team') { this.stepTeam(dt); return; }
@@ -547,6 +574,7 @@
         if (this.host && this.clock <= 0) this.startWave();
         return;
       }
+      if (this.play === 'rush') this.raced += dt;
       if (!this.host) return;
       const alive = this.foes.filter((f) => !f.dead).length;
       this.left = alive + this.queue.length;
@@ -634,13 +662,13 @@
     }
 
     spawn(kind, spot = this.spawnSpot(kind), extra = {}) {
-      const def = CS.ENEMIES[kind], tough = kind === 'boss' ? 1 + (this.wave / 5 - 1) * 0.45 + 0.6 * (this.players.length - 1) : 1 + Math.max(0, this.wave - 4) * 0.045;
+      const def = CS.ENEMIES[kind], crowd = 0.6 * (this.players.length - 1), tough = kind === 'boss' ? (this.play === 'rush' ? 0.6 + this.wave * 0.12 : 1 + (this.wave / 5 - 1) * 0.45) + crowd : 1 + Math.max(0, this.wave - 4) * 0.045;
       const p = this.survivors[0] || { x: 0, z: 0 };
       const f = {
         id: this.nextId++, kind, x: spot.x, z: spot.z, y: 0, up: 0, vx: 0, vy: 0, vz: 0,
         yaw: Math.atan2(p.x - spot.x, p.z - spot.z), hp: Math.round(def.hp * tough), max: Math.round(def.hp * tough),
         state: 'rise', t: 0, n: 0, pace: 0, next: def.flies ? 0.8 + this.rand() * 1.4 : 3.5, flash: 0, dead: false,
-        gait: 0.88 + this.rand() * 0.26, look: Math.floor(this.rand() * 1000), turn: this.rand() < 0.5 ? -1 : 1, angle: this.rand() * 6.28, ...extra,
+        gait: 0.88 + this.rand() * 0.26, look: Math.floor(this.rand() * 1000), turn: this.rand() < 0.5 ? -1 : 1, angle: this.rand() * 6.28, ...(kind === 'boss' ? { base: this.lair } : {}), ...extra,
       };
       this.setHeight(f);
       if (kind === 'human') { const { hp, max, ...rest } = extra; this.foeInfo = rest; }
@@ -715,13 +743,14 @@
       } else if (this.host && !f.remote) {
         this.think(f, def, dt);
         /* Busy with something else, such as a swing or a stagger: no climbing, but the ground still counts. */
-        if (!def.flies && f.kind !== 'human' && f.state !== 'move' && !this.airborne(f) && !(f.kind === 'leaper' && f.hop)) this.footing(f, def, dt, null);
+        if (!def.flies && !def.floats && f.kind !== 'human' && f.state !== 'move' && !this.airborne(f) && !(f.kind === 'leaper' && f.hop)) this.footing(f, def, dt, null);
       }
       else this.follow(f, dt);
       this.setHeight(f);
       if (f.kind === 'boss' && f.state === 'throw') this.comeDown(f, def);
       /* The blow lands partway through the swing, and only if you are still there. */
       if (f.state === 'attack' && !f.done && f.t >= def.windup) { f.done = true; this.strike(f, def); }
+      if (def.mends && f.state === 'charge' && !f.done && f.t >= def.charge) { f.done = true; this.mend(f, def); }
       const went = Math.hypot(f.x - ox, f.z - oz);
       f.speed = damp(f.speed || 0, went / Math.max(dt, 1e-4), 12, dt);
       f.pace += went;
@@ -760,7 +789,7 @@
       const p = this.target(f);
       if (!p) return;
       const dx = p.x - f.x, dz = p.z - f.z, dist = Math.hypot(dx, dz) || 0.001, aim = Math.atan2(dx, dz);
-      const speed = def.speed * (f.kind === 'boss' ? CS.bossOf(this.world).speed || 1 : 1) * f.gait * (1 + Math.min(this.wave, 20) * 0.025) * CS.LEVELS[this.level].speed;
+      const speed = def.speed * (f.kind === 'boss' ? CS.BOSSES[f.base].speed || 1 : 1) * f.gait * (1 + Math.min(this.wave, 20) * 0.025) * CS.LEVELS[this.level].speed;
       if (def.flies) return this.thinkDrone(f, def, p, dx, dz, dist, aim, speed, dt);
       if (f.state === 'attack') {
         if (f.t < def.windup * 0.6) this.face(f, aim, 3, dt);
@@ -768,6 +797,14 @@
         return;
       }
       if (f.kind === 'leaper' && (f.state === 'charge' || f.state === 'throw')) { this.pounce(f, def, p, dist, aim, dt); return; }
+      /* It cannot stop itself any more. */
+      if (def.bang && f.state === 'charge') {
+        this.face(f, aim, 6, dt);
+        if (dist > 0.9) { f.x += (dx / dist) * speed * 0.45 * dt; f.z += (dz / dist) * speed * 0.45 * dt; this.slide(f, def.size * 0.95, f.up); }
+        if (f.t >= def.charge) this.kill(f, { part: 'blast' });
+        return;
+      }
+      if (def.mends && f.state === 'charge') { if (f.t >= def.charge + 0.4) { f.next = def.pause * (0.8 + this.rand() * 0.5); this.setState(f, 'move'); } return; }
       if (f.state === 'charge') {
         this.face(f, aim, 5, dt);
         if (f.t >= def.charge) { this.spit(f, def, p, dist); f.next = def.pause * (0.8 + this.rand() * 0.6); this.setState(f, 'move'); }
@@ -778,12 +815,20 @@
         return;
       }
       if (f.state === 'roar') {
-        if (!f.done && f.t >= 0.8) { f.done = true; const { minions } = CS.bossOf(this.world), more = Math.min(3, Math.floor(this.wave / 5)); for (let i = 0; i < (minions === 'brute' ? 1 + (more > 1 ? 1 : 0) : minions === 'drone' ? 1 + more : 2 + more); i++) this.queue.unshift(minions); this.spawnIn = 0; }
+        if (!f.done && f.t >= 0.8) { f.done = true; const { minions } = CS.BOSSES[f.base], more = Math.min(3, Math.floor(this.wave / 5)); for (let i = 0; i < (minions === 'brute' ? 1 + (more > 1 ? 1 : 0) : minions === 'drone' ? 1 + more : 2 + more); i++) this.queue.unshift(minions); this.spawnIn = 0; }
         if (f.t >= 1.6) this.setState(f, 'move');
         return;
       }
       const close = def.slam ? def.slam * 0.72 : def.reach;
-      if (dist <= close && !f.climbing && this.touches(f, def, p)) { f.n = (f.n + 1) % 100; this.setState(f, 'attack'); return; }
+      if (dist <= close && !f.climbing && this.touches(f, def, p)) { f.n = (f.n + 1) % 100; this.setState(f, def.bang ? 'charge' : 'attack'); return; }
+      if (def.floats) { this.haunt(f, p, dx / dist, dz / dist, speed, dt); return; }
+      /* Somebody near it is hurt. */
+      let pals = 0;
+      if (def.mends) {
+        let hurt = 0;
+        for (const q of this.foes) if (q !== f && !q.dead && q.kind !== 'medic' && Math.hypot(q.x - f.x, q.z - f.z) < 14) { pals++; if (q.hp < q.max * 0.9 && q.state !== 'rise' && Math.hypot(q.x - f.x, q.z - f.z) < def.mends) hurt++; }
+        if ((f.next -= dt) <= 0) { if (hurt) { f.n = (f.n + 1) % 100; this.setState(f, 'charge'); return; } f.next = 0.4; }
+      }
       if (f.kind === 'boss' && (f.next -= dt) <= 0) {
         f.next = 6 + this.rand() * 3;
         f.n = (f.n + 1) % 100;
@@ -807,8 +852,9 @@
       let sway = 0;
       if (f.kind === 'runner' && dist > 3) sway = Math.sin(this.time * 3 + f.look) * 0.55;
       if (f.kind === 'zombie') sway = Math.sin(this.time * 1.1 + f.look) * 0.18;
-      /* The one that spits likes to keep its distance. */
-      if (def.spits && sight && dist < 7.5) { const back = dist < 5 ? -0.8 : 0, side = Math.sin(this.time * 0.8 + f.look) * 0.8; const x = way.x, z = way.z; way.x = x * back + z * side; way.z = z * back - x * side; }
+      if (f.kind === 'splitter' || f.kind === 'mini') sway = Math.sin(this.time * 2.2 + f.look) * 0.3;
+      /* The one that spits likes to keep its distance, and so does the healer while there is somebody to hide behind. */
+      if ((def.spits && sight && dist < 7.5) || (pals && dist < 7.5)) { const back = dist < 5 ? -0.8 : 0, side = Math.sin(this.time * 0.8 + f.look) * 0.8; const x = way.x, z = way.z; way.x = x * back + z * side; way.z = z * back - x * side; }
       const wx = way.x + way.z * sway, wz = way.z - way.x * sway, wl = Math.hypot(wx, wz) || 1;
       f.vx = damp(f.vx, (wx / wl) * speed, 5, dt);
       f.vz = damp(f.vz, (wz / wl) * speed, 5, dt);
@@ -818,6 +864,31 @@
       this.footing(f, def, dt, p);
       /* Behind a plate it always turns to you, but slowly: that is your chance. */
       this.face(f, def.plate || (def.spits && sight) ? aim : Math.atan2(f.vx, f.vz), def.plate ? 1.35 : def.slam ? 2.2 : 5, dt);
+    }
+
+    /* Straight at you, through whatever is in between, up to where you are. */
+    haunt(f, p, nx, nz, speed, dt) {
+      const sway = Math.sin(this.time * 1.3 + f.look) * 0.35;
+      f.vx = damp(f.vx, (nx + nz * sway) * speed, 3, dt);
+      f.vz = damp(f.vz, (nz - nx * sway) * speed, 3, dt);
+      f.x += f.vx * dt; f.z += f.vz * dt;
+      if (this.half) { f.x = clamp(f.x, -this.half + 0.4, this.half - 0.4); f.z = clamp(f.z, -this.half + 0.4, this.half - 0.4); }
+      f.up += clamp(p.y - f.up, -1.6 * dt, 1.6 * dt);
+      this.face(f, Math.atan2(nx, nz), 4, dt);
+    }
+    /* Every phone shows it, the one that runs the enemies counts it. */
+    mend(f, def) {
+      const list = this.foes.filter((q) => q !== f && !q.dead && q.kind !== 'human' && Math.hypot(q.x - f.x, q.z - f.z) < def.mends + 0.5);
+      if (this.host) for (const q of list) q.hp = Math.min(q.max, Math.round(q.hp + q.max * (q.kind === 'boss' ? 0.04 : 0.35)));
+      this.emit('mend', { foe: f, list });
+    }
+    /* The exploder goes off, whether you shot it or it got to you. Everybody's own phone works out what it does to them. */
+    goOff(f, def, info) {
+      const me = this.me, y = f.y + 0.9, mine = me && info.by === me.id;
+      this.blast(f.x, y, f.z, def.bang, 130, mine ? { by: me.id, weapon: 'exploder' } : null);
+      if (!me || !me.alive) return;
+      const d = Math.hypot(me.x - f.x, Math.max(0, Math.abs(me.y - f.up) - 0.6), me.z - f.z);
+      if (d < def.bang && this.clear(f.x, y, f.z, me.x, me.y + 1, me.z)) me.hurt(def.dmg * (1 - (0.7 * d) / def.bang), f.x, f.z);
     }
 
     /* A green blob in a bow, at where you will be. */
@@ -887,7 +958,7 @@
     /* ---------- what a boss does from afar ----------
        Every third move it roars, and of the other two one is its own trick and one a rock.
        It follows from the count that travels with it, so all phones agree on which it is.   */
-    trickOf(f) { return f.n % 3 === 1 ? CS.bossOf(this.world).trick : 'rocks'; }
+    trickOf(f) { return f.n % 3 === 1 ? (CS.BOSSES[f.base] || CS.BOSSES[this.lair]).trick : 'rocks'; }
     /* 0 on the ground, up to 1 halfway through a leap. */
     airborne(f) {
       if (f.kind !== 'boss' || f.state !== 'throw' || this.trickOf(f) !== 'leap') return 0;
@@ -1311,6 +1382,11 @@
       f.dead = true;
       f.hp = 0;
       this.emit('kill', { foe: f, info });
+      const def = CS.ENEMIES[f.kind];
+      if (def.bang && !info.calm) this.goOff(f, def, info);
+      if (this.host && def.splits && !info.calm) for (let i = 0; i < def.splits; i++) { const s = { x: f.x + Math.cos(f.yaw) * (i ? -0.45 : 0.45), z: f.z - Math.sin(f.yaw) * (i ? -0.45 : 0.45) }; this.slide(s, 0.3, f.up); this.spawn('mini', s, { up: f.up, look: f.look }); }
+      /* In a boss rush the small ones go with the big one. */
+      if (f.kind === 'boss' && this.play === 'rush' && this.host) { this.queue = []; for (const q of this.foes.slice()) if (!q.dead) this.kill(q, { calm: true }); }
       if (f.kind === 'human' && this.mode === 'duel') this.endRound('won');
       if (f.seat !== undefined) this.lostSeat(f, info);
       if (this.host && this.mode === 'survival') this.maybeDrop(f);
@@ -1361,8 +1437,10 @@
       for (const f of this.foes) { if (f.state !== 'rise') this.setState(f, 'move'); f.vx = f.vz = 0; f.next = f.next || 2; f.gait = f.gait || 1; }
       if (this.mode === 'survival' && this.phase === 'fight') {
         const missing = Math.max(0, this.left - this.foes.length);
-        this.queue = CS.waveList(this.wave, this.players.length || 1, this.level, this.rand, this.late).filter((k) => k !== 'boss').slice(0, missing);
+        const rush = this.play === 'rush';
+        this.queue = (rush ? CS.rushList(this.wave, this.players.length || 1, this.level, this.rand) : CS.waveList(this.wave, this.players.length || 1, this.level, this.rand, this.era)).filter((k) => k !== 'boss').slice(0, missing);
         while (this.queue.length < missing) this.queue.push('zombie');
+        if (rush && !this.foes.some((f) => f.kind === 'boss')) this.queue.unshift('boss');
       }
       this.nextId += 5000;
       this.emit('host', {});

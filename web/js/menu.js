@@ -348,6 +348,7 @@
       if (pics) for (const s of CS.SLOTS) bag.append(make('img', { src: pics[set.loadout[s.id]], alt: CS.WEAPONS[set.loadout[s.id]].name }));
       bag.append(make('span', { textContent: 'Change weapons' }));
       this.record();
+      this.greet();
       $('toshop').classList.toggle('ready', CS.giftNow(set.gift).ready);
       const { spot } = this.app, go = $('mapnow');
       go.textContent = '';
@@ -423,6 +424,7 @@
       const { app } = this, { pics } = app;
       if (pics[g.id]) return pics[g.id];
       if (g.kind === 'emote') this.emotePics([g]);
+      if (g.kind === 'win') this.winPics([g]);
       if (g.kind === 'paint') pics[g.id] = CS.takePictures(app.renderer, ['rifle'], g.id).rifle;
       if (g.kind === 'jacket') pics[g.id] = CS.takeLooks(app.renderer, [g.look])[g.look];
       app.fit();
@@ -432,7 +434,7 @@
       const { app } = this, { set } = app, box = $('goods'), coins = app.coins;
       $('shoptabs').redraw();
       $('shopcoins').replaceChildren(cash(coins));
-      $('shopnote').textContent = { gun: 'A gun you buy is yours in every game mode.', blade: 'A blade you buy is yours in every game mode.', gadget: 'Gadgets work in waves. Duels always use grenades.', gear: 'Gear is always on once you own it. It works in waves, never in duels.', paint: 'One paint covers every gun you carry.', jacket: 'Everybody you play with sees your jacket.', emote: `Tap a picture to see it move. ${app.input && !app.input.isTouch ? `Press ${app.input.label('emote')}` : 'Tap the smile'} while you play to show one.`, part: 'Choose a gun, then what goes on it. Extra damage counts in waves only, so duels and team battles stay fair.' }[this.kindOf];
+      $('shopnote').textContent = { gun: 'A gun you buy is yours in every game mode.', blade: 'A blade you buy is yours in every game mode.', gadget: 'Gadgets work in waves. Duels always use grenades.', gear: 'Gear is always on once you own it. It works in waves, never in duels.', paint: 'One paint covers every gun you carry.', jacket: 'Everybody you play with sees your jacket.', win: 'It shows whenever you beat somebody, and your friends see it too. Tap a picture to watch it.', emote: `Tap a picture to see it move. ${app.input && !app.input.isTouch ? `Press ${app.input.label('emote')}` : 'Tap the smile'} while you play to show one.`, part: 'Choose a gun, then what goes on it. Extra damage counts in waves only, so duels and team battles stay fair.' }[this.kindOf];
       box.textContent = '';
       $('bench').hidden = this.kindOf !== 'part';
       if (this.kindOf === 'part') { this.parts(box, coins); return; }
@@ -443,10 +445,10 @@
     }
     /* One thing in the shop. */
     card(g, day = CS.today()) {
-      const { app } = this, { set } = app, coins = app.coins, { cut, price } = CS.offerOf(g, day), tier = CS.TIERS[g.tier], emote = g.kind === 'emote';
-      const w = CS.WEAPONS[g.id], own = set.own.includes(g.id) || set.given.includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : true, short = price - coins;
+      const { app } = this, { set } = app, coins = app.coins, { cut, price } = CS.offerOf(g, day), tier = CS.TIERS[g.tier], emote = g.kind === 'emote', worn = CS.WORN.includes(g.kind), film = emote || g.kind === 'win';
+      const w = CS.WEAPONS[g.id], own = set.own.includes(g.id) || set.given.includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : worn ? set[g.kind] === g.id : true, short = price - coins;
       const go = make('button', { className: own ? '' : short > 0 ? 'short' : 'main' });
-      if (own) { go.textContent = emote ? 'Yours' : g.kind === 'gear' ? 'Yours, always on' : on ? (g.kind === 'paint' ? 'Take off' : w ? 'You carry it' : 'Wearing it') : w ? 'Use it' : 'Put it on'; go.disabled = emote || g.kind === 'gear' || (on && g.kind !== 'paint'); }
+      if (own) { go.textContent = emote ? 'Yours' : g.kind === 'gear' ? 'Yours, always on' : on ? (g.kind === 'win' ? 'Switch off' : g.kind === 'paint' || worn ? 'Take off' : w ? 'You carry it' : 'Wearing it') : w || g.kind === 'win' ? 'Use it' : 'Put it on'; go.disabled = emote || g.kind === 'gear' || (on && g.kind !== 'paint' && !worn); }
       else if (this.asking === g.id) go.append(short > 0 ? `You need ${short.toLocaleString('en')} more` : 'Tap again to buy');
       else go.append('Buy', cash(price));
       if (!own) go.setAttribute('aria-label', `Buy ${CS.goodName(g)} for ${price} coins${cut ? `, instead of ${g.price}` : ''}`);
@@ -458,8 +460,8 @@
         this.shop();
         const again = $('good-' + g.id); if (again) again.lastElementChild.focus({ preventScroll: true });
       });
-      const art = emote ? this.emoteArt(g) : w || g.kind === 'paint' || g.kind === 'jacket' ? make('img', { src: this.picture(g), alt: '' }) : make('i', {}, icon(GEAR[g.id]));
-      const card = make('li', { id: 'good-' + g.id, className: (own ? 'own' : '') + (tier ? ' tiered' : '') }, art, make('b', { textContent: CS.goodName(g) }), make('span', { textContent: w ? w.blurb : tier ? `${tier.name} emote` : g.text || '' }, ...(cut && !own ? [make('s', { textContent: `Usually ${g.price.toLocaleString('en')}` })] : [])), go);
+      const art = film ? this.emoteArt(g) : w || g.kind === 'paint' || g.kind === 'jacket' ? make('img', { src: this.picture(g), alt: '' }) : make('i', {}, icon(GEAR[g.id]));
+      const card = make('li', { id: 'good-' + g.id, className: (own ? 'own' : '') + (tier ? ' tiered' : '') }, art, make('b', { textContent: CS.goodName(g) }), make('span', { textContent: w ? w.blurb : tier ? `${g.season ? 'Only until the party ends' : tier.name + (emote ? ' emote' : '')}` : g.season ? 'Only until the party ends' : g.text || '' }, ...(cut && !own ? [make('s', { textContent: `Usually ${g.price.toLocaleString('en')}` })] : [])), go);
       if (w && !own) { const t = make('button', { className: 'try', textContent: 'Try it' }); t.setAttribute('aria-label', `Try the ${w.name} at the practice range`); t.addEventListener('click', () => { app.sound.wake(); this.tap(); app.practise(g.id); }); card.insertBefore(t, go); }
       if (tier) card.style.setProperty('--tier', tier.color);
       if (cut && !own) card.prepend(make('strong', { textContent: `${CS.CUTS[cut]}% off` }));
@@ -686,12 +688,12 @@
       box.textContent = '';
       if (!inRoom) return;
       const host = net.host('coop');
-      $('together').textContent = host ? `Join ${host.name} ${CS.MAPS[CS.placeOf(host.raw.o)].where}, wave ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
+      $('together').textContent = host ? `Join ${host.name} ${CS.MAPS[CS.placeOf(host.raw.o)].where}, ${host.raw.play === 'rush' ? 'boss' : 'wave'} ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
       $('where').hidden = Boolean(host);
       const fight = net.battle();
       $('tobattle').textContent = fight ? (CS.TEAM.party(fight.kind) ? `Join ${fight.host.name}: ${CS.TEAM.names[fight.kind]}` : `Join ${fight.host.name}'s team battle`) : 'Game modes';
       for (const p of net.people.values()) {
-        const what = p.raw.s === 'coop' ? 'fighting waves' : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, make('b', { textContent: p.name }), make('span', { textContent: what }));
+        const what = p.raw.s === 'coop' ? (p.raw.play === 'rush' ? 'in a boss rush' : 'fighting waves') : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, make('b', { textContent: p.name }), make('span', { textContent: what }));
         if (!['duel', 'team'].includes(p.raw.s)) { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }
         box.append(li);
       }

@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '2.7.2';
+  CS.VERSION = '2.8.0';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -157,6 +157,8 @@
   const two = (zone) => [zone, { ...zone, a: [-zone.a[0], zone.a[1], zone.a[2]], b: [-zone.b[0], zone.b[1], zone.b[2]] }];
   const ball = (part, x, y, z, r, mul) => ({ part, a: [x, y, z], b: [x, y, z], r, mul });
   const rod = (part, a, b, r, mul) => ({ part, a, b, r, mul });
+  /* The big jelly and the little ones have the same shape. */
+  const JELLY = [ball('head', 0, 1.24, 0.3, 0.2, 2), ball('body', 0, 0.82, 0.02, 0.47, 1), ball('body', 0, 1.18, 0, 0.32, 1), ...two(rod('legs', [0.17, 0.1, 0.02], [0.16, 0.42, 0], 0.15, 0.8)), ...two(rod('arm', [0.38, 1.02, 0.1], [0.42, 0.86, 0.5], 0.1, 0.6))];
 
   CS.ENEMIES = {
     zombie: {
@@ -213,6 +215,34 @@
       name: 'Target', hp: 300, speed: 0, dmg: 0, size: 0.36, height: 1.8, points: 0, rise: 0.4, stun: 9999, reach: 0, windup: 1, swing: 1,
       zones: [ball('head', 0, 1.62, 0, 0.17, 2), rod('body', [0, 0.95, 0], [0, 1.32, 0], 0.27, 1), rod('legs', [0, 0.1, 0], [0, 0.7, 0], 0.07, 0.8)],
     },
+    /* These came with version 2.8.
+       It runs at you, lights up and blows up. Shoot it early, best of all in the middle of the others. */
+    exploder: {
+      name: 'Exploder', hp: 70, speed: 1.75, dmg: 38, size: 0.44, height: 1.75, points: 170, bang: 3.3,
+      reach: 2, windup: 0.5, swing: 1, rise: 1, stun: 9999, charge: 0.85,
+      zones: [ball('head', 0, 1.6, 0.18, 0.165, 2), ball('body', 0, 1.06, 0.06, 0.37, 1), rod('body', [0, 0.95, 0], [0, 1.34, 0.05], 0.25, 1), rod('legs', [0, 0.12, 0], [0, 0.8, 0], 0.2, 0.8), ...two(rod('arm', [0.24, 1.38, 0.08], [0.24, 1.1, 0.56], 0.085, 0.6))],
+    },
+    /* You can hardly see it until it is close, and walls do not stop it. */
+    ghost: {
+      name: 'Ghost', hp: 62, speed: 1.2, dmg: 13, size: 0.36, height: 1.85, points: 210, floats: true,
+      reach: 1.5, windup: 0.5, swing: 1.3, rise: 1.2, stun: 40,
+      zones: [ball('head', 0, 1.62, 0.16, 0.175, 2), rod('body', [0, 0.95, 0], [0, 1.34, 0.05], 0.25, 1), rod('legs', [0, 0.3, -0.08], [0, 0.85, 0], 0.21, 0.8), ...two(rod('arm', [0.2, 1.4, 0.1], [0.19, 1.16, 0.6], 0.09, 0.6))],
+    },
+    /* It keeps behind the others and makes them well again. Get it first. */
+    medic: {
+      name: 'Healer', hp: 130, speed: 1, dmg: 10, size: 0.38, height: 1.8, points: 240, mends: 7,
+      reach: 1.5, windup: 0.5, swing: 1.3, rise: 1.3, stun: 60, charge: 0.9, pause: 3.4,
+      zones: [ball('head', 0, 1.635, 0.18, 0.17, 2), rod('body', [0, 0.95, 0], [0, 1.34, 0.05], 0.245, 1), rod('legs', [0, 0.12, 0], [0, 0.85, 0], 0.21, 0.8), ...two(rod('arm', [0.2, 1.4, 0.1], [0.19, 1.16, 0.6], 0.085, 0.6))],
+    },
+    /* A walking lump of jelly. When it goes down, two small ones come out. */
+    splitter: {
+      name: 'Jelly', hp: 150, speed: 0.95, dmg: 15, size: 0.5, height: 1.5, points: 150, splits: 2,
+      reach: 1.65, windup: 0.55, swing: 1.4, rise: 1.2, stun: 80, zones: JELLY,
+    },
+    mini: {
+      name: 'Little jelly', hp: 30, speed: 2.35, dmg: 6, size: 0.27, height: 0.83, points: 60, scale: 0.55,
+      reach: 1.15, windup: 0.3, swing: 0.9, rise: 0.45, stun: 20, zones: JELLY,
+    },
   };
   CS.ENEMY_IDS = Object.keys(CS.ENEMIES);
 
@@ -233,6 +263,8 @@
   /* A map somebody made has the big one of the place it looks like. */
   CS.baseOf = (world) => (CS.MAPS[world] && CS.MAPS[world].base) || world;
   CS.bossOf = (world) => CS.BOSSES[CS.baseOf(world)] || CS.BOSSES.arena;
+  /* Boss rush: one after the other, all on the map you picked. */
+  CS.RUSH = ['arena', 'station', 'desert', 'neon', 'moon', 'jungle'];
 
   CS.LEVELS = [
     { id: 'easy', name: 'Easy', dmg: 0.55, count: 0.8, speed: 0.9, bot: 0.55 },

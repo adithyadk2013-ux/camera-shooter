@@ -13,6 +13,7 @@
     ['Shopper', 'Buy something in the shop'], ['Big Spender', 'Own 10 things from the shop'], ['World Tour', 'Clear a wave on all six maps'], ['Deep Freeze', 'Freeze 5 enemies with one bomb'], ['Hundred Club', 'Finish 100 missions'], ['ARX Legend', 'Unlock the ARX'],
     ['Big Game Hunter', 'Beat the boss of every map'], ['Team Player', 'Win a team battle'], ['Flag Runner', 'Bring home 3 flags in one battle'], ['Gunsmith', 'Put 10 parts on your guns'], ['Full Day', 'Finish all three missions of a day'],
     ['Gun Master', 'Win a Gun game'], ['Never Caught', 'Win Infection without being caught'], ['High Wire', 'Ride 25 zip lines'], ['Party Animal', 'Own 5 emotes'],
+    ['Titan Slayer', 'Beat all six bosses in a Boss rush'], ['Ghost Hunter', 'Beat 25 ghosts'],
   ];
   CS.awardsIn = (got) => CS.AWARDS.filter(([name]) => got.includes(name)).length;
 
@@ -34,9 +35,17 @@
   CS.LATER = ['teams', 'takedowns', 'flags', 'dailies', 'bossarena', 'bossstation', 'bossdesert', 'bossneon', 'bossmoon', 'bossjungle', 'daggers'];
   /* And once more, from version 2.7 on: see NEWEST WORDS below. bonus is coins that were given to you: by an event, or in the shop of the day. */
   CS.NEWER = ['bonus', 'gunwins', 'survived', 'catches', 'spitters', 'riots', 'leapers', 'zips', 'emotes'];
-  CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER];
+  /* From version 2.8 on: see FRESH WORDS below. rushbest is the best time in a Boss rush, turned round so that more is better,
+     and nyear the last year whose New Year present you took. */
+  CS.FRESH = ['rushes', 'rushbest', 'exploders', 'ghosts', 'medics', 'jellies', 'nyear'];
+  CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
+  const SLOWEST = 36000;
+  /* 95.4 seconds is 1:35.4 */
+  CS.clock = (s) => { const t = Math.max(0, Math.round(s * 10)), m = Math.floor(t / 600), r = t - m * 600; return `${m}:${String(Math.floor(r / 10)).padStart(2, '0')}.${r % 10}`; };
+  CS.rushTime = (n) => (n > 0 ? (SLOWEST - n) / 10 : 0);
+  CS.rushMark = (seconds) => Math.max(1, SLOWEST - Math.max(1, Math.round(seconds * 10)));
   /* These keep the best there was. Everything else adds up. */
-  CS.MOST = ['blast', 'streak', 'spree', 'aces'];
+  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear'];
 
   /* ================= missions ================= */
 
@@ -79,6 +88,10 @@
     row('foes', 'spitters', 'Spitters', 'Beat {n} spitters', [10, 50, 200, 750]),
     row('foes', 'riots', 'Shield zombies', 'Beat {n} shield zombies', [10, 50, 200, 750]),
     row('foes', 'leapers', 'Jumpers', 'Beat {n} jumpers', [10, 50, 200, 750]),
+    row('foes', 'exploders', 'Exploders', 'Beat {n} exploders', [10, 50, 200, 750]),
+    row('foes', 'ghosts', 'Ghosts', 'Beat {n} ghosts', [5, 25, 100, 400]),
+    row('foes', 'medics', 'Healers', 'Beat {n} healers', [5, 25, 100, 400]),
+    row('foes', 'jellies', 'Jellies', 'Beat {n} big jellies', [10, 50, 200, 750]),
     row('foes', 'boss', 'The big ones', 'Beat {n} bosses', [2, 5, 15, 50], [100, 200, 500, 1500]),
     ...CS.PLACES.map((id) => row('foes', 'boss' + id, CS.BOSSES[id].name, `Beat the ${CS.BOSSES[id].name} {n} times`, [1, 5, 20], [100, 250, 800])),
     row('skill', 'heads', 'Sharp eye', 'Make {n} headshots', [50, 250, 1000, 4000]),
@@ -95,6 +108,7 @@
     row('skill', 'barrel', 'Red barrel', 'Beat {n} enemies with exploding barrels', [5, 25, 100, 400]),
     row('waves', 'wave', 'Deeper', 'Reach wave {n}', [3, 7, 12, 18, 25]),
     row('waves', 'waves', 'Wave after wave', 'Clear {n} waves', [5, 30, 120, 500]),
+    row('waves', 'rushes', 'Boss rush', 'Beat all six bosses in a row {n} times', [1, 5, 20], [250, 600, 1500]),
     row('waves', 'clean', 'Spotless', 'Clear {n} waves without being hit', [2, 10, 40, 150]),
     row('waves', 'perks', 'Upgraded', 'Choose {n} upgrades', [5, 30, 120, 400]),
     row('waves', 'boxes', 'Finders keepers', 'Pick up {n} things', [10, 60, 250, 1000]),
@@ -189,7 +203,7 @@
 
   /* Only ever add at the end: what you own is saved by its place in this list. */
   /* How many emotes there were in version 2.7: the newer ones come at the end of this list, which is never put in another order. */
-  const EMOTES_27 = 18;
+  const EMOTES_27 = 18, EMOTES_271 = 31;
   CS.GOODS = [
     { id: 'burst', kind: 'gun', price: 500 }, { id: 'double', kind: 'gun', price: 800 }, { id: 'twin', kind: 'gun', price: 1000 }, { id: 'flare', kind: 'gun', price: 1400 },
     { id: 'flame', kind: 'gun', price: 2600 }, { id: 'rail', kind: 'gun', price: 3800 }, { id: 'minigun', kind: 'gun', price: 5000 },
@@ -214,10 +228,20 @@
     { id: 'p-desert', kind: 'paint', price: 300, name: 'Desert camo' }, { id: 'p-zebra', kind: 'paint', price: 600, name: 'Zebra' }, { id: 'p-carbon', kind: 'paint', price: 900, name: 'Carbon' }, { id: 'p-ice', kind: 'paint', price: 1000, name: 'Ice' },
     { id: 'p-slime', kind: 'paint', price: 1300, name: 'Slime' }, { id: 'p-sunset', kind: 'paint', price: 1500, name: 'Sunset' }, { id: 'p-silver', kind: 'paint', price: 2500, name: 'Silver' }, { id: 'p-dragon', kind: 'paint', price: 3500, name: 'Dragon' }, { id: 'p-diamond', kind: 'paint', price: 9000, name: 'Diamond' },
     { id: 'p-storm', kind: 'paint', price: 2800, name: 'Storm', daily: true }, { id: 'p-aurora', kind: 'paint', price: 4200, name: 'Northern lights', daily: true },
-    ...CS.EMOTES.slice(EMOTES_27).map((e) => ({ id: 'e-' + e.id, kind: 'emote', price: e.price, name: e.name, tier: e.tier, emote: e.id })),
+    ...CS.EMOTES.slice(EMOTES_27, EMOTES_271).map((e) => ({ id: 'e-' + e.id, kind: 'emote', price: e.price, name: e.name, tier: e.tier, emote: e.id })),
+    /* And these with 2.8: see FRESH WORDS. A win effect is what everybody sees when you beat somebody. */
+    { id: 'w-confetti', kind: 'win', price: 400, name: 'Confetti', tier: 'common', win: 'confetti' }, { id: 'w-snow', kind: 'win', price: 700, name: 'Snow burst', tier: 'common', win: 'snow' },
+    { id: 'w-hearts', kind: 'win', price: 900, name: 'Flying hearts', tier: 'rare', win: 'hearts' }, { id: 'w-coins', kind: 'win', price: 1200, name: 'Coin shower', tier: 'rare', win: 'coins' },
+    { id: 'w-stars', kind: 'win', price: 1600, name: 'Star spiral', tier: 'epic', win: 'stars' }, { id: 'w-bolt', kind: 'win', price: 2000, name: 'Lightning', tier: 'epic', win: 'bolt' },
+    { id: 'w-rocket', kind: 'win', price: 2800, name: 'Fireworks', tier: 'legendary', win: 'rocket' }, { id: 'w-rainbow', kind: 'win', price: 3400, name: 'Rainbow rings', tier: 'legendary', win: 'rainbow' },
+    { id: 'w-hole', kind: 'win', price: 5000, name: 'Black hole', tier: 'mythic', win: 'hole' },
+    /* Only for sale while that season is on. */
+    { id: 'w-year', kind: 'win', price: 1500, name: 'Happy New Year', tier: 'epic', win: 'year', season: 'newyear' }, { id: 'p-midnight', kind: 'paint', price: 1800, name: 'Midnight gold', season: 'newyear' },
   ];
-  const OLD_GOODS = 34, GOODS_27 = 56;
-  CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['part', 'Upgrades'], ['emote', 'Emotes'], ['blade', 'Blades'], ['gadget', 'Gadgets'], ['gear', 'Gear'], ['paint', 'Paint'], ['jacket', 'Jackets']];
+  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
+  /* The season that is on. newyear.js sets it. */
+  CS.season = '';
+  CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['part', 'Upgrades'], ['emote', 'Emotes'], ['win', 'Win effects'], ['blade', 'Blades'], ['gadget', 'Gadgets'], ['gear', 'Gear'], ['paint', 'Paint'], ['jacket', 'Jackets']];
   /* The ones anybody can do, and the ones you bought. */
   CS.emotesOf = (own) => CS.EMOTES.filter((e) => !e.price || own.includes('e-' + e.id));
   CS.good = (id) => CS.GOODS.find((g) => g.id === id);
@@ -243,7 +267,7 @@
   CS.salesOf = (day) => {
     if (!(day > 0)) return [];
     if (!sales.has(day)) {
-      const plain = CS.GOODS.filter((g) => !g.daily && g.kind !== 'emote'), pools = [plain.filter((g) => g.price < 1000), plain.filter((g) => g.price >= 1000), CS.GOODS.filter((g) => g.kind === 'emote'), CS.GOODS.filter((g) => g.daily)];
+      const plain = CS.GOODS.filter((g) => !g.daily && !g.season && g.kind !== 'emote'), pools = [plain.filter((g) => g.price < 1000), plain.filter((g) => g.price >= 1000), CS.GOODS.filter((g) => g.kind === 'emote'), CS.GOODS.filter((g) => g.daily)];
       sales.set(day, pools.map((pool, i) => {
         const n = pool.length, r = CS.random(Math.floor(day / n) * 89 + i * 37 + 11), order = pool.map((_, j) => j);
         for (let j = n - 1; j > 0; j--) { const q = Math.floor(r() * (j + 1)); [order[j], order[q]] = [order[q], order[j]]; }
@@ -255,7 +279,7 @@
     return sales.get(day);
   };
   /* What it costs you now, and how much is off. Things for the shop of the day cannot be bought on other days. */
-  CS.offerOf = (g, day = CS.today()) => { const s = CS.salesOf(day).find((q) => q.id === g.id), cut = s ? s.cut : 0; return { cut, price: CS.priceOf(g, cut), open: Boolean(s) || !g.daily }; };
+  CS.offerOf = (g, day = CS.today()) => { const s = CS.salesOf(day).find((q) => q.id === g.id), cut = s ? s.cut : 0; return { cut, price: CS.priceOf(g, cut), open: g.season ? g.season === CS.season : Boolean(s) || !g.daily }; };
   /* Free coins once a day, and more of them for every day in a row. gift: { d: the day you last took it, n: how many days in a row } */
   const NO_GIFT = () => ({ d: 0, n: 0 });
   CS.giftNow = (q, day = CS.today()) => { const n = q && q.d === day - 1 ? q.n + 1 : 1; return { ready: !q || q.d < day, d: day, n, coins: 50 + Math.min(6, n - 1) * 25 }; };
@@ -336,22 +360,53 @@
      *o is what you own of the goods from 2.7.1 on, *c what you paid less for, *p the paint you chose if it is one of them. */
   const last = (p) => {
     const words = [], own = [], cut = [], cuts = p.cuts || {}, coat = CS.GOODS.findIndex((g) => g.id === p.paint);
-    CS.GOODS.slice(GOODS_27).forEach((q, i) => {
+    CS.GOODS.slice(GOODS_27, GOODS_271).forEach((q, i) => {
       if (p.own.includes(q.id)) own[Math.floor(i / 6)] = (own[Math.floor(i / 6)] || 0) | (1 << (i % 6));
       if (cuts[q.id]) cut[Math.floor(i / 3)] = (cut[Math.floor(i / 3)] || 0) | (cuts[q.id] << ((i % 3) * 2));
     });
     if (own.length) words.push('*o' + Array.from(own, (b) => digit(b || 0)).join(''));
     if (cut.length) words.push('*c' + Array.from(cut, (b) => digit(b || 0)).join(''));
-    if (coat >= GOODS_27) words.push(`*p${coat.toString(36)}.${Math.round(p.when || 0).toString(36)}`);
+    if (coat >= GOODS_27 && coat < GOODS_271) words.push(`*p${coat.toString(36)}.${Math.round(p.when || 0).toString(36)}`);
     return words;
   };
   const unlast = (s, words, p) => {
     for (const w of words) {
       const body = w.slice(2);
-      if (w[1] === 'o') CS.GOODS.slice(GOODS_27).forEach((g, i) => { if (value(body[Math.floor(i / 6)] || '0') & (1 << (i % 6))) s.own.push(g.id); });
-      else if (w[1] === 'c') CS.GOODS.slice(GOODS_27).forEach((g, i) => { const v = (value(body[Math.floor(i / 3)] || '0') >> ((i % 3) * 2)) & 3; if (v) s.cuts[g.id] = Math.max(s.cuts[g.id] || 0, v); });
+      if (w[1] === 'o') CS.GOODS.slice(GOODS_27, GOODS_271).forEach((g, i) => { if (value(body[Math.floor(i / 6)] || '0') & (1 << (i % 6))) s.own.push(g.id); });
+      else if (w[1] === 'c') CS.GOODS.slice(GOODS_27, GOODS_271).forEach((g, i) => { const v = (value(body[Math.floor(i / 3)] || '0') >> ((i % 3) * 2)) & 3; if (v) s.cuts[g.id] = Math.max(s.cuts[g.id] || 0, v); });
       /* Only as long as nothing else was chosen since, on any phone. */
       else if (w[1] === 'p' && p.own === undefined) { const [i, when] = body.split('.').map((v) => parseInt(v, 36)); if (i >= GOODS_27 && when === s.when && CS.GOODS[i]) p.paint = CS.GOODS[i].id; }
+    }
+  };
+  /* FRESH WORDS: what came with version 2.8. The apps before it leave these alone, whatever is in them, but there can be
+     two of one kind after that: the best of both counts. #o is what you own of the goods from 2.8 on (up to 150 of them in one
+     word, then the next), #c what you paid less for, #0 and up what is counted, #w what you wear that the old apps do not know:
+     when you chose it, gun paint, jacket, and then the things in CS.WORN. */
+  CS.WORN = ['win'];
+  const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
+  const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };
+  const place = (id) => CS.GOODS.findIndex((g) => g.id === id) + 1;
+  const fresh = (p) => {
+    const words = [], late = CS.GOODS.slice(GOODS_271), cuts = p.cuts || {}, coat = place(p.paint), worn = CS.WORN.map((k) => place(p[k]));
+    words.push(...chunks('#o', packed(late.map((g) => (p.own.includes(g.id) ? 1 : 0)), 6, 1)), ...chunks('#c', packed(late.map((g) => cuts[g.id] || 0), 3, 2)));
+    for (let i = 0; i * PER < CS.FRESH.length; i++) { const some = CS.FRESH.slice(i * PER, (i + 1) * PER).map((k) => p.more[k] || 0); if (some.some(Boolean)) words.push('#' + i + some.map(four).join('').replace(/0+$/, '')); }
+    const on = [coat > GOODS_271 ? coat : 0, p.look > 17 ? p.look : 0, ...worn];
+    if (on.some(Boolean)) words.push('#w' + [Math.round(p.when || 0), ...on].map((v) => v.toString(36)).join('.'));
+    return words;
+  };
+  const unfresh = (s, words, p) => {
+    let latest = -1;
+    for (const w of words) {
+      const body = w.slice(2), late = CS.GOODS.slice(GOODS_271), skip = value(body[0] || '0') * CHUNK;
+      if (w[1] === 'o') late.forEach((g, i) => { const at = Math.floor(i / 6) - skip; if (at >= 0 && at < CHUNK && value(body[at + 1] || '0') & (1 << (i % 6))) s.own.push(g.id); });
+      else if (w[1] === 'c') late.forEach((g, i) => { const at = Math.floor(i / 3) - skip, v = at >= 0 && at < CHUNK ? (value(body[at + 1] || '0') >> ((i % 3) * 2)) & 3 : 0; if (v) s.cuts[g.id] = Math.max(s.cuts[g.id] || 0, v); });
+      else if (/\d/.test(w[1])) for (let i = 0; i < PER; i++) { const k = CS.FRESH[+w[1] * PER + i]; if (k) s.more[k] = Math.max(s.more[k], count(unfour((body.slice(i * 4, i * 4 + 4) + '0000').slice(0, 4)))); }
+      else if (w[1] === 'w' && p.own === undefined) {
+        const [when, coat, look, ...worn] = body.split('.').map((v) => parseInt(v, 36));
+        /* Paint and jacket only as long as nothing else was chosen since, on any phone. The rest an old app cannot change. */
+        if (when === s.when) { if (coat && CS.GOODS[coat - 1]) p.paint = CS.GOODS[coat - 1].id; if (look) p.look = look; }
+        if (when > latest) { latest = when; CS.WORN.forEach((k, i) => { p[k] = (CS.GOODS[worn[i] - 1] || {}).id || ''; }); }
+      }
     }
   };
   /* A day that has not come yet is a phone with a wrong clock: its coins count, its missions do not. */
@@ -368,7 +423,8 @@
     for (let i = 0; i * PER < CS.MORE.length; i++) { const some = CS.MORE.slice(i * PER, (i + 1) * PER).map((k) => p.more[k] || 0); if (some.some(Boolean)) words.push('~' + i + some.map(four).join('').replace(/0+$/, '')); }
     words.push('~w' + WEAR.map((s) => digit(CS.WEAPON_IDS.indexOf(p.loadout[s]))).join('') + digit(p.look) + digit(CS.GOODS.slice(0, GOODS_27).findIndex((g) => g.id === p.paint) + 1) + Math.round(p.when || 0).toString(36));
     const { own, more, paint, parts, daily, given, present, cuts, gift, ...old } = p;
-    return { ...old, look: p.look % FREE_LOOKS, got: [...words, ...later(p), ...newest(p), ...last(p), ...p.got] };
+    for (const k of CS.WORN) delete old[k];
+    return { ...old, look: p.look % FREE_LOOKS, got: [...words, ...later(p), ...newest(p), ...last(p), ...fresh(p), ...p.got] };
   };
   const unpack = (s, words, p) => {
     for (const w of words) {
@@ -393,7 +449,7 @@
       parts: Object.fromEntries(CS.TUNED.map((id) => [id, tidyParts(id, (p.parts || {})[id])]).filter(([, on]) => Object.keys(on).length)),
       daily: tidyDay(p.daily),
       cuts: p.cuts && typeof p.cuts === 'object' ? { ...p.cuts } : {}, gift: tidyGift(p.gift),
-      got: [...new Set(words.filter((g) => !/^[~+=*]/.test(g)))].slice(0, 100),
+      got: [...new Set(words.filter((g) => !/^[~+=*#]/.test(g)))].slice(0, 100),
       look: 0, paint: '',
       loadout: {},
       when: Number.isFinite(p.when) ? p.when : 0,
@@ -402,11 +458,13 @@
     unlater(s, words.filter((g) => g[0] === '+' && g.length > 2));
     unnewest(s, words.filter((g) => g[0] === '=' && g.length > 2));
     unlast(s, words.filter((g) => g[0] === '*' && g.length > 2), p);
+    unfresh(s, words.filter((g) => g[0] === '#' && g.length > 2), p);
     s.own = CS.GOODS.filter((g) => s.own.includes(g.id)).map((g) => g.id);
     s.cuts = tidyCuts(s.cuts, s.own);
     for (const id of CS.EARNED) for (const m of CS.progressOf(id, s)) if (m.done && !s.got.includes(m.tag)) s.got.push(m.tag);
     if (Number.isInteger(+p.look) && CS.looksOf(CS.owned(s)).includes(+p.look)) s.look = +p.look;
     if (typeof p.paint === 'string' && CS.owned(s).includes(p.paint) && CS.good(p.paint).kind === 'paint') s.paint = p.paint;
+    for (const k of CS.WORN) s[k] = typeof p[k] === 'string' && CS.owned(s).includes(p[k]) && CS.good(p[k]).kind === k ? p[k] : '';
     const open = CS.openGuns(s), mine = p.loadout || {};
     for (const { id, picks } of CS.SLOTS) { const w = mine[id]; s.loadout[id] = picks.includes(w) && (!CS.locked(w) || open.includes(w)) ? w : picks[0]; }
     return s;
@@ -416,7 +474,7 @@
   CS.mergeSaves = (a, b) => {
     a = CS.tidySave(a); b = CS.tidySave({ ...b, given: a.given, present: a.present });
     const top = b.best.score > a.best.score ? b.best : a.best, last = b.when >= a.when ? b : a, most = (k) => Object.fromEntries(Object.keys(a[k]).map((q) => [q, Math.max(a[k][q], b[k][q])]));
-    return CS.tidySave({ given: a.given, present: a.present, best: { wave: Math.max(a.best.wave, b.best.wave), score: top.score, at: top.at }, total: most('total'), tally: most('tally'), more: most('more'), parts: Object.fromEntries(CS.TUNED.map((id) => [id, Object.fromEntries(CS.PARTS.map((q) => [q.id, Math.max((a.parts[id] || {})[q.id] || 0, (b.parts[id] || {})[q.id] || 0)]))])), daily: meetDays(a.daily, b.daily), gift: meetGifts(a.gift, b.gift), cuts: Object.fromEntries(CS.GOODS.map(({ id }) => [id, Math.max(a.cuts[id] || 0, b.cuts[id] || 0)])), own: [...a.own, ...b.own], got: [...new Set([...a.got, ...b.got])], look: last.look, paint: last.paint, loadout: last.loadout, when: last.when });
+    return CS.tidySave({ given: a.given, present: a.present, best: { wave: Math.max(a.best.wave, b.best.wave), score: top.score, at: top.at }, total: most('total'), tally: most('tally'), more: most('more'), parts: Object.fromEntries(CS.TUNED.map((id) => [id, Object.fromEntries(CS.PARTS.map((q) => [q.id, Math.max((a.parts[id] || {})[q.id] || 0, (b.parts[id] || {})[q.id] || 0)]))])), daily: meetDays(a.daily, b.daily), gift: meetGifts(a.gift, b.gift), cuts: Object.fromEntries(CS.GOODS.map(({ id }) => [id, Math.max(a.cuts[id] || 0, b.cuts[id] || 0)])), own: [...a.own, ...b.own], got: [...new Set([...a.got, ...b.got])], look: last.look, paint: last.paint, ...Object.fromEntries(CS.WORN.map((k) => [k, last[k]])), loadout: last.loadout, when: last.when });
   };
   CS.count = count;
 })(typeof window === 'undefined' ? globalThis : window);

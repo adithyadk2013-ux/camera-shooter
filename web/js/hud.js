@@ -114,7 +114,7 @@
       if (this.shown.slot !== me.slot) { this.shown.slot = me.slot; $('slots').querySelectorAll('[data-slot]').forEach((b, i) => b.setAttribute('aria-pressed', i === me.slot)); }
       const boss = game.foes.find((f) => f.kind === 'boss' && !f.dead);
       this.hide('boss', !boss);
-      if (boss) { const b = $('boss').querySelector('i'), v = Math.round((boss.hp / boss.max) * 200) / 200; if (this.shown.bossv !== v) { this.shown.bossv = v; b.style.transform = `scaleX(${v})`; $('boss').firstElementChild.textContent = CS.bossOf(game.world).name; } }
+      if (boss) { const b = $('boss').querySelector('i'), v = Math.round((boss.hp / boss.max) * 200) / 200; if (this.shown.bossv !== boss.base + v) { this.shown.bossv = boss.base + v; b.style.transform = `scaleX(${v})`; $('boss').firstElementChild.textContent = CS.BOSSES[boss.base].name; } }
       this.pain = Math.max(0, this.pain - s.dt * 1.4);
       const red = Math.round(clamp(this.pain + (low && me.alive ? 0.32 + Math.sin(this.time * 6) * 0.1 : 0) + (me.alive ? 0 : 0.7 * (1 - (s.view.watchK || 0))), 0, 1) * 50) / 50;
       if (this.shown.red !== red) { this.shown.red = red; $('pain').style.opacity = red; }
@@ -349,7 +349,7 @@
       const { me, game, view } = s, g = this.g, half = Math.atan(Math.tan((view.camera.fov * Math.PI) / 360) * view.camera.aspect);
       const list = [];
       for (const f of game.foes) {
-        if (f.dead || f.y < -1) continue;
+        if (f.dead || f.y < -1 || (f.kind === 'ghost' && Math.hypot(f.x - me.x, f.z - me.z) > 6)) continue;
         const dx = f.x - me.x, dz = f.z - me.z, off = wrap(Math.atan2(-dx, -dz) - me.yaw);
         if (Math.abs(off) < half * 0.96 || (game.mode === 'team' && Math.hypot(dx, dz) > 9)) continue;
         list.push({ off, d: Math.hypot(dx, dz), hot: f.state === 'attack' || f.state === 'charge' || f.state === 'throw' });

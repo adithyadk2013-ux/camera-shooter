@@ -8,6 +8,7 @@
 
   CS.MODES = [
     { id: 'waves', name: 'Waves', line: 'Zombies, drones and a boss every fifth wave.', go: (app, menu) => (app.net.ready && menu.trail.includes('friends') ? app.together() : app.play()) },
+    { id: 'rush', name: 'Boss rush', line: 'All six bosses, one after the other. How fast are you?', go: (app, menu) => (app.net.ready && menu.trail.includes('friends') ? app.together('rush') : app.play('rush')) },
     { id: 'quick', name: 'Quick match', line: 'One tap, and you play with whoever is online.', go: (app) => app.quick() },
     { id: 'fight', name: CS.TEAM.names.fight, line: 'Blue against red. Every takedown is a point.', go: battle('fight') },
     { id: 'flag', name: CS.TEAM.names.flag, line: 'Take their flag and bring it home.', go: battle('flag') },

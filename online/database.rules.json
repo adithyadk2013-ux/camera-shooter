@@ -122,7 +122,7 @@
       ".read": true,
       "$kind": {
         ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
-        ".validate": "$kind.matches(/^(coins|boss|moon)$/) && newData.hasChildren(['u', 'by', 't'])",
+        ".validate": "$kind.matches(/^[a-z]{3,12}$/) && newData.hasChildren(['u', 'by', 't'])",
         "u": { ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 1210000000" },
         "by": { ".validate": "newData.isString() && auth.token.email === newData.val() + '@camera-shooter.example.com'" },
         "t": { ".validate": "newData.val() === now" },

@@ -347,11 +347,12 @@
   const MAKE = {
     zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: (n) => (n ? CS.BIG[CS.PLACES[n]]() : heavy(0, true)), drone: (n) => drone(n % 3), human: (n) => (n % CS.BARE === CS.TEAM.zed ? CS.CREW.caught() : human(n % CS.BARE, n >= CS.BARE)),
     spitter: (n) => CS.CREW.spitter(n), riot: (n) => CS.CREW.riot(n), leaper: (n) => CS.CREW.leaper(n), dummy: () => CS.CREW.dummy(),
+    exploder: (n) => CS.CREW.exploder(n), ghost: (n) => CS.CREW.ghost(n), medic: (n) => CS.CREW.medic(n), splitter: (n) => CS.CREW.splitter(n), mini: (n) => CS.CREW.mini(n),
   };
-  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 6, drone: 3, human: CS.JACKETS.length, spitter: 3, riot: 3, leaper: 3, dummy: 1 };
-  const RIG = { zombie: 'person', runner: 'person', brute: 'heavy', boss: 'heavy', drone: 'drone', human: 'person', spitter: 'person', riot: 'person', leaper: 'person', dummy: 'person' };
-  const RIM = { zombie: '#39422c', runner: '#523422', brute: '#4a3036', boss: '#5c3a1e', drone: '#2c4650', human: '#404640', spitter: '#3f5420', riot: '#333c46', leaper: '#4a3a5a', dummy: '#40403a' };
-  const SCALE = { zombie: 2.4, runner: 2.6, brute: 1.5, boss: 1.1, drone: 2.6, human: 2.4, spitter: 2.4, riot: 2.4, leaper: 2.6, dummy: 2.4 };
+  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 6, drone: 3, human: CS.JACKETS.length, spitter: 3, riot: 3, leaper: 3, dummy: 1, exploder: 3, ghost: 3, medic: 3, splitter: 3, mini: 3 };
+  const RIG = { zombie: 'person', runner: 'person', brute: 'heavy', boss: 'heavy', drone: 'drone', human: 'person', spitter: 'person', riot: 'person', leaper: 'person', dummy: 'person', exploder: 'person', ghost: 'person', medic: 'person', splitter: 'person', mini: 'person' };
+  const RIM = { zombie: '#39422c', runner: '#523422', brute: '#4a3036', boss: '#5c3a1e', drone: '#2c4650', human: '#404640', spitter: '#3f5420', riot: '#333c46', leaper: '#4a3a5a', dummy: '#40403a', exploder: '#6a3014', ghost: '#5f93b8', medic: '#3c5c4a', splitter: '#6a7a72', mini: '#6a7a72' };
+  const SCALE = { zombie: 2.4, runner: 2.6, brute: 1.5, boss: 1.1, drone: 2.6, human: 2.4, spitter: 2.4, riot: 2.4, leaper: 2.6, dummy: 2.4, exploder: 2.4, ghost: 2, medic: 2.4, splitter: 1.2, mini: 1.2 };
   const cache = {};
   /* Add this to the look of a person and they put the gun away. */
   CS.BARE = 64;
@@ -366,7 +367,9 @@
     constructor(kind, look = 0) {
       this.kind = kind;
       this.rig = RIG[kind];
-      const geo = CS.buildModel(kind, look), mat = CS.surface({ scale: SCALE[kind], rim: RIM[kind], bump: 1.2 });
+      const geo = CS.buildModel(kind, look), mat = CS.surface({ scale: SCALE[kind], rim: RIM[kind], bump: kind === 'splitter' || kind === 'mini' ? 0.35 : 1.2 });
+      /* You look through this one. */
+      if (kind === 'ghost') mat.transparent = true;
       const mesh = (this.mesh = new T.SkinnedMesh(geo, mat)), made = {}, list = [];
       for (const [name, parent, at] of BONES[this.rig]) {
         const b = new T.Bone();
@@ -380,7 +383,7 @@
       mesh.updateMatrixWorld(true);
       mesh.skeleton.calculateInverses();
       mesh.boundingSphere = new T.Sphere(new T.Vector3(0, geo.boundingSphere.center.y, 0), geo.boundingSphere.radius * 1.5);
-      mesh.castShadow = true;
+      mesh.castShadow = kind !== 'ghost';
       mesh.receiveShadow = true;
       this.bones = made;
       this.own = mat.userData.own;
@@ -494,11 +497,21 @@
     if (f.state === 'rise' && !big && !man) { const k = 1 - clamp(f.t / def.rise, 0, 1); aL = lerp(aL, -2.9, k); aR = lerp(aR, -2.6, k); twist += Math.sin(f.t * 14) * 0.18 * k; bend *= 1 - k * 0.6; }
     if (f.state === 'rise' && big) { const k = f.done ? Math.exp(-(f.t - def.rise * 0.62) * 5) : 0.5; bend += 0.35 * k; b.legL.rotation.x -= 0.6 * k; b.legR.rotation.x -= 0.6 * k; b.shinL.rotation.x += 1.1 * k; b.shinR.rotation.x += 1.1 * k; oL += 0.4 * k; oR -= 0.4 * k; }
 
+    /* The ones in horde.js have ways of their own. */
+    const own = CS.GAITS[f.kind], q = own && { bend, twist, tilt, nod, jaw, aL, aR, fL, fR, oL, oR, glow: 1, size: 1, wide: 1, tall: 1, float: 0, legs: 1, still: false };
+    if (own) {
+      own(q, { f, t, def, seed, swing, go, ph, stride });
+      ({ bend, twist, tilt, nod, jaw, aL, aR, fL, fR, oL, oR } = q);
+      if (q.still || q.legs < 1) for (const n of ['legL', 'legR', 'shinL', 'shinR']) b[n].rotation.x *= q.still ? 0 : q.legs;
+      m.scale.set(body.size * q.size * q.wide, body.size * q.size * q.tall, body.size * q.size * q.wide);
+    }
+
     /* Keep the lower foot on the ground. This also gives the walk its bob. */
     const thigh = big ? 0.48 : 0.44, calf = big ? 0.5 : 0.465, toe = big ? 0.24 : 0.15, joint = big ? 0.02 : 0.03;
     const foot = (leg, shin) => { const a = leg.rotation.x + shin.rotation.x; return -joint - thigh * Math.cos(leg.rotation.x) - calf * Math.cos(a) - (Math.sin(a) > 0 ? toe : -0.05) * Math.sin(a); };
     b.hips.position.y = crawl && f.state === 'throw' ? 0.62 : -Math.min(foot(b.legL, b.shinL), foot(b.legR, b.shinR));
     if (low) b.hips.position.y = lerp(b.hips.position.y, 0.2, low);
+    if (own) b.hips.position.y += q.float;
     /* The legs go where you are going, the arms where you aim. */
     const lean = low ? low * (f.lean || 0) : 0;
     twist -= lean * 0.9;
@@ -510,7 +523,7 @@
     set(b.armR, aR, 0, oR);
     set(b.foreL, fL);
     set(b.foreR, fR);
-    body.own.uGlow.value = f.kind === 'spitter' && f.state === 'charge' ? 1 + 0.9 * clamp(f.t / def.charge, 0, 1) : f.kind === 'boss' ? 1 + Math.sin(t * 4) * 0.35 + (f.state === 'move' ? 0 : 1) : 1;
+    body.own.uGlow.value = own ? q.glow : f.kind === 'spitter' && f.state === 'charge' ? 1 + 0.9 * clamp(f.t / def.charge, 0, 1) : f.kind === 'boss' ? 1 + Math.sin(t * 4) * 0.35 + (f.state === 'move' ? 0 : 1) : 1;
     m.rotation.set(0, 0, 0);
     m.position.set(0, 0, 0);
     if (f.act) CS.applyAct(body, f.act);
@@ -520,7 +533,8 @@
      Returns false once there is nothing left to see.                              */
   CS.poseDead = function (body, d, dt) {
     d.t += dt;
-    const b = body.bones, m = body.mesh;
+    const b = body.bones, m = body.mesh, own = CS.ENDINGS[d.kind];
+    if (own) return own(body, d, dt);
     if (d.kind === 'drone') {
       d.vy = (d.vy || 1.5) - 11 * dt;
       m.position.y += d.vy * dt;
