@@ -14,6 +14,7 @@
     ['Big Game Hunter', 'Beat the boss of every map'], ['Team Player', 'Win a team battle'], ['Flag Runner', 'Bring home 3 flags in one battle'], ['Gunsmith', 'Put 10 parts on your guns'], ['Full Day', 'Finish all three missions of a day'],
     ['Gun Master', 'Win a Gun game'], ['Never Caught', 'Win Infection without being caught'], ['High Wire', 'Ride 25 zip lines'], ['Party Animal', 'Own 5 emotes'],
     ['Titan Slayer', 'Beat all six bosses in a Boss rush'], ['Ghost Hunter', 'Beat 25 ghosts'],
+    ['Last One Standing', 'Win Last one standing'], ['Master of Disguise', 'Stay hidden until the end in Hide and seek'], ['Eagle Eye', 'Find everybody in Hide and seek'], ['Architect', 'Reach wave 10 in Build your base'],
   ];
   CS.awardsIn = (got) => CS.AWARDS.filter(([name]) => got.includes(name)).length;
 
@@ -37,7 +38,9 @@
   CS.NEWER = ['bonus', 'gunwins', 'survived', 'catches', 'spitters', 'riots', 'leapers', 'zips', 'emotes'];
   /* From version 2.8 on: see FRESH WORDS below. rushbest is the best time in a Boss rush, turned round so that more is better,
      and nyear the last year whose New Year present you took. gave is the coins you spent on presents for friends. */
-  CS.FRESH = ['rushes', 'rushbest', 'exploders', 'ghosts', 'medics', 'jellies', 'nyear', 'gave', 'treats'];
+  CS.FRESH = ['rushes', 'rushbest', 'exploders', 'ghosts', 'medics', 'jellies', 'nyear', 'gave', 'treats',
+    /* 3.0: wins in Last one standing, times nobody found you, people you found, and the best wave in Build your base. */
+    'lastwins', 'unseen', 'found', 'bases', 'basebest'];
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -45,7 +48,7 @@
   CS.rushTime = (n) => (n > 0 ? (SLOWEST - n) / 10 : 0);
   CS.rushMark = (seconds) => Math.max(1, SLOWEST - Math.max(1, Math.round(seconds * 10)));
   /* These keep the best there was. Everything else adds up. */
-  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear'];
+  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest'];
 
   /* ================= missions ================= */
 
@@ -109,6 +112,8 @@
     row('waves', 'wave', 'Deeper', 'Reach wave {n}', [3, 7, 12, 18, 25]),
     row('waves', 'waves', 'Wave after wave', 'Clear {n} waves', [5, 30, 120, 500]),
     row('waves', 'rushes', 'Boss rush', 'Beat all six bosses in a row {n} times', [1, 5, 20], [250, 600, 1500]),
+    row('waves', 'bases', 'Base builder', 'Hold out for {n} waves in Build your base', [3, 15, 60, 200]),
+    row('waves', 'basebest', 'Stronghold', 'Hold out until wave {n} in Build your base', [3, 6, 10, 15], [80, 200, 500, 1200]),
     row('waves', 'clean', 'Spotless', 'Clear {n} waves without being hit', [2, 10, 40, 150]),
     row('waves', 'perks', 'Upgraded', 'Choose {n} upgrades', [5, 30, 120, 400]),
     row('waves', 'boxes', 'Finders keepers', 'Pick up {n} things', [10, 60, 250, 1000]),
@@ -122,6 +127,9 @@
     row('play', 'gunwins', 'Gun game', 'Win {n} Gun games', [1, 5, 20, 75], [80, 200, 500, 1500]),
     row('play', 'survived', 'Never caught', 'Survive Infection {n} times', [1, 5, 20, 75], [80, 200, 500, 1500]),
     row('play', 'catches', 'Catcher', 'Catch {n} people as a zombie', [3, 20, 80, 300]),
+    row('play', 'lastwins', 'Last one standing', 'Win Last one standing {n} times', [1, 5, 20], [100, 300, 900]),
+    row('play', 'unseen', 'Never found', 'Stay hidden until the end {n} times', [1, 5, 20], [80, 250, 700]),
+    row('play', 'found', 'Found you', 'Find {n} hiders', [3, 20, 80], [60, 200, 600]),
     row('play', 'zips', 'High wire', 'Ride {n} zip lines', [5, 25, 100, 400]),
     row('play', 'emotes', 'Show off', 'Use {n} emotes', [3, 25, 100, 400]),
     row('play', 'dailies', 'Day by day', 'Finish {n} daily missions', [3, 15, 60, 200], [60, 150, 400, 1200]),
@@ -294,7 +302,7 @@
 
   /* Coins are worked out, never stored: what you did, minus what you bought. So playing on two phones
      can never lose or double them, and everybody starts with coins for what they did before there was a shop. */
-  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + (save.more.bonus || 0) + ((save.more.gunwins || 0) + (save.more.survived || 0)) * 40 + (save.more.catches || 0) * 3 + CS.awardsIn(save.got) * 100
+  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + (save.more.bonus || 0) + ((save.more.gunwins || 0) + (save.more.survived || 0)) * 40 + (save.more.catches || 0) * 3 + ((save.more.lastwins || 0) * 50 + (save.more.unseen || 0) * 40 + (save.more.found || 0) * 5 + (save.more.bases || 0) * 10) + CS.awardsIn(save.got) * 100
     + CS.EARNED.reduce((s, id) => s + CS.progressOf(id, save).filter((m) => m.done).length * GUN_COINS, 0)
     + CS.dailyCoins(save.daily)
     + CS.rowsOf(save).reduce((s, r) => s + r.coins.slice(0, r.done).reduce((a, b) => a + b, 0), 0);

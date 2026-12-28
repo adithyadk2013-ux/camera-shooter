@@ -35,6 +35,7 @@
       this.fx = new CS.Fx({ scene: this.scene, world: this.world, quality: this.quality });
       this.arms = new CS.Arms(this.color, this.paint, this.parts);
       this.pool = {};
+      this.extras = new Map();
       this.bodies = new Map();
       this.peers = new Map();
       this.dead = [];
@@ -66,6 +67,7 @@
       this.lying(false);
       if (this.actor) { this.store(this.actor); this.actor = null; }
       this.watchK = this.stage = 0;
+      this.clearThings();
       for (const [, m] of this.world.barrels) m.visible = true;
       this.fx.holes.wipe(); this.fx.splats.wipe();
       this.listen(game);
@@ -221,6 +223,7 @@
       const b = this.bodies.get(f);
       this.bodies.delete(f);
       if (!b) return;
+      if (f.thing !== undefined) this.unmask(f, b);
       /* Nothing is left of this one. The bang itself comes from the rules. */
       if (f.kind === 'exploder' && !info.calm) { this.store(b); this.fx.spark(f.x, f.y + 1, f.z, [0, 0.7, 0], 26, [3.4, 1.3, 0.25], 8); this.fx.gobs(f.x, f.y + 1, f.z, [0.5, 0.2, 0.06], 12); return; }
       const dir = info.dir || [0, 0, -1], front = dir[0] * Math.sin(f.yaw) + dir[2] * Math.cos(f.yaw) < 0;
@@ -429,8 +432,11 @@
       const near = Math.hypot(w.x - c.x, w.z - c.z) < 5;
       c.x = near ? damp(c.x, w.x, 12, dt) : w.x; c.y = damp(c.y, w.y, 9, dt); c.z = near ? damp(c.z, w.z, 12, dt) : w.z;
       if (w.orbit) c.yaw += dt * 0.42; else c.yaw += CS.wrap(w.yaw - c.yaw) * (1 - Math.exp(-5 * dt));
-      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), side = w.orbit ? 0 : 0.5, want = w.orbit ? 3.3 : 3, hy = c.y + 1.55, up = w.orbit ? 0.18 : 0.3;
+      const s = Math.sin(c.yaw), k = Math.cos(c.yaw), side = w.orbit ? 0 : 0.5, want = w.far || (w.orbit ? 3.3 : 3), hy = c.y + 1.55, up = w.far ? 0.42 : w.orbit ? 0.18 : 0.3, all = this.game.solids;
+      /* Round your base: over the things that you built. */
+      if (w.far) this.game.solids = all.filter((s) => !s.core && !s.built);
       const d = [s * want + k * side, up * want, k * want - s * side], len = Math.hypot(...d), u = d.map((q) => q / len), wall = this.game.rayWorld([c.x, hy, c.z], u, len + 0.3);
+      this.game.solids = all;
       let far = wall && wall.solid ? Math.max(0.7, wall.t - 0.3) : len;
       const half = this.game.half ? this.game.half + 0.4 : 99;
       for (const [p, q] of [[c.x, u[0]], [c.z, u[2]]]) if (Math.abs(p + q * far) > half && Math.abs(q) > 1e-3) far = Math.max(0.7, Math.min(far, (Math.sign(q) * half - p) / q));
@@ -479,6 +485,7 @@
           this.lying(q > 0.35);
         } else { this.lying(false); if (!o.watch) this.watchId = null; }
         this.stageMe(dt);
+        this.thingMe(dt);
         this.zoom = damp(this.zoom, me.scoped ? me.gun.def.zoom || 1 : 1, 18, dt);
         const gait = Math.floor(walk / Math.PI);
         if (gait !== this.steps && me.alive && me.grounded && go > 0.15) { this.steps = gait; this.sound.play(this.steps0(gait), { vol: (0.32 + 0.14 * this.rush) * go, vary: 0.2 }); }
@@ -500,6 +507,7 @@
       for (const f of game.foes) {
         let b = this.bodies.get(f);
         if (!b) { if (f.dead) continue; b = this.borrow(f.kind, this.lookOf(f)); this.bodies.set(f, b); }
+        if (f.thing !== undefined) { b.root.visible = false; this.showThing(f.id, f, f.up); continue; }
         if (f.kind === 'human') {
           const act = f.act ? this.acting(f) : null, want = f.look + (act ? CS.BARE : 0);
           f.showing = act;
@@ -559,6 +567,8 @@
         q.fallen = damp(q.fallen || 0, p.alive ? 0 : 1, 6, dt);
         CS.pose(q.body, { kind: 'human', act, look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, swipe: p.slash === undefined ? -1 : game.time - p.slash, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
         q.y = damp(q.y === undefined ? p.y || 0 : q.y, p.y || 0, 24, dt);
+        q.body.root.visible = p.thing === undefined || !p.alive;
+        if (!q.body.root.visible) { this.showThing(p.id, p, q.y); continue; }
         q.body.root.position.set(p.x, q.y, p.z);
         q.body.root.rotation.y = p.yaw + Math.PI;
         q.body.mesh.rotation.x = -1.45 * q.fallen;
@@ -567,6 +577,7 @@
       }
       for (const [id, q] of this.peers) if (!game.players.some((p) => p.id === id)) { this.peers.delete(id); this.store(q.body); }
 
+      this.stageThings(dt);
       if (!fx.floor) fx.floor = (x, z, y) => this.game.floorAt(x, z, y);
       fx.nades(game.nades);
       fx.rockets(game.rockets, dt);
@@ -628,6 +639,7 @@
     }
 
     dispose() {
+      this.clearThings();
       for (const k in this.pool) for (const b of this.pool[k]) b.dispose();
       for (const [, b] of this.bodies) b.dispose();
       for (const [, q] of this.peers) q.body.dispose();

@@ -94,6 +94,13 @@
     return best;
   }
   const hitSolid = (o, d, s) => (s.round ? hitDrum(o, d, s) : hitBox(o, d, s));
+  /* The same for a crate or a barrel that stands at p and is turned by rot, although it is not one of the solids. */
+  const shapes = {};
+  CS.hitThing = function (kind, p, rot, o, d) {
+    const list = shapes[kind] || (shapes[kind] = CS.makeSolids([{ kind, x: 0, z: 0, y: 0 }])), s = Math.sin(rot), c = Math.cos(rot), x = o[0] - p.x, z = o[2] - p.z, y = p.up === undefined ? p.y : p.up;
+    const a = [x * c - z * s, o[1] - y, x * s + z * c], v = [d[0] * c - d[2] * s, d[1], d[0] * s + d[2] * c];
+    return list.reduce((best, q) => Math.min(best, hitSolid(a, v, q)), FAR);
+  };
 
   /* Is this spot on the floor within `pad` of the shape? */
   CS.covers = covers;
@@ -118,8 +125,8 @@
     rebuild(solids, room = 0.42) {
       this.shut.fill(0);
       for (const s of solids) {
-        /* Lifts and doors move, so the way goes through them. */
-        if (s.gone || s.y0 > 1.2 || s.lift || s.door) continue;
+        /* Lifts and doors move, so the way goes through them. What you built does not count either: they break it. */
+        if (s.gone || s.y0 > 1.2 || s.lift || s.door || s.built) continue;
         const r = Math.hypot(s.hw, s.hd) + room, a = this.at(s.x - r), b = this.at(s.x + r), c = this.at(s.z - r), d = this.at(s.z + r);
         for (let j = Math.max(0, c); j <= Math.min(this.n - 1, d); j++)
           for (let i = Math.max(0, a); i <= Math.min(this.n - 1, b); i++) if (covers(s, this.mid(i), this.mid(j), room)) this.shut[j * this.n + i] = 1;
@@ -260,7 +267,7 @@
   CS.Game = class Game {
     /* twist: what an event does to the game: 'boss' brings more big ones, 'moon' makes everybody light. */
     /* play: '' for ordinary waves, 'rush' for one boss after the other. */
-    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2, twist = '', play = '' } = {}) {
+    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2, luck = 1, twist = '', play = '' } = {}) {
       const map = CS.MAPS[world];
       this.world = world;
       this.mode = mode;
@@ -311,8 +318,9 @@
       this.way = { x: 0, z: 0 };
       /* On a map that somebody made there can be corners nobody gets out of: nothing comes from there. */
       this.reach = map.made ? this.grid.flood(map.start.x, map.start.z, new Uint16Array(this.grid.n * this.grid.n)) : null;
-      if (mode === 'team') this.setTeams({ kind, size });
+      if (mode === 'team') this.setTeams({ kind, size, luck });
       if (mode === 'range') this.setRange(map.targets || []);
+      if (play === 'base') this.setBase();
     }
 
     /* ---------- lifts and doors ----------
@@ -418,6 +426,8 @@
 
     hitFoe(f, o, d, range) {
       let best = null;
+      /* Somebody who looks like a crate is as big as a crate. */
+      if (f.thing !== undefined) { const t = CS.hitThing(CS.HIDES[f.thing], f, f.rot || 0, o, d); return t < range ? { t, foe: f, part: 'body', mul: 1 } : null; }
       for (const z of this.zones(f)) {
         const t = hitRod(o, d, z.a, z.b, z.r);
         if (t < range && (!best || t < best.t)) best = { t, foe: f, part: z.part, mul: z.mul };
@@ -430,7 +440,7 @@
     nearMiss(o, d, range, slack, wall) {
       let best = null;
       for (const f of this.foes) {
-        if (f.dead) continue;
+        if (f.dead || f.thing !== undefined) continue;
         for (const z of this.zones(f))
           for (let i = 0; i <= 2; i++) {
             const k = i / 2, p = [0, 1, 2].map((a) => z.a[a] + (z.b[a] - z.a[a]) * k);
@@ -550,7 +560,8 @@
     endWave() {
       if (this.play === 'rush' && this.wave >= CS.RUSH.length) { this.win(); return; }
       this.phase = 'rest';
-      this.clock = this.play === 'rush' ? 9 : 12;
+      this.clock = this.play === 'rush' ? 9 : this.core ? CS.BASE.rest : 12;
+      if (this.core) { this.metal += CS.BASE.each + CS.BASE.more * this.wave; this.pickSides(); }
       this.restoreBarrels();
       this.emit('cleared', { wave: this.wave });
     }
@@ -563,7 +574,7 @@
       if (this.mode === 'range') { this.stepRange(dt); return; }
       if (this.phase === 'over') return;
       if (this.mode !== 'survival') { this.stepDuel(dt); return; }
-      if (this.players.length && !this.players.some((p) => p.alive)) {
+      if (this.core) { this.stepBase(dt); if (this.phase === 'over') return; } else if (this.players.length && !this.players.some((p) => p.alive)) {
         this.phase = 'over';
         this.emit('over', {});
         return;
@@ -579,7 +590,7 @@
       const alive = this.foes.filter((f) => !f.dead).length;
       this.left = alive + this.queue.length;
       this.spawnIn -= dt;
-      if (this.queue.length && this.spawnIn <= 0 && alive < Math.min(24, 9 + this.wave + 4 * this.players.length)) {
+      if (this.queue.length && this.spawnIn <= 0 && alive < Math.min(this.core ? 18 : 24, 9 + this.wave + 4 * this.players.length)) {
         this.spawn(this.queue.shift());
         this.spawned++;
         this.spawnIn = this.spawned < 3 ? 0.35 : Math.max(0.5, 1.9 - this.wave * 0.09);
@@ -645,6 +656,8 @@
 
     /* Early waves come from in front of you. Later ones come from all around. */
     spawnSpot(kind) {
+      const own = this.core && this.baseSpot(kind);
+      if (own) return own;
       const near = this.survivors, p = near[Math.floor(this.rand() * near.length)] || { x: 0, z: 0, yaw: 0 };
       const wide = Math.min(Math.PI, 0.75 + this.wave * 0.22), def = CS.ENEMIES[kind];
       for (let go = 0; go < 40; go++) {
@@ -662,7 +675,7 @@
     }
 
     spawn(kind, spot = this.spawnSpot(kind), extra = {}) {
-      const def = CS.ENEMIES[kind], crowd = 0.6 * (this.players.length - 1), tough = kind === 'boss' ? (this.play === 'rush' ? 0.6 + this.wave * 0.12 : 1 + (this.wave / 5 - 1) * 0.45) + crowd : 1 + Math.max(0, this.wave - 4) * 0.045;
+      const def = CS.ENEMIES[kind], crowd = 0.6 * (this.players.length - 1), tough = kind === 'boss' ? (this.play === 'rush' ? 0.6 + this.wave * 0.12 : 1 + (this.wave / 5 - 1) * 0.45) + crowd : this.core ? CS.BASE.tough(this.wave) : 1 + Math.max(0, this.wave - 4) * 0.045;
       const p = this.survivors[0] || { x: 0, z: 0 };
       const f = {
         id: this.nextId++, kind, x: spot.x, z: spot.z, y: 0, up: 0, vx: 0, vy: 0, vz: 0,
@@ -766,6 +779,7 @@
     }
 
     target(f) {
+      if (this.core) return this.baseTarget(f);
       let best = null, low = FAR;
       for (const p of this.players) {
         if (!p.alive) continue;
@@ -820,6 +834,7 @@
         return;
       }
       const close = def.slam ? def.slam * 0.72 : def.reach;
+      if (this.core && this.gnawAt(f, def, p, aim, dt)) return;
       if (dist <= close && !f.climbing && this.touches(f, def, p)) { f.n = (f.n + 1) % 100; this.setState(f, def.bang ? 'charge' : 'attack'); return; }
       if (def.floats) { this.haunt(f, p, dx / dist, dz / dist, speed, dt); return; }
       /* Somebody near it is hurt. */
@@ -886,6 +901,7 @@
     goOff(f, def, info) {
       const me = this.me, y = f.y + 0.9, mine = me && info.by === me.id;
       this.blast(f.x, y, f.z, def.bang, 130, mine ? { by: me.id, weapon: 'exploder' } : null);
+      if (this.core && this.host) this.blastBase(f.x, f.z, def.bang, def.dmg * 2);
       if (!me || !me.alive) return;
       const d = Math.hypot(me.x - f.x, Math.max(0, Math.abs(me.y - f.up) - 0.6), me.z - f.z);
       if (d < def.bang && this.clear(f.x, y, f.z, me.x, me.y + 1, me.z)) me.hurt(def.dmg * (1 - (0.7 * d) / def.bang), f.x, f.z);
@@ -1119,6 +1135,7 @@
     strike(f, def) {
       const p = this.me, reach = def.slam || def.reach + 0.35;
       this.emit('strike', { foe: f, slam: def.slam || 0 });
+      if (this.core && this.host) this.bite(f, def);
       if (!p || !p.alive) return;
       const dist = Math.hypot(p.x - f.x, p.z - f.z);
       if (dist > reach || !this.touches(f, def, p)) return;
@@ -1149,6 +1166,7 @@
         }
         if (wall) {
           b.life = -1;
+          if (this.core && this.host) this.boltBase(b, wall);
           if (heavy && me && me.alive) {
             const dist = Math.hypot(me.x - b.x, Math.max(0, Math.abs(me.y - b.y) - 0.6), me.z - b.z);
             if (dist < 1.3 && b.kind === 'spit' && end > 0) me.hurt(b.dmg * 0.6, b.x, b.z);
@@ -1383,6 +1401,7 @@
       f.hp = 0;
       this.emit('kill', { foe: f, info });
       const def = CS.ENEMIES[f.kind];
+      if (this.core && this.host && !info.calm) this.metal += Math.max(1, Math.round(def.points * CS.BASE.worth));
       if (def.bang && !info.calm) this.goOff(f, def, info);
       if (this.host && def.splits && !info.calm) for (let i = 0; i < def.splits; i++) { const s = { x: f.x + Math.cos(f.yaw) * (i ? -0.45 : 0.45), z: f.z - Math.sin(f.yaw) * (i ? -0.45 : 0.45) }; this.slide(s, 0.3, f.up); this.spawn('mini', s, { up: f.up, look: f.look }); }
       /* In a boss rush the small ones go with the big one. */
@@ -1545,7 +1564,7 @@
     /* One helping of bullets for this weapon. */
     pack(g) { return clamp(this.magSize(g), 5, 50); }
     /* Bullets go over your head while you slide. */
-    get tall() { return 1 - 0.42 * this.low; }
+    get tall() { return (this.thing ? 0.6 : 1) - 0.42 * this.low; }
     /* Only from a walk or a run, never standing still. Steps you really take count too. */
     get canSkid() { return this.alive && this.skidding <= 0 && this.skidRest <= 0 && (Math.hypot(this.vx, this.vz) > 1.2 || this.owed > 0.1); }
     /* Standing on something, or in the air above it. */
@@ -1743,6 +1762,8 @@
     fire(ray, slack = 1) {
       this.calm();
       const g = this.gun, def = g.def, game = this.game;
+      /* Hide and seek: a crate has no gun, and somebody with closed eyes does not shoot. */
+      if (this.thing || this.blind) return false;
       if (!this.alive || game.phase === 'over' || (game.mode !== 'survival' && game.phase !== 'fight')) return false;
       if (this.cool > 0) { if (this.cool < 0.16) this.queued = { ray, slack, until: game.time + 0.2 }; return false; }
       if (def.reach) return this.slash(ray, def);

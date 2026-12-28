@@ -95,14 +95,16 @@
       this.text('wave', s.line);
       this.flag('hud', 'team', game.mode === 'team');
       this.flag('hud', 'range', game.mode === 'range');
+      this.flag('hud', 'thing', Boolean(me.thing));
       this.hide('tried', game.mode !== 'range');
+      this.basePanel(s);
       this.text('score', me.score.toLocaleString('en'));
       this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
       const melee = Boolean(gun.def.reach), clip = me.magSize();
       if (this.shown.down !== !me.alive) { this.shown.down = !me.alive; document.body.classList.toggle('down', !me.alive); }
       const key = melee ? 'blade' : gun.mag + '/' + (gun.spare === Infinity || me.only ? '∞' : gun.spare) + (me.reloading > 0 ? 'r' : '');
-      if (this.shown.ammo !== key) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity || me.only ? '∞' : gun.spare); }
-      this.flag('ammo', 'low', !melee && gun.mag <= clip * 0.25);
+      if (this.shown.ammo !== key && !this.shown.price) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity || me.only ? '∞' : gun.spare); }
+      if (!this.shown.price) this.flag('ammo', 'low', !melee && gun.mag <= clip * 0.25);
       this.text('kitn', String(me.kit.count));
       this.flag('kit', 'none', me.kit.count <= 0);
       this.flag('slide', 'none', !me.canSkid && me.skidding <= 0);
@@ -150,7 +152,7 @@
       /* ---- bars and names over heads ---- */
       for (const f of game.foes) {
         const rival = f.kind === 'human', def = CS.ENEMIES[f.kind], since = view.t - (f.seenHurt === undefined ? -9 : f.seenHurt);
-        if (f.kind === 'boss' || (!rival && f.kind !== 'dummy' && since > 2.6) || f.y < -0.5) continue;
+        if (CS.veiled(f, view.t) || f.kind === 'boss' || (!rival && f.kind !== 'dummy' && since > 2.6) || f.y < -0.5) continue;
         const p = view.place(f.x, f.y + def.height * (def.scale ? 1 : 1) + 0.28, f.z);
         if (!p) continue;
         if (rival && s.watch && view.watchK > 0 && (s.watch.id === f.id || game.mode !== 'team')) continue;
@@ -162,7 +164,7 @@
       }
       for (const q of game.players) {
         if (q.me || (s.watch && view.watchK > 0 && s.watch.id === q.id)) continue;
-        const p = view.place(q.x, (q.y || 0) + (q.alive ? 1.82 : 0.6) + 0.3, q.z);
+        const p = view.place(q.x, (q.y || 0) + (q.alive ? (q.thing === undefined ? 1.82 : 1.05) : 0.6) + 0.3, q.z);
         if (!p) continue;
         this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true, game.mode === 'team' && BLUE);
         this.write(q.alive ? q.name : q.name + ' is down', p.x, p.y - 8 * u, 14 * u, 700, !q.alive ? '#ff9a8a' : game.mode === 'team' ? BLUE : '#fff');
@@ -170,7 +172,8 @@
 
       if (me.alive && game.mode !== 'range') this.threats(s, cx, cy, u);
       if (me.alive) for (const d of game.drops) if (d.type === 'rocket') this.treasure(s, d, cx, cy, u);
-      if (game.mode === 'team') { if (game.party) this.party(s, cx, cy, u); else this.battle(s, cx, cy, u); }
+      if (game.mode === 'team') { if (CS.TEAM.late(game.kind)) this.late(s, cx, cy, u); else if (game.party) this.party(s, cx, cy, u); else this.battle(s, cx, cy, u); }
+      if (game.core) this.baseMarks(s, cx, cy, u);
       if (this.calls.length) this.calling(s, dt, cx, cy, u);
 
       /* ---- numbers that fly off ---- */
@@ -194,7 +197,7 @@
         g.globalAlpha = 1; g.lineCap = 'butt';
       }
 
-      if (me.alive && !scoped && !(view.stage > 0.2)) this.reticle(s, cx, cy, u);
+      if (me.alive && !scoped && !me.thing && !me.blind && !(view.stage > 0.2)) this.reticle(s, cx, cy, u);
       if (this.hits > 0) {
         const r = (8 + (1 - this.hits) * 5) * u, l = 7 * u;
         g.strokeStyle = this.headHit ? '#ffd84a' : '#fff'; g.lineWidth = 2.6; g.globalAlpha = this.hits;
@@ -327,11 +330,11 @@
     }
 
     /* Something worth finding: a marker you can follow from anywhere. */
-    treasure(s, d, cx, cy, u, name = 'Rocket launcher', color = '#ff9d3c', light = '#ffd9a8') {
+    treasure(s, d, cx, cy, u, name = 'Rocket launcher', color = '#ff9d3c', light = '#ffd9a8', top = 74) {
       const { me, view } = s, g = this.g, far = Math.hypot(d.x - me.x, d.z - me.z), p = view.place(d.x, 1.75, d.z), text = Math.max(1, Math.round(far)) + ' m';
       const gem = (x, y, r) => { for (const [k, c] of [[r + 3, 'rgba(8,11,12,.6)'], [r, color]]) { g.fillStyle = c; g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k * 0.72, y); g.lineTo(x, y + k); g.lineTo(x - k * 0.72, y); g.closePath(); g.fill(); } };
       if (p && p.x > 26 && p.x < this.w - 26) {
-        const y = clamp(p.y, 74 * u, this.h * 0.62);
+        const y = clamp(p.y, top * u, this.h * 0.62);
         gem(p.x, y, 9 * u);
         this.write(name, p.x, y - 16 * u, 14 * u, 700, light);
         this.write(text, p.x, y + 26 * u, 14 * u, 700);
@@ -349,7 +352,7 @@
       const { me, game, view } = s, g = this.g, half = Math.atan(Math.tan((view.camera.fov * Math.PI) / 360) * view.camera.aspect);
       const list = [];
       for (const f of game.foes) {
-        if (f.dead || f.y < -1 || (f.kind === 'ghost' && Math.hypot(f.x - me.x, f.z - me.z) > 6)) continue;
+        if (f.dead || CS.veiled(f, view.t) || f.y < -1 || (f.kind === 'ghost' && Math.hypot(f.x - me.x, f.z - me.z) > 6)) continue;
         const dx = f.x - me.x, dz = f.z - me.z, off = wrap(Math.atan2(-dx, -dz) - me.yaw);
         if (Math.abs(off) < half * 0.96 || (game.mode === 'team' && Math.hypot(dx, dz) > 9)) continue;
         list.push({ off, d: Math.hypot(dx, dz), hot: f.state === 'attack' || f.state === 'charge' || f.state === 'throw' });
@@ -400,7 +403,7 @@
         const a = Math.min(clamp(b.t * 6, 0, 1), clamp((b.time - b.t) * 3, 0, 1)), z = 1 + Math.max(0, 0.16 - b.t) * 1.6;
         g.globalAlpha = a;
         /* Long ones stay clear of the lines at the top left of a low screen. */
-        const flat = this.w > h && h < 460 && b.text.length > 7, y = h * (flat ? 0.36 : this.w > h ? 0.29 : 0.325);
+        const flat = this.w > h && h < 460 && b.text.length > 7, y = h * (flat ? 0.36 : this.w > h ? 0.29 : h < 720 ? 0.245 : 0.325);
         this.write(b.text, cx, y, clamp(this.w * 0.09, 40, 82) * z, 840, '#fff', 118, flat ? 0.36 : this.w > h ? 0.54 : 0.9);
         if (b.sub) { this.write(b.sub, cx, y + (flat ? 24 : 30) * u, 18 * u, 650, '#fff', 100, true); under = y + (flat ? 49 : 56) * u; }
         g.globalAlpha = 1;

@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '2.9.0';
+  CS.VERSION = '3.0.0';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -354,7 +354,16 @@
     hut: { boxes: [[0, -1.72, 3.8, 0.16, 2.9, 0], [-1.82, 0, 0.16, 3.28, 2.9, 0], [1.82, 0, 0.16, 3.28, 2.9, 0], [-1.375, 1.72, 1.05, 0.16, 2.9, 0], [1.375, 1.72, 1.05, 0.16, 2.9, 0], [0, 1.72, 1.7, 0.16, 0.6, 2.3], [0, 0, 4.1, 3.9, 0.18, 2.9], [0, 1.72, 1.7, 0.08, 2.3, 0, 'door']], moves: true },
     booster: { round: 0.78, h: 0.2, fling: 8.6, moves: true },
     zip: { boxes: [], moves: true },
+    /* For Hide and seek: small things that stand around everywhere. */
+    bin: { round: 0.33, h: 0.98 },
+    box: { boxes: [[0, 0, 0.86, 0.66, 0.68, 0]] },
+    keg: { round: 0.36, h: 0.94 },
+    pot: { round: 0.31, h: 0.98 },
+    hydrant: { round: 0.24, h: 0.88 },
   };
+  /* What hiders can look like. The place in this list travels between phones, so only add at the end. */
+  CS.HIDES = ['crate', 'barrel', 'bin', 'box', 'tyres', 'keg', 'pot', 'hydrant'];
+  CS.HIDE_NAMES = { crate: 'a crate', barrel: 'a barrel', bin: 'a bin', box: 'a box', tyres: 'a stack of tyres', keg: 'a wooden keg', pot: 'a plant', hydrant: 'a hydrant' };
   /* How long a lift waits at both ends, and how fast it goes. How high the wire is over your feet, and how fast you slide. */
   CS.LIFT = { rest: 3.2, speed: 1.7 };
   CS.ZIP = { hang: 2.15, speed: 8.5, grab: 1.7 };

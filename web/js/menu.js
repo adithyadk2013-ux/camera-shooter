@@ -118,7 +118,7 @@
       for (const box of document.querySelectorAll('.places')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }
       for (const n of CS.TEAM.sizes) { const b = make('button'); b.dataset.v = n; b.setAttribute('role', 'radio'); $('teamsize').append(b); }
-      this.choice($('teamsize'), () => String(set.size), (v) => { set.size = +v; app.save(); this.teams(); });
+      this.choice($('teamsize'), () => String(this.teamSize()), (v) => { set.size = +v; app.save(); this.teams(); });
       this.choice($('s-quality'), () => set.quality, (v) => { set.quality = v; app.save(); app.requality(); });
       const slide = (id, key, then) => { const e = $(id); e.value = set[key]; e.addEventListener('input', () => { set[key] = +e.value; app.save(); if (then) then(); }); };
       slide('s-sens', 'sens');
@@ -651,13 +651,17 @@
     }
 
     /* ---------- team battles ---------- */
+    /* Eight players only where there is room for them. */
+    teamSize() { const { set } = this.app; return Math.min(set.size, Math.max(...CS.TEAM.sizesOf(set.team))); }
     teams() {
-      const { app } = this, { set, net } = app, goal = CS.TEAM.goal[set.team][set.size], b = this.battleOn();
+      const { app } = this, { set, net } = app, goal = CS.TEAM.goal[set.team][this.teamSize()], late = CS.TEAM.late(set.team), b = this.battleOn();
       $('teamname').textContent = CS.TEAM.names[set.team];
       const alone = CS.TEAM.party(set.team);
+      for (const q of $('teamsize').children) q.hidden = !CS.TEAM.sizesOf(set.team).includes(+q.dataset.v);
+      $('teamsize').redraw();
       for (const q of $('teamsize').children) q.textContent = alone ? `${q.dataset.v * 2} players` : `${q.dataset.v} against ${q.dataset.v}`;
-      $('teamnote').textContent = { fight: `Whenever somebody goes down, the other team gets a point. The first team to ${goal} wins.`, flag: `Take the red flag and bring it to your blue one. The first team to do that ${goal} times wins.`, guns: `Everybody for themselves, and everybody starts with the same gun. Each time you beat somebody you get the next one. The first to finish all ${goal} guns wins.`, infect: 'One of you turns into a zombie. Whoever gets caught is a zombie too. Stay a person until the time is up, or be the last one left.' }[set.team];
-      $('battlenote').textContent = `${alone ? '' : 'Your team is always blue. '}${net.ready ? 'Friends in your room can join at any time. Bots take the empty places.' : 'Bots take all the other places. To play with people, open Friends or choose Quick match.'} ${alone ? 'Everyone has the same weapons, so it is fair.' : 'Everyone has 100 health and grenades, so it is fair.'}`;
+      $('teamnote').textContent = { fight: `Whenever somebody goes down, the other team gets a point. The first team to ${goal} wins.`, flag: `Take the red flag and bring it to your blue one. The first team to do that ${goal} times wins.`, guns: `Everybody for themselves, and everybody starts with the same gun. Each time you beat somebody you get the next one. The first to finish all ${goal} guns wins.`, infect: 'One of you turns into a zombie. Whoever gets caught is a zombie too. Stay a person until the time is up, or be the last one left.', last: 'Everybody for themselves, and everybody has only one life. The safe zone gets smaller and smaller, and outside of it you lose health. Whoever is left at the end wins.', hide: 'Hiders look like a crate, a barrel or a bin. They get 20 seconds to hide, then the seekers come. Whoever is found helps to search. Stay hidden until the time is up. Seekers, look twice: shooting at a real crate costs you health.' }[set.team];
+      $('battlenote').textContent = `${alone ? '' : 'Your team is always blue. '}${net.ready ? late ? 'Friends in your room have ten seconds to join before it starts. Bots take the empty places.' : 'Friends in your room can join at any time. Bots take the empty places.' : `Bots take all the other places. To play with people, open Friends${late ? '' : ' or choose Quick match'}.`} ${set.team === 'last' ? 'Everyone has 100 health and grenades, so it is fair.' : alone ? 'Everyone has the same weapons, so it is fair.' : 'Everyone has 100 health and grenades, so it is fair.'}`;
       $('battle').textContent = b ? 'Start another battle' : 'Start battle';
       $('battle').classList.toggle('main', !b);
     }
@@ -703,7 +707,7 @@
       $('tobattle').textContent = fight ? (CS.TEAM.party(fight.kind) ? `Join ${fight.host.name}: ${CS.TEAM.names[fight.kind]}` : `Join ${fight.host.name}'s team battle`) : 'Game modes';
       for (const p of net.people.values()) {
         const who = p.signed ? this.nameTag(p) : make('b', { textContent: p.name });
-        const what = p.raw.s === 'coop' ? (p.raw.play === 'rush' ? 'in a boss rush' : 'fighting waves') : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, who, make('span', { textContent: what }));
+        const what = p.raw.s === 'coop' ? (p.raw.play === 'rush' ? 'in a boss rush' : p.raw.play === 'base' ? 'building a base' : 'fighting waves') : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, who, make('span', { textContent: what }));
         if (!['duel', 'team'].includes(p.raw.s)) { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }
         box.append(li);
       }

@@ -7,21 +7,25 @@
    And two without teams, in the same places:
                guns   everybody for themselves, every takedown gives you the next gun of CS.ladder
                infect one of you starts as a zombie, whoever goes down becomes one too (side 0 people, side 1 zombies)
+               last   everybody for themselves with one life, inside a zone that gets smaller (last.js)
+               hide   hiders look like a crate or a barrel, seekers have to find them (side 0 and 1, hide.js)
    One phone, the host, runs the bots, the flags and the score. Every phone owns its own player.      */
 (function (root) {
   const CS = root.CS, { clamp, damp, wrap } = CS;
   const T = (CS.TEAM = {
     /* Their order travels between phones, so only add at the end. */
-    kinds: ['fight', 'flag', 'guns', 'infect'], names: { fight: 'Team fight', flag: 'Capture the flag', guns: 'Gun game', infect: 'Infection' }, sizes: [2, 3],
-    goal: { fight: { 2: 15, 3: 20 }, flag: { 2: 3, 3: 3 }, guns: { 2: 10, 3: 13 }, infect: { 2: 1, 3: 1 } }, time: { fight: 300, flag: 420, guns: 480, infect: 150 },
-    party: (kind) => kind === 'guns' || kind === 'infect',
+    kinds: ['fight', 'flag', 'guns', 'infect', 'last', 'hide'], names: { fight: 'Team fight', flag: 'Capture the flag', guns: 'Gun game', infect: 'Infection', last: 'Last one standing', hide: 'Hide and seek' }, sizes: [2, 3, 4],
+    /* The last two came with version 3.0 and have room for eight. Older apps do not know them, so they travel under another word. */
+    sizesOf: (kind) => (kind === 'last' || kind === 'hide' ? [2, 3, 4] : [2, 3]), late: (kind) => kind === 'last' || kind === 'hide',
+    goal: { fight: { 2: 15, 3: 20 }, flag: { 2: 3, 3: 3 }, guns: { 2: 10, 3: 13 }, infect: { 2: 1, 3: 1 }, last: { 2: 1, 3: 1, 4: 1 }, hide: { 2: 1, 3: 1, 4: 1 } }, time: { fight: 300, flag: 420, guns: 480, infect: 150, last: 140, hide: 150 },
+    party: (kind) => kind !== 'fight' && kind !== 'flag',
     /* Seconds until you are back, how long nobody can hurt you then, how close you take a flag, how long it lies around. */
     back: 4, safe: 1.6, grab: 1.35, lie: 15, load: 0.9,
-    bots: ['Rook', 'Echo', 'Pike', 'Juno', 'Moss', 'Wren'],
+    bots: ['Rook', 'Echo', 'Pike', 'Juno', 'Moss', 'Wren', 'Finch', 'Dash'],
     /* Your side always looks blue to you and the others red. */
     ours: 4, theirs: 6, zed: 14,
-    /* In Gun game everybody has a jacket of their own. */
-    each: [6, 1, 2, 3, 5, 7],
+    /* When everybody fights for themselves, everybody has a jacket of their own. */
+    each: [6, 1, 2, 3, 5, 7, 0, 9],
   });
   const FLAGS = (CS.FLAGS = ['home', 'held', 'down']);
   const LEAP = 6;
@@ -63,11 +67,13 @@
   const G = CS.Game.prototype;
   Object.assign(G, {
     /* ---------- places ---------- */
-    setTeams({ kind = 'fight', size = 2 } = {}) {
+    setTeams({ kind = 'fight', size = 2, luck = 1 } = {}) {
       this.kind = kind;
       this.size = size;
       this.side = 0;
       this.party = T.party(kind);
+      /* One number that every phone in this battle knows: where the zone ends, and where the extra crates stand. */
+      this.luck = luck;
       this.points = [0, 0];
       this.goal = T.goal[kind][size];
       this.timeLeft = T.time[kind];
@@ -77,7 +83,9 @@
       /* Infection: who was the first, and who was caught last. The winner is a place, or -1. */
       this.first = this.lastLeft = this.winner = -1;
       this.flags = kind === 'flag' ? [0, 1].map((side) => ({ side, at: 'home', by: -1, x: this.spots[side].flag.x, y: 0, z: this.spots[side].flag.z, t: 0 })) : [];
-      this.seats = Array.from({ length: size * 2 }, (_, n) => ({ n, side: kind === 'guns' ? n : kind === 'infect' || n < size ? 0 : 1, who: 'bot', name: T.bots[n], f: null, body: null, back: 0, kills: 0, downs: 0 }));
+      this.seats = Array.from({ length: size * 2 }, (_, n) => ({ n, side: kind === 'guns' || kind === 'last' ? n : this.party || n < size ? 0 : 1, who: 'bot', name: T.bots[n], f: null, body: null, back: 0, kills: 0, downs: 0 }));
+      if (kind === 'last') this.setZone();
+      if (kind === 'hide') this.setThings();
     },
     seatOf(by) { return this.seats.find((s) => s.who === by || 'seat' + s.n === by) || null; },
     /* You take a place. Everyone else is drawn anew, because friends and enemies may have changed sides. */
@@ -94,18 +102,20 @@
     /* ---------- Gun game and Infection ---------- */
     levelOf(s) { return Math.min(s.kills, this.goal - 1); },
     /* What this place has in its hands, when the game decides that. */
-    armOf(s) { return this.ladder ? this.ladder[this.levelOf(s)] : this.kind === 'infect' && s.side ? 'claws' : ''; },
+    armOf(s) { return this.ladder ? this.ladder[this.levelOf(s)] : this.kind === 'infect' && s.side ? 'claws' : this.kind === 'hide' && s.side ? 'pistol' : ''; },
     armMe() {
       const { me, mySeat: s } = this, id = s && this.armOf(s);
       if (id) me.hold(id);
+      if (this.kind === 'hide') this.dressUp();
     },
-    lookOf(s) { return this.kind === 'infect' && s.side ? T.zed : this.kind === 'guns' ? T.each[s.n] : s.side === this.side ? T.ours : T.theirs; },
+    lookOf(s) { return this.kind === 'infect' && s.side ? T.zed : this.kind === 'guns' || this.kind === 'last' ? T.each[s.n] : s.side === this.side ? T.ours : T.theirs; },
     uncaught() { return this.seats.filter((s) => !s.side); },
-    /* Somebody becomes a zombie. There is no way back. */
+    /* Somebody becomes a zombie, or a seeker. There is no way back. */
     turn(s, first = false) {
-      if (this.kind !== 'infect' || s.side) return;
+      if ((this.kind !== 'infect' && this.kind !== 'hide') || s.side) return;
       const mine = s === this.mySeat, { me } = this;
       s.side = 1;
+      s.first = first;
       if (first) this.first = s.n; else this.lastLeft = s.n;
       if (mine) {
         /* Now everybody else is on another side to you. */
@@ -121,7 +131,7 @@
       if (!old || old.dead) return;
       const keep = { ...old };
       this.leaveSeat(s);
-      this.field(s, { x: old.x, z: old.z }, { ...keep, dead: false, ours: s.side === this.side, look: this.lookOf(s), side: s.side, gun: this.armOf(s), fire: null, quiet: true });
+      this.field(s, { x: old.x, z: old.z }, { ...keep, dead: false, ours: s.side === this.side, look: this.lookOf(s), side: s.side, gun: this.armOf(s), thing: this.thingFor(s), fire: null, quiet: true });
     },
     leaveSeat(s) {
       if (s.f && !s.f.dead) { s.f.dead = true; this.foes = this.foes.filter((f) => f !== s.f); }
@@ -159,7 +169,7 @@
       const ours = s.side === this.side, yaw = spot.yaw === undefined ? 0 : spot.yaw + Math.PI;
       const f = {
         id: 'seat' + s.n, seat: s.n, side: s.side, kind: 'human', name: s.name, look: this.lookOf(s), x: spot.x, z: spot.z, y: 0, up: 0, vx: 0, vy: 0, vz: 0, yaw,
-        hp: 100, max: 100, gun: this.armOf(s), state: 'move', t: 1, n: 0, pace: 0, next: 0, flash: 0, dead: false, gait: 1, turn: 1, angle: 0, low: 0, skid: 0, safe: 0, ours, ...extra,
+        hp: 100, max: 100, gun: this.armOf(s), thing: this.thingFor(s), state: 'move', t: 1, n: 0, pace: 0, next: 0, flash: 0, dead: false, gait: 1, turn: 1, angle: 0, low: 0, skid: 0, safe: 0, ours, ...extra,
       };
       s.f = f;
       if (s.body && (!ours || s.body.look !== f.look)) { this.players = this.players.filter((p) => p !== s.body); s.body = null; }
@@ -169,7 +179,7 @@
       return f;
     },
     /* Friends are drawn as players. */
-    mirror(s) { const { f, body: b } = s; if (b) Object.assign(b, { x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, pitch: f.pitch || 0, hp: Math.max(0, f.hp), maxHp: f.max, alive: !f.dead, low: f.low || 0, guard: f.guard, name: s.name }); },
+    mirror(s) { const { f, body: b } = s; if (b) Object.assign(b, { x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, pitch: f.pitch || 0, hp: Math.max(0, f.hp), maxHp: f.max, alive: !f.dead, low: f.low || 0, guard: f.guard, name: s.name, thing: f.thing, rot: f.rot }); },
     /* What another phone says about somebody. q: { x, y, z, yaw (as a fighter), pitch, hp, max, alive, low, guard } */
     show(s, q) {
       if (!q.alive) { if (s.f && !s.f.dead) this.kill(s.f, { told: true }); return; }
@@ -177,6 +187,7 @@
       const f = s.f;
       if (Math.hypot(q.x - f.x, q.z - f.z) > 4) { f.x = q.x; f.z = q.z; f.up = q.y; }
       if (this.party) f.gun = this.armOf(s);
+      if (q.thing !== undefined && s.thing !== q.thing) { s.thing = q.thing; if (f.thing !== undefined) { f.thing = q.thing; this.emit('swapped', { seat: s, who: f }); } }
       Object.assign(f, { remote: true, tx: q.x, tz: q.z, tup: q.y, tyaw: q.yaw, pitch: q.pitch || 0, hp: q.hp, max: q.max || 100, guard: q.guard });
       if (q.low && !f.skid) this.emit('foeskid', { foe: f });
       f.skid = q.low ? 1 : 0;
@@ -188,7 +199,7 @@
       if (this.phase === 'rest') {
         this.clock -= dt;
         this.count();
-        if (this.clock <= 0) { this.phase = 'fight'; this.counted = 0; this.emit('go', {}); if (this.kind === 'infect' && this.host) this.turn(this.seats[Math.floor(this.rand() * this.seats.length)], true); }
+        if (this.clock <= 0) { this.phase = 'fight'; this.counted = 0; this.emit('go', {}); if (this.kind === 'infect' && this.host) this.turn(this.seats[Math.floor(this.rand() * this.seats.length)], true); if (this.kind === 'hide' && this.host) this.pickSeekers(); }
       }
       /* Friends are not in the list of enemies, so they take their turn here. */
       for (const s of this.seats) {
@@ -198,7 +209,7 @@
         this.stepFoe(s.f, dt);
         this.mirror(s);
       }
-      if (this.host) for (const s of this.seats) if (s.who === 'bot' && (!s.f || s.f.dead) && (this.phase === 'rest' || (this.phase === 'fight' && (s.back -= dt) <= 0))) {
+      if (this.host) for (const s of this.seats) if (s.who === 'bot' && !s.out && (!s.f || s.f.dead) && (this.phase === 'rest' || (this.phase === 'fight' && (s.back -= dt) <= 0))) {
         /* Whoever is caught gets up again right there. */
         const here = s.rise;
         this.field(s, here || this.startOf(s), { safe: T.safe, ...(here ? { up: here.y, y: here.y, yaw: here.yaw } : {}), ...(this.kind === 'infect' && s.side ? { hp: 130, max: 130 } : {}) });
@@ -210,17 +221,26 @@
         me.safe = Math.max(0, (me.safe || 0) - dt);
         me.load = this.flags.some((q) => q.at === 'held' && q.by === seat.n);
         if (!me.alive && !seat.down) { seat.down = true; seat.back = T.back; this.felled(seat, this.seatOf(me.slain)); }
-        if (seat.down && (seat.back -= dt) <= 0) { const here = seat.rise; seat.down = false; me.refill(here || this.startOf(seat)); if (here) { me.y = here.y; me.grounded = false; } seat.rise = null; me.safe = T.safe; this.armMe(); this.emit('back', {}); }
+        if (seat.down && !seat.out && (seat.back -= dt) <= 0) { const here = seat.rise; seat.down = false; me.refill(here || this.startOf(seat)); if (here) { me.y = here.y; me.grounded = false; } seat.rise = null; me.safe = T.safe; this.armMe(); this.emit('back', {}); }
       }
       /* Red barrels come back after a while. */
       for (const s of this.solids) if (s.blast && s.gone && (s.away = (s.away || 0) + dt) > 25) { s.away = 0; s.gone = false; s.hp = s.full; this.grid.rebuild(this.solids); this.emit('restock', { solid: s }); }
+      if (this.kind === 'last') this.stepZone(dt);
+      if (this.kind === 'hide') this.stepHide(dt);
       if (!this.host) return;
       this.stepFlags(dt);
-      if (this.phase === 'fight' && (this.timeLeft <= 0 || (this.party ? (this.kind === 'infect' ? this.first >= 0 && !this.uncaught().length : this.seats.some((s) => s.kills >= this.goal)) : this.points.some((p) => p >= this.goal)))) this.endTeam();
+      if (this.phase === 'fight' && (this.timeLeft <= 0 || (this.party ? this.partyDone(dt) : this.points.some((p) => p >= this.goal)))) this.endTeam();
+    },
+    /* Is there nothing left to play for? */
+    partyDone(dt) {
+      if (this.kind === 'last') return this.zoneDone(dt);
+      return this.kind === 'infect' || this.kind === 'hide' ? this.first >= 0 && !this.uncaught().length : this.seats.some((s) => s.kills >= this.goal);
     },
     /* Gun game: whoever is furthest. Infection: everybody who is left, or else the last one who was, and the first zombie for catching them all. */
     endParty() {
       const { mySeat: me } = this;
+      if (this.kind === 'last') { this.endLast(); return; }
+      if (this.kind === 'hide') { const left = this.uncaught(); this.emit('teamover', { won: Boolean(me) && (left.length ? left.includes(me) : Boolean(me.first)), draw: false, left: left.length, winner: null }); return; }
       if (this.kind === 'infect') {
         const left = this.uncaught();
         if (this.winner < 0 && !left.length) this.winner = this.lastLeft;
@@ -242,12 +262,13 @@
       victim.downs++;
       if (killer) killer.kills++;
       if (this.host) { if (this.kind === 'fight') this.points[1 - victim.side]++; this.dropFlag(victim.n); }
+      if (this.kind === 'last') this.dropOut(victim, killer);
       this.emit('felled', { victim, killer });
       if (this.ladder && killer) {
         if (killer.f) killer.f.gun = this.armOf(killer);
         if (killer === this.mySeat && killer.kills < this.goal) { if (this.me.alive) this.armMe(); this.emit('level', { n: killer.kills, weapon: this.armOf(killer) }); }
       }
-      if (this.kind === 'infect' && !victim.side) {
+      if ((this.kind === 'infect' || this.kind === 'hide') && !victim.side) {
         const f = victim === this.mySeat ? this.me : victim.f;
         /* Told by another phone before the picture of it came. */
         if (f && f !== this.me && f.remote && !f.dead) this.kill(f, { told: true });
@@ -297,6 +318,7 @@
     /* ---------- bots who know what a team is ---------- */
     thinkSeat(f, def, dt) {
       const skill = CS.LEVELS[this.level].bot, seat = this.seats[f.seat], b = f.bot || (f.bot = { look: this.rand() * 0.2, plan: 0, goal: 0, gx: f.x, gz: f.z, see: 0, burst: 0, shot: 0, mag: 24, aimx: f.x, aimy: 0, aimz: f.z, hop: 2 + this.rand() * 3, stay: this.stays(seat), side: this.rand() < 0.5 ? -1 : 1 });
+      if (this.kind === 'hide') { this.thinkHide(f, def, dt, seat, b, skill); return; }
       if (this.phase !== 'fight') {
         /* Happy about winning. */
         if (this.phase === 'over' && this.points[f.side] > this.points[1 - f.side]) { f.cheer = (f.cheer || this.rand()) + dt; if (f.vy === 0 && f.cheer > 1) { f.cheer = 0.2; f.vy = LEAP * 0.75; } }
@@ -310,7 +332,7 @@
         let low = 1e9;
         b.prey = null; b.sees = false;
         for (const p of this.rivals(f.side)) {
-          const tall = p.tall || 1 - 0.42 * (p.low || 0), sees = this.clear(f.x, f.up + 1.45 - 0.6 * f.low, f.z, p.x, p.y + 1.35 * tall, p.z);
+          const tall = p.tall || 1 - 0.42 * (p.low || 0), sees = this.clear(f.x, f.up + 1.45 - 0.6 * f.low, f.z, p.x, p.y + 1.35 * tall, p.z) && (this.kind !== 'last' || this.notices(f, b, p));
           const d = Math.hypot(p.x - f.x, p.z - f.z) * (sees ? 1 : 3) * (p === b.last ? 0.7 : 1) * (this.flags.length && this.flags[f.side].at === 'held' && this.standing(this.seats[this.flags[f.side].by] || {}) === p ? 0.5 : 1);
           if (d < low) { low = d; b.prey = p; b.sees = sees; }
         }
@@ -326,7 +348,7 @@
         b.to = this.errand(f, seat, b);
         b.flow = this.grid.flood(b.to.x, b.to.z, b.flow || new Uint16Array(this.grid.n * this.grid.n));
       }
-      const left = Math.hypot(b.to.x - f.x, b.to.z - f.z), dance = !zed && sees && !carries && dist < 12 && (this.kind === 'fight' || b.stay || dist < 5) && left > 1.2;
+      const left = Math.hypot(b.to.x - f.x, b.to.z - f.z), dance = !zed && sees && !carries && !b.hurry && dist < 12 && (this.kind === 'fight' || this.kind === 'last' || b.stay || dist < 5) && left > 1.2;
       let gx = 0, gz = 0, speed = 0;
       if (dance) {
         b.goal -= dt;
@@ -366,7 +388,7 @@
       const far = p.me || !p.remote ? null : this.seats[p.seat];
       this.emit('botshot', { seat, to: shot.to, hit: shot.hit, target: shot.hit ? (p.me ? this.mySeat : this.seats[p.seat]) : null, dmg: def.dmg });
       if (!shot.hit || far) return;
-      if (p.me) p.hurt(def.dmg, f.x, f.z, f.id); else this.hurtFoe(p, def.dmg, { by: f.id, part: 'body', at: shot.to, dir: shot.dir });
+      if (p.me) p.hurt(def.dmg, f.x, f.z, f.id); else this.hurtFoe(p, def.dmg * (this.kind === 'last' ? CS.ZONE.mild : 1), { by: f.id, part: 'body', at: shot.to, dir: shot.dir });
     },
     /* A bot with claws or a knife has to come close. */
     claw(f, seat, b, p, dist, sees, dt) {
@@ -396,6 +418,7 @@
     stays(seat) { const k = seat.n % this.size; return k === 2 || (k === 1 && this.rand() < 0.45); },
     errand(f, seat, b) {
       const prey = b.prey;
+      if (this.kind === 'last') { const safe = this.shelter(f, b); if (safe) return safe; if (!b.sees) return this.wander(f, b); }
       if (this.party) return prey ? { x: prey.x, z: prey.z } : b.roam && Math.hypot(b.roam.x - f.x, b.roam.z - f.z) > 2 ? b.roam : (b.roam = this.starts[Math.floor(this.rand() * this.starts.length)]);
       if (this.kind !== 'flag') return prey ? { x: prey.x, z: prey.z } : { x: this.spots[1 - f.side].flag.x, z: this.spots[1 - f.side].flag.z };
       const mine = this.flags[f.side], theirs = this.flags[1 - f.side], home = this.spots[f.side].flag;

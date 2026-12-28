@@ -73,7 +73,7 @@
       this.stick(null);
       this.sprint(false);
       this.app.wheel(false);
-      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'slide', 'run', 'emote']) $(id).classList.remove('down');
+      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'slide', 'run', 'emote', 'build']) $(id).classList.remove('down');
     }
 
     /* On a phone one tap starts sprinting and the next one stops it. With keys it lasts while Shift is down. */
@@ -132,6 +132,7 @@
       press('scope', 'press', () => this.app.act('scope'));
       press('about', 'about');
       press('emote', 'press', () => this.app.act('emote'));
+      press('build', 'press', () => this.app.act('build'));
       press('jump', 'press', () => this.app.act('jump'));
       press('slide', 'press', () => this.app.act('slide'));
       press('run', 'press', () => { if (!this.move.run) this.app.act('scope', false); this.sprint(!this.move.run); });
@@ -214,6 +215,9 @@
         const what = CS.actionOf(this.set.keys, e.code);
         /* While the emotes are open, the numbers pick one. */
         if (this.app.wheelOn && /^(Digit|Numpad)\d$/.test(e.code)) { e.preventDefault(); if (!e.repeat) this.app.wheelPick((+e.code.slice(-1) + 9) % 10); return; }
+        /* While you build, they pick what, and Enter starts the next wave. */
+        if (this.app.forge && /^(Digit|Numpad)[1-4]$/.test(e.code)) { e.preventDefault(); if (!e.repeat) this.app.forgePick(+e.code.slice(-1) - 1); return; }
+        if (/Enter$/.test(e.code) && !what && this.app.canHurry()) { e.preventDefault(); if (!e.repeat) this.app.hurry(); return; }
         if (what || /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
         if (e.repeat) return;
         if (this.isTouch || this.isPad) this.touchy(false);
@@ -242,7 +246,7 @@
     /* What a key or a button on a controller sets off, and what letting it go ends. */
     does(what) {
       const { app } = this;
-      if (/^(jump|slide|reload|browse|last|about|pause|emote)$/.test(what)) app.act(what);
+      if (/^(jump|slide|reload|browse|last|about|pause|emote|build)$/.test(what)) app.act(what);
       else if (/^gun/.test(what)) app.act('slot', +what[3] - 1);
       else if (what === 'kit') { if (app.act('kitdown') === 'hold') this.holding = true; }
       else if (what === 'fire') { this.keyGun = this.firing = true; app.act('trigger'); }
@@ -372,7 +376,7 @@
       };
       let best = null;
       if (this.aidN % 4 === 0 || !old) {
-        for (const f of game.foes) { const q = look(f); if (q && (!best || q.near > best.near) && game.clear(me.x, me.eye, me.z, f.x, f.y + (CS.ENEMIES[f.kind].flies ? 0 : CS.ENEMIES[f.kind].height * 0.6), f.z)) best = q; }
+        for (const f of game.foes) { const q = CS.veiled(f, 1e9) ? null : look(f); if (q && (!best || q.near > best.near) && game.clear(me.x, me.eye, me.z, f.x, f.y + (CS.ENEMIES[f.kind].flies ? 0 : CS.ENEMIES[f.kind].height * 0.6), f.z)) best = q; }
       } else best = look(old.f);
       this.mark = best;
       if (!best) return 0;

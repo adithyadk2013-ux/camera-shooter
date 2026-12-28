@@ -3,11 +3,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'progress', 'rules', 'teams', 'net']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'progress', 'rules', 'teams', 'last', 'hide', 'net']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, T = CS.TEAM, DT = 1 / 60, LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };
 
-function battle({ kind = 'fight', size = 2, world = 'arena', seat = 0, seed = 3, level = 1 } = {}) {
-  const g = new CS.Game({ world, mode: 'team', kind, size, seed, level }), log = [], me = new CS.Player(g, LOAD);
+function battle({ kind = 'fight', size = 2, world = 'arena', seat = 0, seed = 3, level = 1, luck = 1 } = {}) {
+  const g = new CS.Game({ world, mode: 'team', kind, size, seed, level, luck }), log = [], me = new CS.Player(g, LOAD);
   g.on((t, d) => log.push([t, d]));
   g.players.push(me);
   g.sitDown(seat);
@@ -127,7 +127,7 @@ test('nothing of a team battle leaks into duels and waves', () => {
 
 test('gun game: everybody alone, a new gun for every takedown, and the last gun wins', () => {
   for (const size of [2, 3]) for (const world of ['arena', 'moon']) {
-    const b = battle({ kind: 'guns', size, world, seed: size }), { g, me } = b;
+    const b = battle({ kind: 'guns', size, world, seed: size }), { g, me } = b; b.run(0.1);
     assert.equal(g.seats.length, size * 2); assert.equal(new Set(g.seats.map((s) => s.side)).size, size * 2);
     assert.equal(me.gun.id, 'pistol'); assert.equal(me.guns.length, 1); assert.equal(me.kit.count, 0);
     b.run(1);
@@ -197,14 +197,14 @@ function room({ lag = 0.09 } = {}) {
       joined(n) { this.log.push('+' + n); }, left(n) { this.log.push('-' + n); }, crowded() { this.log.push('full'); }, finish() {},
       start(opt) {
         this.net.leave(); this.opt = opt; this.ended = null; this.playing = true;
-        const g = (this.game = new CS.Game({ world: opt.world || 'arena', mode: 'team', kind: opt.kind, size: opt.size, seed: 5 + phones.length, level: 1 }));
+        const g = (this.game = new CS.Game({ world: opt.world || 'arena', mode: 'team', kind: opt.kind, size: opt.size, luck: opt.luck, seed: 5 + phones.length, level: 1 }));
         this.me = new CS.Player(g, LOAD, id, id); g.players.push(this.me); g.sitDown(opt.seat || 0);
         this.felled = []; this.flagged = [];
         g.on((t, d) => { if (this.game !== g) return; if (t === 'felled') this.felled.push(d.victim.n + '<' + (d.killer ? d.killer.n : '-')); if (t === 'flag') this.flagged.push(d.what); if (t === 'teamover') this.ended = d; });
         this.net.enter(g, opt);
       },
       open(opt = {}) { this.start({ net: 'team', gid: 'g' + id + hub.now.toFixed(1), kind: 'fight', size: 2, ...opt }); },
-      joinBattle(side) { const b = this.net.battle(); if (!b || b.full) return b ? 'full' : 'none'; this.start({ net: 'team', guest: true, gid: b.gid, kind: b.kind, size: b.size, world: b.world, seat: this.net.freeSeat(b, side) }); return 'in'; },
+      joinBattle(side) { const b = this.net.battle(); if (!b || b.full) return b ? 'full' : 'none'; this.start({ net: 'team', guest: true, gid: b.gid, kind: b.kind, size: b.size, luck: b.luck, world: b.world, seat: this.net.freeSeat(b, side) }); return 'in'; },
     };
     app.net = new CS.Net(app); app.net.link = link; app.net.born = born || 1000 + phones.length;
     const p = { app, link, seen, mail: [], gone: false, get g() { return app.game; }, get me() { return app.me; }, seat: (n) => app.game.seats[n], leave() { this.gone = true; for (const q of phones) q.seen.delete(id); } };
@@ -402,4 +402,129 @@ test('infection on three phones: everybody sees who is a zombie', () => {
     const last = n === 3 ? 2 : 3;
     for (const p of all) { assert.ok(p.app.ended, 'over'); assert.equal(p.app.ended.left, 0); assert.equal(p.app.ended.winner.n, last); assert.equal(p.app.ended.won, p.g.mySeat.n === last || p.g.mySeat.n === n); }
   }
+});
+
+/* ================= Last one standing ================= */
+
+test('the safe zone only gets smaller, ends on open ground, and is the same on every phone', () => {
+  for (const world of CS.PLACES) for (let luck = 1; luck < 12; luck++) {
+    const { g } = battle({ kind: 'last', size: 4, world, luck }), other = battle({ kind: 'last', size: 4, world, luck, seed: 99 }).g;
+    assert.deepEqual(g.zone, other.zone); assert.ok(g.grid.open(g.zone.x, g.zone.z), world);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) assert.ok(!g.outside({ x: x * g.half, z: z * g.half }, g.zoneNow(0)), 'everybody starts inside');
+    let r = 1e9; for (let t = 0; t <= T.time.last; t += 0.5) { const z = g.zoneNow(t); assert.ok(z.r <= r + 1e-9 && z.r >= z.to - 1e-9 && z.left >= 0); r = z.r; }
+    assert.equal(r, 0); assert.ok(CS.ZONE.steps.reduce((q, [a, b]) => q + a + b, 0) < T.time.last, 'it is gone before the time is up');
+  }
+});
+
+test('last one standing: one life each, and one of them is left', () => {
+  for (const [size, world, seed] of [[2, 'arena', 1], [3, 'desert', 2], [4, 'neon', 3], [4, 'jungle', 4]]) {
+    const b = battle({ kind: 'last', size, world, seed, luck: seed }), { g, me } = b; b.run(0.1);
+    assert.equal(g.seats.length, size * 2); assert.equal(g.foes.length + 1, size * 2); assert.equal(g.players.length, 1, 'nobody is on your side');
+    assert.equal(new Set(g.seats.filter((s) => s.f).map((s) => s.f.look)).size, size * 2 - 1, 'a jacket each');
+    for (let i = 0; i < 40 && g.phase !== 'over'; i++) b.run(5, () => { if (me.alive) me.hp = 100; me.x = g.zone.x; me.z = g.zone.z; });
+    assert.equal(g.phase, 'over'); const end = b.log.find((e) => e[0] === 'teamover')[1];
+    assert.equal(end.won, true); assert.equal(end.place, 1); assert.equal(end.of, size * 2);
+    assert.deepEqual(g.seats.map((s) => s.place).sort(), g.seats.map((_, i) => i + 1), 'every place is taken once');
+    assert.equal(b.count('felled'), size * 2 - 1); assert.ok(b.count('closing') >= 1);
+  }
+});
+
+test('last one standing: out is out, a takedown makes you stronger, the zone hurts, and the end comes soon', () => {
+  const b = calm(battle({ kind: 'last', size: 2 })), { g, me } = b;
+  b.run(6); assert.equal(g.phase, 'fight');
+  me.hp = 30; const f = g.foes[0]; f.safe = 0; me.gun.spare = 1; g.hurtFoe(f, 500, { by: me.id }); b.run(0.1);
+  assert.equal(me.hp, 30 + CS.ZONE.prize); assert.ok(me.gun.spare > 1); assert.equal(b.count('prize'), 1); assert.equal(g.inGame().length, 3);
+  b.run(8); assert.equal(g.foes.filter((q) => !q.dead).length, 2, 'nobody comes back');
+  me.x = -13; me.z = 13; me.hp = 100; g.timeLeft = T.time.last - 62; b.run(2);
+  assert.ok(g.outside(me)); assert.ok(me.hp < 100 && me.hp > 40, 'outside costs health: ' + me.hp); assert.ok(b.count('burnt') >= 3);
+  me.hurt(500, 0, 0, g.foes.find((q) => !q.dead).id); b.run(0.2);
+  assert.equal(me.alive, false); assert.equal(g.mySeat.place, 3); assert.equal(g.phase, 'fight');
+  b.run(4); assert.equal(me.alive, false); b.run(2);
+  const end = b.log.find((e) => e[0] === 'teamover')[1]; assert.equal(end.won, false); assert.equal(end.place, 3);
+});
+
+test('last one standing on three phones: everybody agrees who is out, and who won', () => {
+  const r = room(), a = r.phone('Ada'), b = r.phone('Bob'), c = r.phone('Cat'), d = r.phone('Dan'), all = [a, b, c];
+  r.run(0.3); a.app.open({ kind: 'last', size: 2, luck: 77 }); a.g.clock = 10; r.run(0.5); assert.equal(b.app.joinBattle(), 'in'); r.run(0.5); c.app.joinBattle(); r.run(0.8); still(a);
+  for (const p of all) { assert.equal(p.g.luck, 77); assert.deepEqual(p.g.zone, a.g.zone); }
+  r.run(9.5); for (const p of all) assert.equal(p.g.phase, 'fight');
+  const bot = a.g.seats.findIndex((s) => s.who === 'bot'), who = (n) => all.find((p) => p.g.mySeat.n === n);
+  for (const p of all) { p.me.x = p.g.zone.x; p.me.z = p.g.zone.z; }
+  a.g.seats[bot].f.safe = 0; a.g.hurtFoe(a.g.seats[bot].f, 500, { by: 'Ada' }); r.run(1);
+  for (const p of all) { assert.equal(p.g.seats[bot].out, true); assert.equal(p.g.seats[bot].place, 4); assert.equal(p.g.inGame().length, 3); }
+  /* Nobody can take the place of somebody who is out. */
+  assert.equal(d.app.net.battle().full, true); assert.equal(d.app.joinBattle(), 'full');
+  b.me.safe = 0; b.me.hurt(500, 0, 0, 'Cat'); r.run(1);
+  for (const p of all) { assert.equal(p.g.seats[b.g.mySeat.n].out, true); assert.equal(p.g.seats[b.g.mySeat.n].place, 3); assert.equal(p.g.phase, 'fight'); }
+  r.run(5); assert.equal(b.me.alive, false);
+  a.me.safe = 0; a.me.hurt(500, 0, 0, 'Cat'); r.run(1.5);
+  for (const p of all) { assert.equal(p.g.phase, 'over', p.link.id); assert.equal(p.app.ended.winner, p.g.seats[c.g.mySeat.n]); }
+  assert.deepEqual(all.map((p) => [p.app.ended.won, p.app.ended.place]), [[false, 2], [false, 3], [true, 1]]);
+  assert.ok(r.most < 1500, 'messages stay small: ' + r.most);
+});
+
+/* ================= Hide and seek ================= */
+
+test('hide and seek: the extra crates stand in the same places on every phone, and nobody is shut in', () => {
+  for (const world of CS.PLACES) for (const luck of [3, 8, 21, 55]) {
+    const { g } = battle({ kind: 'hide', size: 4, world, luck }), other = battle({ kind: 'hide', size: 4, world, luck, seed: 99 }).g, n = g.grid.n;
+    assert.deepEqual(g.things, other.things); assert.ok(g.things.length >= 24, world + ' ' + g.things.length); assert.ok(g.things.every((q) => CS.HIDES.includes(q.kind)));
+    assert.deepEqual(g.seats.map((s) => s.thing), other.seats.map((s) => s.thing));
+    const before = battle({ world, size: 3 }).g, flow = g.grid.flood(g.starts[0].x, g.starts[0].z, new Uint16Array(n * n)), old = before.grid.flood(g.starts[0].x, g.starts[0].z, new Uint16Array(n * n));
+    for (const s of g.spots.flatMap((q) => q.start)) assert.ok(flow[g.grid.at(s.z) * n + g.grid.at(s.x)] < 65535);
+    const free = (w) => w.reduce((k, v) => k + (v < 65535 ? 1 : 0), 0); assert.ok(free(flow) > free(old) * 0.8, world + ' stays open');
+  }
+});
+
+test('hide and seek: hiders look like things, seekers wait, and whoever is found helps to search', () => {
+  const b = calm(battle({ kind: 'hide', size: 2 })), { g, me } = b; g.pickSeekers = function () { this.turn(this.seats[1], true); };
+  b.run(0.1); assert.ok(me.thing); assert.equal(g.foes.length, 0); assert.equal(g.players.length, 4);
+  b.run(5.2); assert.equal(g.phase, 'fight'); assert.equal(g.seats[1].side, 1); assert.equal(g.foes.length, 1); assert.equal(g.foes[0].thing, undefined); assert.equal(g.foes[0].gun, 'pistol');
+  assert.ok(g.hiding > 15); assert.equal(g.uncaught().length, 3);
+  const was = g.mySeat.thing; assert.ok(g.swapThing()); assert.equal(g.mySeat.thing, (was + 1) % CS.HIDES.length); assert.equal(g.swapThing(), false, 'not at once'); b.run(0.4); assert.ok(g.swapThing(-1)); assert.equal(g.mySeat.thing, was);
+  assert.ok(!me.fire({ o: [0, 1.5, 0], d: [0, 0, -1] }), 'a crate has no gun'); assert.ok(me.tall < 0.7);
+  b.run(46); assert.equal(g.hiding, 0); assert.ok(b.count('pipe', (d) => d.mine) >= 1, 'they whistle');
+  me.x = 3; me.z = 3; me.hurt(500, 0, 0, g.foes[0].id); b.run(4);
+  assert.ok(me.alive); assert.equal(g.side, 1); assert.equal(me.thing, false); assert.equal(me.gun.id, 'pistol'); assert.equal(g.uncaught().length, 2); assert.equal(g.foes.length, 2); assert.ok(g.foes.every((f) => f.thing !== undefined));
+  /* You find the next one: the shot has to hit the thing, not a person who is not there. */
+  const f = g.foes[0], spot = g.things[0]; Object.assign(f, { x: 0, z: 0, vx: 0, vz: 0, up: 0, safe: 0 }); for (const s of g.solids) s.gone = true;
+  g.seats[f.seat].thing = f.thing = CS.HIDES.indexOf('hydrant');
+  const at = (y) => g.trace([0, y, 5], [0, 0, -1], { slack: 0, range: 20 }).hits.length;
+  assert.equal(at(0.5), 1); assert.equal(at(1.4), 0, 'nothing up there');
+  for (const s of g.solids) s.gone = false;
+  assert.ok(spot);
+});
+
+test('hide and seek: shooting at a real crate costs health, shooting a wall or a hider does not', () => {
+  const b = calm(battle({ kind: 'hide', size: 2 })), { g, me } = b; g.pickSeekers = function () { this.turn(this.mySeat, true); };
+  b.run(5.2); assert.ok(me.blind); assert.ok(!me.fire({ o: [0, 1.5, 0], d: [0, 0, -1] }), 'eyes shut'); b.run(20.2); assert.equal(me.blind, false);
+  const crate = g.solids.find((s) => s.extra && s.kind === 'crate'), shoot = (d) => { me.cool = 0; me.gun.ammo = 9; const e = [crate.x, 0.5, crate.z + crate.hd + 1.2]; me.x = e[0]; me.z = e[2]; me.fire({ o: e, d }); };
+  me.hp = 100; shoot([0, 0, -1]); assert.equal(me.hp, 100 - CS.HIDE.cost); assert.equal(b.count('fooled'), 1);
+  shoot([0, 1, 0]); assert.equal(b.count('fooled'), 1); b.run(12); assert.equal(me.hp, 100, 'you get better again');
+});
+
+test('hide and seek: bots hide and search, and it always ends', () => {
+  let left = 0, all = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const b = battle({ kind: 'hide', size: 2 + (seed % 3), seed, luck: seed * 9, world: CS.PLACES[seed % CS.PLACES.length], seat: 1 }), { g } = b;
+    for (let i = 0; i < 40 && g.phase !== 'over'; i++) b.run(5);
+    const end = b.log.find((e) => e[0] === 'teamover')[1]; left += end.left; all += g.seats.length - CS.seekersOf(g.size);
+    if (end.left) assert.equal(end.won, !g.side); else assert.equal(end.won, Boolean(g.mySeat.first));
+  }
+  assert.ok(left > all * 0.2 && left < all * 0.9, left + ' of ' + all + ' stayed hidden');
+});
+
+test('hide and seek on three phones: the same seekers, and the same crate where somebody hides', () => {
+  const r = room(), a = r.phone('Ada'), b = r.phone('Bob'), c = r.phone('Cat'), all = [a, b, c];
+  r.run(0.3); a.app.open({ kind: 'hide', size: 2, luck: 5 }); a.g.clock = 8; a.g.pickSeekers = function () { this.turn(this.seatOf('Bob'), true); }; r.run(0.5); b.app.joinBattle(); r.run(0.5); c.app.joinBattle(); r.run(0.8); still(a); r.run(8);
+  const n = (p) => p.g.mySeat.n; for (const p of all) { assert.deepEqual(p.g.things, a.g.things); assert.equal(p.g.seats[n(b)].side, 1); assert.ok(p.g.seats[n(b)].first); assert.equal(p.g.uncaught().length, 3); }
+  assert.ok(b.me.blind && !b.me.thing && c.me.thing); c.g.swapThing(3); c.me.x = 2; c.me.z = 5; r.run(1);
+  for (const p of [a, b]) { const f = p.g.seats[n(c)].f; assert.equal(f.thing, c.g.mySeat.thing); assert.ok(Math.hypot(f.x - 2, f.z - 5) < 0.2); }
+  assert.equal(a.g.seats[n(b)].f.thing, undefined, 'a seeker looks like a person');
+  const bot = a.g.seats.find((s) => s.who === 'bot'); for (const p of [b, c]) assert.equal(p.g.seats[bot.n].f.thing, bot.thing);
+  r.run(18); assert.equal(b.me.blind, false);
+  b.g.hurtFoe(b.g.seats[n(c)].f, 60, { by: 'Bob' }); r.run(0.2); b.g.hurtFoe(b.g.seats[n(c)].f, 60, { by: 'Bob' }); r.run(1);
+  for (const p of all) { assert.equal(p.g.seats[n(c)].side, 1); assert.equal(p.g.seats[n(c)].first, false); assert.equal(p.g.uncaught().length, 2); }
+  r.run(3); assert.ok(c.me.alive && !c.me.thing); assert.equal(c.me.gun.id, 'pistol'); assert.equal(b.g.seats[n(c)].f.ours, true); assert.equal(b.g.seats[n(c)].f.thing, undefined);
+  a.g.timeLeft = 1; r.run(2); for (const p of all) assert.equal(p.g.phase, 'over'); assert.deepEqual(all.map((p) => p.app.ended.won), [true, false, false]);
 });

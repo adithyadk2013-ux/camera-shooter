@@ -7,11 +7,13 @@
     partyLine() {
       const { game } = this, s = game.mySeat;
       if (!s) return '';
+      if (CS.TEAM.late(game.kind)) return this.lateLine();
       if (game.ladder) return `Gun ${game.levelOf(s) + 1} of ${game.goal}: ${CS.WEAPONS[game.armOf(s)].name}`;
       if (game.phase !== 'fight') return 'Somebody is about to turn';
       return s.side ? 'You are a zombie. Catch the others' : 'Do not get caught';
     },
     partyOver(r, aim, paid) {
+      if (CS.TEAM.late(this.game.kind)) { this.lateOver(r, aim, paid); return; }
       const { game, me, run, menu } = this, mine = game.mySeat || { n: -1, kills: 0, downs: 0 }, seat = (q) => ({ name: q.name, kills: q.kills, me: q === mine }), won = r.winner && r.winner.name;
       const facts = [...(game.ladder ? [['Takedowns', mine.kills]] : [['Caught', mine.side ? mine.kills : 0]]), ['Went down', run.downs || mine.downs], ...(game.ladder ? [['Aim', aim]] : []), ['Coins', '+' + paid.toLocaleString('en')]];
       if (game.ladder) {

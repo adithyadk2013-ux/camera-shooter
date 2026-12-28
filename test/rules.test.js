@@ -5,6 +5,8 @@ require('../web/js/data.js');
 require('../web/js/progress.js');
 require('../web/js/rules.js');
 require('../web/js/teams.js');
+require('../web/js/last.js');
+require('../web/js/hide.js');
 require('../web/js/controls.js');
 const CS = globalThis.CS;
 
