@@ -215,7 +215,7 @@ test('four offers a day: the same for everybody, cheaper, and each thing comes r
     assert.equal(s.length, 4); assert.equal(new Set(s.map((q) => q.id)).size, 4);
     for (const q of s) { const g = CS.good(q.id), o = CS.offerOf(g, d); seen.add(q.id); assert.ok(o.open && o.cut >= 1 && o.price < g.price && o.price > g.price * 0.45 && Number.isInteger(o.price), q.id); }
   }
-  for (const g of CS.GOODS.filter((q) => !q.season && q.road === undefined)) assert.ok(seen.has(g.id), g.id + ' is never on offer');
+  for (const g of CS.GOODS.filter((q) => !q.season && !q.secret && q.road === undefined)) assert.ok(seen.has(g.id), g.id + ' is never on offer');
   const only = CS.GOODS.filter((g) => g.daily);
   assert.ok(only.length >= 6 && only.some((g) => !CS.offerOf(g, day).open), 'some things are only there now and then');
   for (const g of CS.GOODS) if (!CS.salesOf(day).some((q) => q.id === g.id)) assert.equal(CS.offerOf(g, day).price, g.price);

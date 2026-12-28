@@ -166,7 +166,8 @@
   /* ================= sky ================= */
 
   /* Without air: black, full of stars, with the sun and the Earth in it. */
-  const spaceSky = (earth) => `
+  /* earth: where it is, and how big it looks. */
+  const spaceSky = ([ex, ey, ez, wide = 0.135]) => `
           vec3 a3 = abs(d);
           vec2 fc = a3.x > a3.y && a3.x > a3.z ? d.yz / a3.x : a3.y > a3.z ? d.xz / a3.y : d.xy / a3.z;
           c = top + mix(fogColor * 0.6, vec3(0.0), smoothstep(0.0, 0.2, d.y));
@@ -179,11 +180,11 @@
           }
           float near = dot(d, fogSunDir);
           c += (vec3(9.0, 8.6, 7.8) * smoothstep(0.99935, 0.9996, near) + vec3(1.0, 0.93, 0.8) * (pow(max(near, 0.0), 900.0) * 0.9 + pow(max(near, 0.0), 60.0) * 0.1)) * moon;
-          vec3 E = normalize(vec3(${earth.map((v) => v.toFixed(3)).join(', ')})), U = normalize(cross(vec3(0.0, 1.0, 0.0), E)), V = cross(E, U), L = moon > 0.5 ? fogSunDir : -E;
-          vec2 q = vec2(dot(d, U), dot(d, V)) / 0.135;
-          float rr = length(q);
+          vec3 E = normalize(vec3(${[ex, ey, ez].map((v) => v.toFixed(3)).join(', ')})), U = normalize(cross(vec3(0.0, 1.0, 0.0), E)), V = cross(E, U), L = moon > 0.5 ? fogSunDir : -E;
+          vec2 q = vec2(dot(d, U), dot(d, V)) / ${wide.toFixed(3)};
+          float rr = length(q), rim = max(fwidth(rr), 0.002);
           if (dot(d, E) > 0.0) {
-            c = mix(c, vec3(0.0), smoothstep(1.02, 0.99, rr));
+            c = mix(c, vec3(0.0), smoothstep(1.0 + rim, 1.0 - rim, rr));
             if (rr < 1.0) {
               vec3 n = q.x * U + q.y * V - sqrt(1.0 - rr * rr) * E;
               float lit = clamp(dot(n, L) * 1.25 + 0.08, 0.0, 1.0);
@@ -193,7 +194,7 @@
               ball = mix(ball, vec3(0.86), smoothstep(0.5, 0.68, cloud) * 0.9);
               ball = mix(ball, vec3(0.8, 0.86, 0.92), smoothstep(0.86, 0.95, abs(q.y)));
               ball += vec3(0.1, 0.28, 0.62) * pow(rr, 6.0) * 0.8;
-              c = mix(c, ball * lit * 1.5, smoothstep(1.0, 0.985, rr));
+              c = mix(c, ball * lit * 1.5, smoothstep(1.0, 1.0 - rim * 1.5, rr));
             }
             c += vec3(0.12, 0.34, 0.85) * exp(-max(rr - 1.0, 0.0) * 13.0) * step(1.0, rr) * 0.55 * clamp(dot(q.x * U + q.y * V, L) + 0.55, 0.0, 1.0);
           }`;
@@ -517,7 +518,7 @@
       this.fog = scene.fog = new T.FogExp2(0x000000, 0);
       this.top = new T.Color();
       this.barrels = new Map();
-      this.stuff = CS.surface({ scale: 0.9, snow: this.look.snow && !this.real });
+      this.stuff = CS.surface({ scale: 0.9, bump: this.look.bump || 1, snow: this.look.snow && !this.real });
       const near = new CS.Sculpt(), solids = game.solids;
       game.props.forEach((p, n) => {
         if (p.kind !== 'barrel') { CS.addProp(near, p); return; }

@@ -108,7 +108,7 @@
       /* The maps, each with its picture. Your own room is one of them where there is a camera. */
       const maps = $('maplist');
       for (const id of [...CS.PLACES, 'camera']) {
-        const m = CS.MAPS[id] || { name: 'Your room', line: 'They come at you through the camera.' }, b = make('button', {}, id === 'camera' ? make('i', {}, icon(CAMERA)) : make('img', { src: `maps/${id}.jpg`, alt: '', loading: 'lazy' }), make('b', { textContent: m.name }), make('span', { textContent: m.line }));
+        const m = id === 'camera' ? { name: 'Your room', line: 'They come at you through the camera.' } : CS.MAPS[id], b = make('button', {}, id === 'camera' ? make('i', {}, icon(CAMERA)) : make('img', { src: `maps/${id}.jpg`, alt: '', loading: 'lazy' }), make('b', { textContent: m.name }), make('span', { textContent: m.line }));
         b.dataset.v = id; b.setAttribute('role', 'radio'); maps.append(b);
       }
       this.makerStart();
@@ -471,7 +471,7 @@
     /* One thing in the shop. */
     card(g, day = CS.today()) {
       const { app } = this, { set } = app, coins = app.coins, { cut, price } = CS.offerOf(g, day), tier = CS.TIERS[g.tier], emote = g.kind === 'emote', worn = CS.WORN.includes(g.kind), film = emote || g.kind === 'win';
-      const w = CS.WEAPONS[g.id], own = set.own.includes(g.id) || set.given.includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : worn ? set[g.kind] === g.id : true, short = price - coins;
+      const w = CS.WEAPONS[g.id], own = CS.owned(set).includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : worn ? set[g.kind] === g.id : true, short = price - coins;
       const go = make('button', { className: own ? '' : short > 0 ? 'short' : 'main' });
       if (own) { go.textContent = emote ? 'Yours' : g.kind === 'gear' ? 'Yours, always on' : on ? (g.kind === 'win' ? 'Switch off' : g.kind === 'paint' || worn ? 'Take off' : w ? 'You carry it' : 'Wearing it') : w || g.kind === 'win' ? 'Use it' : 'Put it on'; go.disabled = emote || g.kind === 'gear' || (on && g.kind !== 'paint' && !worn); }
       else if (this.asking === g.id) go.append(short > 0 ? `You need ${short.toLocaleString('en')} more` : 'Tap again to buy');
@@ -542,7 +542,7 @@
       $('jobcoins').replaceChildren(cash(this.app.coins));
       guns.hidden = job !== 'unlock'; box.hidden = job === 'unlock' || job === 'awards'; box.classList.toggle('today', job === 'today'); ul.hidden = dl.hidden = job !== 'awards';
       const left = this.dayLeft();
-      $('jobnote').textContent = job === 'today' ? `Three new missions every day, and ${CS.DAY_BONUS} more coins if you finish all three. The next ones come in ${left}.` : job === 'unlock' ? 'Finish all the missions of a gun and it is yours to keep, in every game mode.' : job === 'awards' ? `${CS.awardsIn(got)} of ${CS.AWARDS.length} awards. Each one gives you 100 coins.` : 'Each one pays coins the moment you finish it.';
+      $('jobnote').textContent = job === 'today' ? `Three new missions every day, and ${CS.DAY_BONUS} more coins if you finish all three. The next ones come in ${left}.` : job === 'unlock' ? 'Finish all the missions of a gun and it is yours to keep, in every game mode.' : job === 'secret' ? 'Every map hides a small golden camera. Shoot it when you play waves, and a secret door opens in the ground. Here is where to look.' : job === 'awards' ? `${CS.awardsIn(got)} of ${CS.AWARDS.length} awards. Each one gives you 100 coins.` : 'Each one pays coins the moment you finish it.';
       if (job === 'unlock') for (const id of CS.EARNED) {
         const w = CS.WEAPONS[id], list = CS.progressOf(id, save), left = list.filter((m) => !m.done).length, jobs = make('ul'), gift = left && save.given.includes(id);
         for (const m of list) {

@@ -725,9 +725,9 @@ test('there are over 200 new missions, each can be done, and none ever pays less
   const extra = CS.ROWS.reduce((n, r) => n + r.ns.length, 0);
   assert.ok(extra >= 200, extra + ' missions');
   assert.equal(new Set(CS.ROWS.map((r) => r.id)).size, CS.ROWS.length);
-  const counted = new Set([...CS.COUNTED, ...CS.TALLY, 'kills', 'duels', 'games', 'wave', 'awards', 'owned', 'parts']);
+  const counted = new Set([...CS.COUNTED, ...CS.TALLY, 'kills', 'duels', 'games', 'wave', 'awards', 'owned', 'parts', 'secrets']);
   for (const r of CS.ROWS) {
-    assert.ok(counted.has(r.k), r.k); assert.equal(r.ns.length, r.coins.length, r.id); assert.ok(r.text.includes('{n}'), r.id);
+    assert.ok(counted.has(r.k), r.k); assert.equal(r.ns.length, r.coins.length, r.id); assert.ok(r.hint || r.text.includes('{n}'), r.id);
     for (let i = 1; i < r.ns.length; i++) { assert.ok(r.ns[i] > r.ns[i - 1], r.id); assert.ok(r.coins[i] >= r.coins[i - 1], r.id); }
   }
   for (const k of CS.COUNTED.filter((q) => !['bonus', 'rushbest', 'nyear', 'gave'].includes(q))) assert.ok(CS.ROWS.some((r) => r.k === k), k + ' is counted for nothing');

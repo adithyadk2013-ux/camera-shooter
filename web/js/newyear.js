@@ -61,7 +61,7 @@
         CS.season = on;
         document.body.classList.toggle('party', Boolean(on));
         if (!this.view) return;
-        document.body.classList.toggle('dark', Boolean(on) || ['neon', 'moon'].includes(CS.baseOf(this.view.kind)));
+        document.body.classList.toggle('dark', Boolean(on) || ['neon', 'moon', 'deep', 'orbit'].includes(CS.baseOf(this.view.kind)));
         const { world } = this.view; if (!world.real) { const m = world.mood; world.mood = ''; world.setMood(m === 'party' ? 'day' : m); }
         if (this.menu.at === 'shop') this.menu.shop();
       }

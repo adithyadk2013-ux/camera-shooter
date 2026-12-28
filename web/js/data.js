@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '3.3.0';
+  CS.VERSION = '3.4.0';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);

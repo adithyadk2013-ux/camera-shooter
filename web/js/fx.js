@@ -443,6 +443,8 @@
       if (kind === 'rock') { k.with({ color: '#5a4e42', rough: 0.95 }, () => k.loft([[-0.42, 0.16, 0.2], [-0.2, 0.42, 0.36], [0.12, 0.46, 0.44], [0.34, 0.3, 0.32], [0.44, 0.1, 0.1]], { seg: 7, flat: true })); for (let i = 0; i < 4; i++) k.tube([[0.2, 0.1 * i - 0.1, 0.2], [0.5, 0.16 * i - 0.2, 0.5]], 0.018, { color: '#6d3a20', rough: 0.8, seg: 4 }); }
       if (kind === 'bomb') { k.ball(0.26, { color: '#1c1d21', rough: 0.35, metal: 0.6, seg: 18, rows: 12 }); k.can(0.09, 0.1, 0.09, { at: [0, 0.26, 0], seg: 12, color: '#33353a', metal: 0.6, rough: 0.4 }); k.tube([[0, 0.29, 0], [0.03, 0.38, 0], [0.1, 0.42, 0.03]], 0.016, { color: '#c9b27a', seg: 5 }); for (const s of [1, -1]) { k.ball([0.075, 0.07, 0.02], { at: [0, 0.03, s * 0.245], color: '#e8e2cf', seg: 10, rows: 5 }); k.box(0.07, 0.04, 0.02, { at: [0, -0.05, s * 0.243], bevel: 0.006, color: '#e8e2cf' }); for (const e of [1, -1]) k.ball([0.02, 0.022, 0.01], { at: [e * 0.028, 0.03, s * 0.266], color: '#1c1d21', seg: 6, rows: 4 }); } }
       if (kind === 'pie') { k.loft([[-0.09, 0.2, 0.2], [0.02, 0.29, 0.29], [0.05, 0.3, 0.3]], { seg: 20, color: '#c98a4a', rough: 0.9 }); k.can(0.27, 0.27, 0.04, { at: [0, 0.05, 0], seg: 20, color: '#fff6ee' }); for (let i = 0; i < 9; i++) k.ball([0.07, 0.06, 0.07], { at: [Math.sin(i * 0.785) * 0.2 * (i < 8 ? 1 : 0), 0.09, Math.cos(i * 0.785) * 0.2 * (i < 8 ? 1 : 0)], color: '#fff6ee', rough: 0.7, seg: 9, rows: 5 }); k.ball(0.055, { at: [0, 0.17, 0], color: '#e0203a', rough: 0.12, seg: 10, rows: 7 }); }
+      /* An open book that flies with its covers for wings. */
+      if (kind.startsWith('book')) { const c = ['#8c1f2a', '#1f4f8c', '#2c6b3a', '#6a3a8c'][+kind[4]]; for (const s of [1, -1]) k.place({ rot: [0, 0, s * 0.42] }, () => { k.box(0.34, 0.022, 0.46, { at: [s * 0.18, 0, 0], color: c, rough: 0.6, bevel: 0.006 }); k.box(0.31, 0.05, 0.42, { at: [s * 0.165, 0.035, 0], color: '#f2ead2', rough: 0.95, bevel: 0.012 }); for (let i = 0; i < 6; i++) k.box(0.22, 0.004, 0.012, { at: [s * 0.17, 0.062, -0.15 + i * 0.058], color: '#5a5048', bevel: 0.001 }); }); k.box(0.05, 0.03, 0.47, { at: [0, -0.01, 0], color: '#d8b45a', metal: 0.4, rough: 0.4, bevel: 0.006 }); }
       if (kind === 'meteor') { const r = CS.random(4); k.loft([[-0.4, 0.14, 0.16], [-0.2, 0.36, 0.33], [0.1, 0.4, 0.38], [0.3, 0.26, 0.28], [0.4, 0.08, 0.08]], { seg: 8, flat: true, color: '#2a2422', rough: 1 }); for (let i = 0; i < 7; i++) { const a = i * 0.9; k.ball([0.13, 0.11, 0.13], { at: [Math.sin(a) * 0.29, (r() - 0.5) * 0.5, Math.cos(a) * 0.29], color: '#ff4a0a', glow: 2.2, seg: 6, rows: 4 }); } }
       if (kind.startsWith('gum')) { const c = ['#ff3f8a', '#35b4ff', '#ffc22a'][+kind[3]]; k.ball(0.42, { color: c, rough: 0.08, glow: 0.2, seg: 24, rows: 14 }); k.loft([[-0.06, 0.419, 0.419], [0.06, 0.419, 0.419]], { seg: 24, open: true, color: '#fff6f8', rough: 0.1 }); }
       if (kind === 'snowball') k.ball(0.34, { color: '#e9f1f6', rough: 0.95, seg: 9, rows: 7 });
@@ -482,6 +484,12 @@
           continue;
         }
         if (b.kind === 'bomb') { const m = this.thing(b, 'bomb'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 4; m.rotation.z += dt * 2.4; this.glow(b.x, b.y + 0.32, b.z, 0.5, [2.6, 1.3, 0.3], 1); this.lit.add({ x: b.x, y: b.y + 0.32, z: b.z, vx: rand(-0.8, 0.8), vy: rand(0, 1.2), vz: rand(-0.8, 0.8), life: 0.3, size: 0.05, r: 2.6, g: 1.4, b: 0.3, a: 1 }); this.landing(b, 3, game); continue; }
+        if (b.kind === 'book') {
+          const m = this.thing(b, 'book' + (b.id % 4)); m.position.set(b.x, b.y + Math.sin(this.time * 9 + b.id) * 0.06, b.z); m.rotation.order = 'YXZ'; m.rotation.set(0.35 + Math.sin(this.time * 13 + b.id) * 0.3, Math.atan2(b.vx, b.vz), Math.sin(this.time * 7 + b.id) * 0.25);
+          this.glow(b.x, b.y, b.z, 1, [0.7, 0.3, 1.4], 0.55);
+          if (Math.random() < 0.6) this.lit.add({ x: b.x + rand(-0.2, 0.2), y: b.y, z: b.z + rand(-0.2, 0.2), vx: rand(-0.2, 0.2), vy: rand(-0.4, 0.2), vz: rand(-0.2, 0.2), life: 0.6, size: 0.05, r: 1.2, g: 0.7, b: 2.2, a: 0.9 });
+          continue;
+        }
         if (b.kind === 'pie') { const m = this.thing(b, 'pie'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 5; m.rotation.y += dt * 7; continue; }
         if (b.kind === 'meteor') {
           const m = this.thing(b, 'meteor'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 6; m.rotation.z += dt * 4;
@@ -617,6 +625,20 @@
       }
     }
     /* Warns where a slam is about to land. */
+    /* Water that runs round and round, and in to the middle. k: how strong. */
+    whirl(f, far, k, t) {
+      const y = f.up + 0.08, n = Math.round(64 * this.many) + 20;
+      for (let i = 0; i < n; i++) {
+        const u = (i * 0.618 + t * (0.22 + k * 0.3)) % 1, r = 0.5 + (far - 0.5) * (1 - u) ** 1.25, a = i * 2.4 - u * 7 - t * 1.4, on = Math.min(1, u * 5) * k;
+        this.lit.add({ x: f.x + Math.sin(a) * r, y: y + (i % 4) * 0.1 * (1 - r / far), z: f.z + Math.cos(a) * r, lx: Math.cos(a) * (0.35 + 0.05 * r), ly: 0, lz: -Math.sin(a) * (0.35 + 0.05 * r), size: 0.035 + (i % 3) * 0.02, r: 0.25, g: 1.2, b: 1.6, a: 0.75 * on, life: 0, cell: CELL.line, spin: 0 });
+      }
+      if (Math.random() < 0.7 * k) { const a = Math.random() * 6.283, r = rand(0.6, 3); this.puff(f.x + Math.sin(a) * r, f.up + 0.2, f.z + Math.cos(a) * r, [Math.cos(a) * 1.2, 0.6, -Math.sin(a) * 1.2], 1, [0.6, 0.78, 0.84], 0.3, 0.22, 0.8); }
+    }
+    /* One frame of a beam of light, for beams that stay on. */
+    ray(from, to, wide, color, a = 1) {
+      const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+      for (const [size, q, c] of [[wide * 3.2, 0.32, color], [wide, 1, [Math.min(3.4, color[0] + 1.3), Math.min(3.4, color[1] + 1.3), Math.min(3.4, color[2] + 1.3)]]]) this.lit.add({ x: from[0] + d[0] / 2, y: from[1] + d[1] / 2, z: from[2] + d[2] / 2, lx: d[0], ly: d[1], lz: d[2], size, r: c[0], g: c[1], b: c[2], a: a * q, life: 0, cell: CELL.line, spin: 0 });
+    }
     warn(foe, radius, k) { for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283; this.dot(foe.x + Math.sin(a) * radius * k, (foe.y || 0) + 0.05, foe.z + Math.cos(a) * radius * k, 0.09, [2, 0.35, 0.12], 0.5 * k); } }
 
     /* Call last, once everything for this frame has been added. */

@@ -13,14 +13,16 @@
   const LEAP = 6, FALL = 14, STEP = 0.35, HEAD = 1.5;
   /* What a boss does from afar: at is the moment it lets go, takes is the whole move. */
   const TRICKS = { rocks: { at: 0.95, takes: 1.7 }, snow: { at: 0.95, takes: 1.8 }, curse: { at: 0.95, takes: 1.9 }, laser: { at: 1.05, till: 2.05, takes: 2.6 }, leap: { at: 0.75, till: 1.6, takes: 2.6, slam: 4.4, dmg: 34 }, quake: { at: 0.95, takes: 1.9, dmg: 24, far: 15, fast: 9 },
-    bombs: { at: 0.95, takes: 1.9 }, pies: { at: 0.95, takes: 1.8 }, meteor: { at: 0.9, till: 2.3, takes: 3 }, charge: { at: 1, till: 2.2, takes: 3, fast: 10, dmg: 32, reach: 1.05 }, roll: { at: 0.95, takes: 1.9 } };
+    bombs: { at: 0.95, takes: 1.9 }, pies: { at: 0.95, takes: 1.8 }, meteor: { at: 0.9, till: 2.3, takes: 3 }, charge: { at: 1, till: 2.2, takes: 3, fast: 10, dmg: 32, reach: 1.05 }, roll: { at: 0.95, takes: 1.9 },
+    whirl: { at: 0.9, till: 3, takes: 3.7, far: 11, pull: 4.3, slam: 3.2, dmg: 30 }, flash: { at: 1.5, takes: 2.3, dmg: 14, far: 30 }, books: { at: 0.95, takes: 2 }, spin: { at: 1, till: 4, takes: 4.7, dmg: 16, far: 10, fast: 1.3, arms: 2, high: 0.5 } };
   CS.TRICKS = TRICKS;
   /* How things fly. g: how heavy, hits: it hurts whoever it touches on the way, burst: how close you have to be
      when it comes down, share: how much of the damage that does, low: how far its underside is below its middle,
-     hop: it bounces off the ground.                                                                           */
+     hop: it bounces off the ground, seek: it turns after you, and by how much a second.                        */
   const FLY = {
     rock: { g: 1, burst: 2.7 }, snow: { g: 1, burst: 2.1 }, spit: { g: 1, hits: 0.42, burst: 1.3, share: 0.6 }, orb: { hits: 0.42 }, plasma: { hits: 0.42 }, laser: { hits: 0.32 },
     bomb: { g: 1, burst: 3.2, low: 0.2 }, pie: { g: 0.7, hits: 0.5, burst: 1.1, share: 0.7 }, meteor: { burst: 2.5 }, gum: { g: 1.1, hits: 0.62, low: 0.42, hop: 0.55 },
+    book: { hits: 0.42, seek: 1.75 },
   };
   CS.FLY = FLY;
   /* Hot ground: how much it hurts, and how often. */
@@ -776,7 +778,7 @@
       }
       else this.follow(f, dt);
       this.setHeight(f);
-      if (f.kind === 'boss' && f.state === 'throw') this.comeDown(f, def);
+      if (f.kind === 'boss' && f.state === 'throw') this.comeDown(f, def, dt);
       /* The blow lands partway through the swing, and only if you are still there. */
       if (f.state === 'attack' && !f.done && f.t >= def.windup) { f.done = true; this.strike(f, def); }
       if (def.mends && f.state === 'charge' && !f.done && f.t >= def.charge) { f.done = true; this.mend(f, def); }
@@ -798,7 +800,7 @@
       if (this.core) return this.baseTarget(f);
       let best = null, low = FAR;
       for (const p of this.players) {
-        if (!p.alive) continue;
+        if (!p.alive || p.away) continue;
         let d = Math.hypot(p.x - f.x, p.z - f.z);
         if (p.id === f.goal) d *= 0.8;
         if (d < low) { low = d; best = p; }
@@ -1000,7 +1002,7 @@
     /* Only on the phone that runs the enemies. */
     trick(f, def, p, dist, aim, dt) {
       const kind = this.trickOf(f), q = TRICKS[kind], now = !f.done && f.t >= q.at;
-      if (!((kind === 'leap' || kind === 'charge') && f.t > q.at) && kind !== 'quake') this.face(f, aim, kind === 'laser' ? 1.6 : 2, dt);
+      if (!(['leap', 'charge', 'spin'].includes(kind) && f.t > q.at) && kind !== 'quake') this.face(f, aim, kind === 'laser' ? 1.6 : 2, dt);
       if (now) f.done = true;
       if (now && kind === 'rocks') this.lob(f, p, dist);
       /* One at you, one where you are going, and one beside you. */
@@ -1023,6 +1025,7 @@
       }
       if (now && kind === 'pies') for (let i = -2; i <= 2; i++) { const a = i * 0.17, dx = p.x - f.x, dz = p.z - f.z; this.lob(f, p, dist, { kind: 'pie', dmg: 11, x: f.x + dx * Math.cos(a) + dz * Math.sin(a), z: f.z - dx * Math.sin(a) + dz * Math.cos(a) }); }
       if (now && kind === 'roll') for (let i = -2; i <= 2; i++) this.shootBolt(f, p, 'gum', 7.5, 18, 1.6, i * 0.24);
+      if (now && kind === 'books') for (const a of [-1, -0.4, 0.4, 1]) this.shootBolt(f, p, 'book', 6.1, 13, 2.2, a);
       /* The first one right where you are, the others around you. */
       if (kind === 'meteor') {
         if (now) { f.zap = 0; f.shots = 0; }
@@ -1065,7 +1068,7 @@
       this.addBolt({ id: this.nextId++, kind, x: from[0], y: from[1], z: from[2], vx: ((Math.sin(a) * flat) / len) * fast, vy: ((p.y + 1.05 - from[1]) / len) * fast, vz: ((Math.cos(a) * flat) / len) * fast, dmg }, true);
     }
     /* On every phone, for its own player: a leap that lands, and a blow that sends a ring over the ground. */
-    comeDown(f, def) {
+    comeDown(f, def, dt) {
       const kind = this.trickOf(f), q = TRICKS[kind];
       if (kind === 'charge') {
         const me = this.me;
@@ -1074,10 +1077,59 @@
         me.hurt(q.dmg, f.x, f.z);
         return;
       }
+      if (kind === 'whirl') { this.whirl(f, q); return; }
+      if (kind === 'spin') { this.sweep(f, q, dt); return; }
       if (f.fell || f.t < (kind === 'leap' ? q.till : q.at) || f.t > q.takes) return;
       f.fell = true;
       if (kind === 'leap') this.strike(f, { ...def, slam: q.slam, dmg: q.dmg });
       if (kind === 'quake') { this.rings.push({ x: f.x, y: f.up, z: f.z, r: 1.2 }); this.emit('quake', { foe: f }); }
+      if (kind === 'flash') this.flash(f, q);
+    }
+    /* Tells the screen, once for every time he does it. */
+    once(f, q, name) { if (f.t >= q.at && f.told !== f.n) { f.told = f.n; this.emit(name, { foe: f }); } }
+    /* A whirlpool around him. Walking away only just holds it, running gets you out. */
+    whirl(f, q) {
+      const me = this.me, dx = me ? f.x - me.x : 0, dz = me ? f.z - me.z : 0, d = Math.hypot(dx, dz) || 1;
+      this.once(f, q, 'whirl');
+      if (!me || !me.alive || f.t < q.at) return;
+      if (f.t < q.till) { if (d < q.far && Math.abs(me.y - f.up) < 2.2) { const v = q.pull * (1 - (0.5 * d) / q.far); me.tug = { x: ((dx + dz * 0.4) / d) * v, z: ((dz - dx * 0.4) / d) * v }; } return; }
+      if (f.fell) return;
+      f.fell = true;
+      this.emit('whirled', { foe: f });
+      if (d < q.slam && Math.abs(me.y - f.up) < 2.2) me.hurt(q.dmg, f.x, f.z);
+    }
+    /* His lamp goes off. Who looks at it sees nothing for a while; who looks away or stands behind something is fine. */
+    flash(f, q) {
+      const me = this.me, o = [f.x, f.up + 2.9, f.z];
+      this.emit('flash', { foe: f });
+      if (!me || !me.alive) return;
+      const to = [me.x - o[0], me.eye - o[1], me.z - o[2]], d = Math.hypot(...to), face = (Math.sin(me.yaw) * to[0] + Math.cos(me.yaw) * to[2]) / (Math.hypot(to[0], to[2]) || 1);
+      if (d > q.far || face < 0.45 || this.rayWorld(o, to.map((v) => v / d), d - 0.4)) return;
+      me.hurt(q.dmg, f.x, f.z);
+      this.emit('dazzled', { by: f });
+    }
+    /* Beams that turn like the hands of a clock, knee high. They end where the first wall is. */
+    beams(f, q = TRICKS.spin, t = f.t) {
+      const list = [], y = f.up + q.high;
+      for (let i = 0; i < q.arms; i++) {
+        const a = f.yaw + Math.PI / 2 + (i * 6.283) / q.arms + clamp(t - q.at, 0, q.till - q.at) * q.fast, d = [Math.sin(a), 0, Math.cos(a)], wall = this.rayWorld([f.x, y, f.z], d, q.far);
+        list.push({ a, d, y, len: wall ? wall.t : q.far });
+      }
+      return list;
+    }
+    sweep(f, q, dt) {
+      const me = this.me;
+      this.once(f, q, 'sweep');
+      f.singe = (f.singe || 0) - dt;
+      if (f.t < q.at || f.t > q.till || !me || !me.alive || f.singe > 0 || me.y - f.up > q.high - 0.05 || me.y - f.up < -1.2) return;
+      const dx = me.x - f.x, dz = me.z - f.z;
+      for (const b of this.beams(f, q)) {
+        const go = dx * b.d[0] + dz * b.d[2], off = Math.abs(dx * b.d[2] - dz * b.d[0]);
+        if (go < 0.6 || go > b.len + 0.3 || off > 0.4) continue;
+        f.singe = 0.9;
+        me.hurt(q.dmg, f.x, f.z);
+        return;
+      }
     }
     stepRings(dt) {
       const me = this.me, q = TRICKS.quake;
@@ -1209,6 +1261,7 @@
       const me = this.me;
       for (const b of this.bolts) {
         const way = FLY[b.kind] || FLY.plasma, o = [b.x, b.y - (way.low || 0), b.z];
+        if (way.seek) this.seek(b, way.seek * dt);
         if (way.g) b.vy -= GRAVITY * way.g * dt;
         const v = [b.vx * dt, b.vy * dt, b.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len];
         const wall = this.rayWorld(o, d, len), end = wall ? wall.t : len;
@@ -1235,6 +1288,15 @@
       this.bolts = this.bolts.filter((b) => b.life > 0);
     }
 
+    /* It turns towards whoever is nearest, but not very fast, and not for ever. */
+    seek(b, most) {
+      let p = null, low = 16;
+      if ((b.age = (b.age || 0) + 1) < 2 || b.life < 1.2) return;
+      for (const q of this.players) if (q.alive) { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d < low) { low = d; p = q; } }
+      if (!p || low < 0.9) return;
+      const v = Math.hypot(b.vx, b.vy, b.vz) || 1, flat = Math.hypot(b.vx, b.vz), turn = clamp(wrap(Math.atan2(p.x - b.x, p.z - b.z) - Math.atan2(b.vx, b.vz)), -most, most), a = Math.atan2(b.vx, b.vz) + turn, up = clamp(((p.y + 1 - b.y) / low) * v, -v * 0.6, v * 0.6);
+      b.vx = Math.sin(a) * flat; b.vz = Math.cos(a) * flat; b.vy = damp(b.vy, up, 2.2, most);
+    }
     /* Works out the throw that lands a grenade on a chosen spot. */
     /* How something has to leave your hand to come down there. */
     lobbed(o, to) {
@@ -1664,6 +1726,7 @@
         mx -= s * go;
         mz -= c * go;
       }
+      if (this.tug) { mx += this.tug.x * dt; mz += this.tug.z * dt; this.tug = null; }
       if (this.zip) mx = mz = 0;
       const far = Math.hypot(mx, mz), cuts = Math.max(1, Math.ceil(far / 0.2)), x0 = this.x, z0 = this.z;
       for (let i = 0; i < cuts && !this.zip; i++) { this.x += mx / cuts; this.z += mz / cuts; this.game.slide(this, 0.36, this.y); }
@@ -2082,7 +2145,7 @@
     heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
     /* by: who did it, for the score of a team battle. */
     hurt(dmg, x, z, by) {
-      if (!this.alive || this.safe > 0 || this.game.phase === 'over' || this.game.mode === 'range' || (this.game.mode !== 'survival' && this.game.phase !== 'fight')) return;
+      if (!this.alive || this.away || this.safe > 0 || this.game.phase === 'over' || this.game.mode === 'range' || (this.game.mode !== 'survival' && this.game.phase !== 'fight')) return;
       if (by) this.hitBy = { by, at: this.game.time };
       this.calm();
       dmg = Math.max(1, Math.round(dmg * (this.game.mode === 'survival' ? CS.LEVELS[this.game.level].dmg : 1)));

@@ -335,6 +335,7 @@
     arena: { eyes: [1.7, 0.4, 0.12], core: [1.7, 0.6, 0.12] }, station: { eyes: [0.15, 0.45, 0.7], core: [0.12, 0.42, 0.75] }, desert: { eyes: [0.18, 0.7, 0.16], core: [0.18, 0.7, 0.14] },
     neon: { eyes: [1.4, 0.2, 0.9], core: [0.12, 0.8, 1.1] }, moon: { eyes: [0.9, 1, 0.2], core: [0.8, 0.25, 1.3] }, jungle: { eyes: [0.8, 0.62, 0.12], core: [0.8, 0.62, 0.12] },
     ship: { eyes: [0.2, 0.9, 0.25], core: [0.2, 0.85, 0.24] }, park: { eyes: [1, 0.8, 0.15], core: [1.3, 0.25, 0.9] }, volcano: { eyes: [1.7, 0.7, 0.1], core: [1.9, 0.6, 0.06] }, castle: { eyes: [0.7, 0.3, 1.4], core: [0.7, 0.25, 1.4] }, candy: { eyes: [0.9, 0.8, 0.4], core: [1.2, 0.95, 0.15] },
+    deep: { eyes: [1.6, 0.9, 0.12], core: [0.12, 0.9, 1] }, mall: { eyes: [1.5, 0.25, 0.15], core: [0.2, 0.4, 1.4] }, school: { eyes: [0.4, 1.2, 0.5], core: [0.75, 0.3, 1.3] }, orbit: { eyes: [1.3, 0.3, 1.2], core: [1.3, 0.3, 0.9] },
   };
   const MAKE = {
     zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: (n) => (n ? CS.BIG[CS.PLACES[n]]() : heavy(0, true)), drone: (n) => drone(n % 3), human: (n) => (n % CS.BARE === CS.TEAM.zed ? CS.CREW.caught() : human(n % CS.BARE, n >= CS.BARE)),
@@ -437,7 +438,7 @@
     /* Spine, head and arms. */
     let bend = big ? 0.2 : run ? 0.78 : man ? lerp(0.08, -0.62, low) : 0.25, twist = swing * (big ? 0.12 : 0.1) * go, tilt = big ? -swing * 0.05 * go : run ? 0 : Math.sin(ph * 0.5 + seed) * 0.08;
     let nod = -bend * 0.75 + idle * 0.05, look = Math.sin(t * 0.8 + seed * 3) * 0.12;
-    let aL, aR, fL, fR, oL = 0.08, oR = -0.08, jaw = 0.1 + Math.max(0, Math.sin(t * 2.2 + seed * 5)) * 0.15;
+    let round = 0, aL, aR, fL, fR, oL = 0.08, oR = -0.08, jaw = 0.1 + Math.max(0, Math.sin(t * 2.2 + seed * 5)) * 0.15;
     if (big) { aL = swing * 0.45 * go - 0.12; aR = -swing * 0.45 * go - 0.12; fL = fR = -0.42; oL = 0.2; oR = -0.2; }
     else if (crawl) { bend = 0.96; nod = -0.62 + idle * 0.05; aL = swing * 0.5 * go - bend - 0.12; aR = -swing * 0.5 * go - bend - 0.12; fL = fR = -0.12; oL = 0.2; oR = -0.2; }
     else if (f.kind === 'spitter') { bend = 0.2; nod = -0.05 + idle * 0.05; aL = swing * 0.3 * go - 0.3; aR = -swing * 0.3 * go - 0.3; fL = fR = -0.25; oL = 0.24; oR = -0.24; }
@@ -472,7 +473,7 @@
     if (f.kind === 'spitter' && f.state === 'move' && f.next > def.pause * 0.92) { const k = clamp((f.next / def.pause - 0.92) / 0.4, 0, 1); bend += 0.4 * k; jaw = 0.9; }
     if (crawl && f.state === 'charge') { const k = ease(clamp(f.t / def.charge, 0, 1)); aL += 1.1 * k; aR += 1.1 * k; b.legL.rotation.x -= 0.45 * k; b.legR.rotation.x -= 0.45 * k; b.shinL.rotation.x += 0.65 * k; b.shinR.rotation.x += 0.65 * k; nod -= 0.3 * k; jaw = 0.6 * k; }
     if (crawl && f.state === 'throw') { bend = 0.7; nod = -0.55; aL = -2.3; aR = -2.45; fL = fR = -0.15; oL = 0.25; oR = -0.25; jaw = 0.8; set(b.legL, 0.35, 0, 0.12); set(b.legR, 0.1, 0, -0.12); b.shinL.rotation.x = 0.5; b.shinR.rotation.x = 0.9; }
-    else if (f.state === 'throw' && ['curse', 'laser', 'leap', 'quake', 'meteor', 'charge'].includes(f.trick)) {
+    else if (f.state === 'throw' && ['curse', 'laser', 'leap', 'quake', 'meteor', 'charge', 'whirl', 'flash', 'books', 'spin'].includes(f.trick)) {
       const q = CS.TRICKS[f.trick], a = ease(clamp(f.t / q.at, 0, 1)), h = clamp((f.t - q.at) / 0.14, 0, 1), off = ease(clamp((f.t - (q.till || q.at) - 0.35) / Math.max(0.1, q.takes - (q.till || q.at) - 0.35), 0, 1)), on = 1 - off;
       /* Both hands out, palms up. */
       if (f.trick === 'curse') { aL = lerp(aL, -1.5 - h * 0.25, a * on); aR = lerp(aR, -1.5 - h * 0.25, a * on); fL = fR = -0.2; oL = 0.08 + 0.55 * a * on; oR = -oL; bend -= 0.25 * a * on; jaw = 0.7 * a * on; }
@@ -481,6 +482,14 @@
       if (f.trick === 'quake') { const up = a * (1 - h), down = h * on; aL = aR = lerp(aL, -2.95, up) + (-0.75 - aL) * down; fL = fR = -0.25; bend += -0.4 * up + 1.0 * down; nod -= 0.4 * down; b.legL.rotation.x -= down * 0.6; b.legR.rotation.x -= down * 0.6; b.shinL.rotation.x += down * 1.1; b.shinR.rotation.x += down * 1.1; }
       /* Both arms to the sky, until the last one has come down. */
       if (f.trick === 'meteor') { aL = lerp(aL, -2.85 + Math.sin(t * 9) * 0.1, a * on); aR = lerp(aR, -2.85 - Math.sin(t * 9) * 0.1, a * on); fL = fR = -0.15; oL = 0.35 * a * on; oR = -oL; bend -= 0.3 * a * on; nod -= 0.35 * a * on; jaw = 0.8 * a * on; }
+      /* Arms wide, stirring the water, and then both fists down. */
+      if (f.trick === 'whirl') { const slam = clamp((f.t - q.till) / 0.14, 0, 1) * on, stir = a * (f.t < q.till ? 1 : 0), w = f.t > q.at ? t * 7 : t * 3; aL = lerp(aL, -1.75 + Math.sin(w) * 0.35, stir); aR = lerp(aR, -1.75 - Math.sin(w) * 0.35, stir); oL = lerp(0.2, 1.05 + Math.cos(w) * 0.3, stir); oR = -oL; fL = fR = -0.35; bend -= 0.2 * stir; twist += Math.sin(w * 0.5) * 0.3 * stir; jaw = 0.8 * stir; if (slam) { aL = aR = -0.8; oL = 0.15; oR = -0.15; fL = fR = -0.2; bend += 0.85 * slam; nod -= 0.4 * slam; b.legL.rotation.x -= slam * 0.5; b.legR.rotation.x -= slam * 0.5; b.shinL.rotation.x += slam * 0.95; b.shinR.rotation.x += slam * 0.95; } }
+      /* The lamp up in front of you, the other hand on the hip. */
+      if (f.trick === 'flash') { aR = lerp(aR, -1.62 + Math.sin(t * 50) * 0.02 * a * (1 - h), a * on); fR = lerp(fR, -0.12, a * on); oR = 0.05; aL = lerp(aL, 0.25, a * on); fL = lerp(fL, -1.5, a * on); oL = 0.75 * a * on + 0.1; bend -= 0.12 * a * on - 0.1 * h * on; nod += 0.05 * a * on; }
+      /* Reading from the big one, a finger in the air. Then: go. */
+      if (f.trick === 'books') { aL = lerp(aL, -0.95, a * on); fL = lerp(fL, -1.1, a * on); oL = -0.05; aR = lerp(aR, h ? -1.5 : -2.75, a * on); fR = h ? -0.1 : -0.35; oR = h ? 0.1 : -0.2 * a; nod = lerp(nod, h ? -0.1 : 0.25, a * on); bend += 0.25 * h * on; jaw = 0.6 * a * on; }
+      /* Down on one knee's height, hands low and wide, and round he goes with his beams. */
+      if (f.trick === 'spin') { const go2 = clamp(f.t - q.at, 0, q.till - q.at); aL = lerp(aL, -0.15, a * on); aR = lerp(aR, -0.15, a * on); oL = lerp(0.2, 1.15, a * on); oR = -oL; fL = fR = lerp(-0.4, -0.05, a * on); round = go2 * q.fast; bend = lerp(bend, 0.12, a * on); for (const [leg, shin] of [[b.legL, b.shinL], [b.legR, b.shinR]]) { leg.rotation.x -= 0.45 * a * on; shin.rotation.x += 0.8 * a * on; } }
       /* Head down, one foot scraping, and off. */
       if (f.trick === 'charge') { const wait = f.t < q.at ? a : 0, run2 = f.t >= q.at && f.t < q.till ? 1 : 0; bend += 0.45 * wait + 0.62 * run2; nod -= 0.4 * wait + 0.45 * run2; aL = lerp(aL, 0.5, wait); aR = lerp(aR, 0.5, wait); if (wait) { b.legR.rotation.x += Math.sin(t * 9) * 0.4 * wait; b.shinR.rotation.x += 0.4 * wait; } if (run2) { aL = -1.15; aR = -1.15; fL = fR = -1.1; } }
       if (f.trick === 'leap') {
@@ -511,7 +520,7 @@
     /* The legs go where you are going, the arms where you aim. */
     const lean = low ? low * (f.lean || 0) : 0;
     twist -= lean * 0.9;
-    set(b.hips, 0, lean, tilt * 0.5);
+    set(b.hips, 0, lean + round, tilt * 0.5);
     set(b.spine, bend, twist, tilt);
     set(b.head, nod, look - twist * 0.7, -tilt + (f.kind === 'zombie' ? ((f.look % 7) - 3) * 0.05 : 0));
     set(b.jaw, jaw);

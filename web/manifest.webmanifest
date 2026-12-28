@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Camera Shooter",
   "short_name": "Camera Shooter",
-  "description": "Survive the waves on eleven maps, or in your own room through the camera.",
+  "description": "Survive the waves on fifteen maps, or in your own room through the camera.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

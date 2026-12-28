@@ -182,8 +182,13 @@
     on_level() { this.sound.play('level', { vol: 0.8 }); }
     on_foeslash({ foe: f }) { f.slash = this.game.time; this.sound.play('swish', { x: f.x, z: f.z, vol: 0.8, rate: f.look === CS.TEAM.zed ? 0.7 : 1.2 }); if (f.look === CS.TEAM.zed) this.sound.play('snarl', { x: f.x, z: f.z, vol: 0.6, gap: 0.4 }); }
     on_chilled() { this.sound.play('freeze', { vol: 0.6 }); this.hud.tip('Snow! You are slow for a moment', 1.6); }
-    on_bolt({ bolt: b }) { if (b.kind === 'spit') this.sound.play('spit', { x: b.x, z: b.z, vol: 1.1 }); else if (b.kind === 'snow') this.sound.play('swish', { x: b.x, z: b.z, vol: 1.2, rate: 0.6 }); else if (b.kind === 'laser') this.sound.play('raygun', { x: b.x, z: b.z, vol: 0.55, rate: 1.3, gap: 0.07 }); else if (b.kind === 'orb') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.8, rate: 0.55, gap: 0.2 }); else if (b.kind === 'plasma') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.6 }); else if (b.kind === 'meteor') this.sound.play('whistle', { x: b.x, z: b.z, vol: 0.7, rate: 0.8, far: 60, gap: 0.12 }); else if (b.kind === 'pie' || b.kind === 'gum') this.sound.play('swish', { x: b.x, z: b.z, vol: 1, rate: 0.7, gap: 0.05 }); else if (b.kind === 'bomb') this.sound.play('fuse', { x: b.x, z: b.z, vol: 0.9, rate: 1.4, gap: 0.1 }); else this.sound.play('grunt', { x: b.x, z: b.z, vol: 1.2, rate: 0.7 }); }
+    on_bolt({ bolt: b }) { if (b.kind === 'book') this.sound.play('swish', { x: b.x, z: b.z, vol: 1, rate: 0.8, gap: 0.05 }); else if (b.kind === 'spit') this.sound.play('spit', { x: b.x, z: b.z, vol: 1.1 }); else if (b.kind === 'snow') this.sound.play('swish', { x: b.x, z: b.z, vol: 1.2, rate: 0.6 }); else if (b.kind === 'laser') this.sound.play('raygun', { x: b.x, z: b.z, vol: 0.55, rate: 1.3, gap: 0.07 }); else if (b.kind === 'orb') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.8, rate: 0.55, gap: 0.2 }); else if (b.kind === 'plasma') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.6 }); else if (b.kind === 'meteor') this.sound.play('whistle', { x: b.x, z: b.z, vol: 0.7, rate: 0.8, far: 60, gap: 0.12 }); else if (b.kind === 'pie' || b.kind === 'gum') this.sound.play('swish', { x: b.x, z: b.z, vol: 1, rate: 0.7, gap: 0.05 }); else if (b.kind === 'bomb') this.sound.play('fuse', { x: b.x, z: b.z, vol: 0.9, rate: 1.4, gap: 0.1 }); else this.sound.play('grunt', { x: b.x, z: b.z, vol: 1.2, rate: 0.7 }); }
     on_gumhop({ bolt: b }) { this.sound.play('hop', { x: b.x, z: b.z, vol: 0.6, rate: 0.6, gap: 0.05, far: 25 }); }
+    on_whirl({ foe: f }) { this.sound.play('whirl', { x: f.x, z: f.z, vol: 1.7, rate: 0.75, far: 45 }); this.sound.play('gurgle', { x: f.x, z: f.z, vol: 1.2, rate: 0.6, far: 40 }); if (this.me && this.me.alive && Math.hypot(this.me.x - f.x, this.me.z - f.z) < CS.TRICKS.whirl.far) this.hud.tip('Run away from the whirlpool!', 1.6); }
+    on_whirled({ foe: f }) { this.fx.slam(f.x, f.z, CS.TRICKS.whirl.slam, Math.max(0, f.up)); this.fx.shakeAt(f.x, f.z, 0.8); for (let i = 0; i < 14; i++) { const a = i * 0.449; this.fx.puff(f.x + Math.sin(a) * 1.4, f.up + 0.3, f.z + Math.cos(a) * 1.4, [Math.sin(a) * 2.4, 1.4, Math.cos(a) * 2.4], 1, [0.62, 0.8, 0.86], 0.4, 0.45, 1.2); } this.sound.play('splash', { x: f.x, z: f.z, vol: 1.8, rate: 0.5, far: 40 }); this.sound.play('slam', { x: f.x, z: f.z, vol: 1.5, rate: 0.8, echo: true, far: 50 }); }
+    on_flash({ foe: f }) { this.sound.play('zap', { x: f.x, z: f.z, vol: 1.4, rate: 1.7, far: 50 }); this.sound.play('bang', { x: f.x, z: f.z, vol: 0.8, rate: 1.4, far: 50 }); }
+    on_dazzled() { this.hud.blind(); this.sound.play('beep', { vol: 0.5, rate: 2.6 }); this.hud.tip('Dazzled! Look away next time', 2); }
+    on_sweep({ foe: f }) { this.sound.play('raygun', { x: f.x, z: f.z, vol: 1.3, rate: 0.5, far: 50 }); this.sound.play('spin', { x: f.x, z: f.z, vol: 1.2, rate: 0.6, far: 40 }); if (this.me && this.me.alive && Math.hypot(this.me.x - f.x, this.me.z - f.z) < CS.TRICKS.spin.far) this.hud.tip('Jump over the beams!', 1.6); }
     on_creamed() { this.hud.cream(); this.sound.play('snow1', { vol: 1.2, rate: 0.55 }); this.hud.tip('Pie in the face!', 1.6); }
     on_scorched() { this.sound.play('fizz', { vol: 0.9, rate: 0.8, gap: 0.3 }); this.fx.puff(this.game.me.x, 0.2, this.game.me.z, [0, 1, 0], 3, [0.2, 0.17, 0.15], 0.3, 0.5); this.hud.tip('Hot! Get off the lava', 1.4); }
     on_charge({ foe: f }) { this.sound.play('roar', { x: f.x, z: f.z, vol: 1.3, rate: 1.15, far: 60, echo: true }); }
@@ -194,6 +199,7 @@
       if (b.kind === 'laser' || b.kind === 'orb') { const c = b.kind === 'orb' ? [0.6, 2.6, 0.6] : [3, 0.5, 1.8]; this.fx.spark(b.x, b.y, b.z, n || [0, 0.4, 0], b.kind === 'orb' ? 12 : 5, c, 4); this.fx.glow(b.x, b.y, b.z, b.kind === 'orb' ? 1.4 : 0.6, c.map((v) => v * 0.6), 1); this.sound.play('fizz', { x: b.x, z: b.z, vol: 0.35, rate: b.kind === 'orb' ? 0.8 : 1.6, gap: 0.08 }); return; }
       if (b.kind === 'bomb' || b.kind === 'meteor') { const big = b.kind === 'bomb'; this.fx.blast(b.x, Math.max(0.1, b.y), b.z, big ? 3 : 2.3); this.sound.play('boom', { x: b.x, z: b.z, vol: big ? 1.4 : 1, rate: big ? 1 : 1.25, far: 60, echo: true, gap: 0.06 }); return; }
       if (b.kind === 'pie') { this.fx.puff(b.x, Math.max(0.1, b.y), b.z, n || [0, 0.8, 0], 9, [1, 0.94, 0.86], 0.3, 0.5, 1.1); this.fx.spark(b.x, b.y, b.z, n || [0, 0.8, 0], 9, [1.4, 0.5, 0.6], 2.6); this.sound.play('snow1', { x: b.x, z: b.z, vol: 1.5, rate: 0.5, gap: 0.05 }); return; }
+      if (b.kind === 'book') { this.fx.puff(b.x, Math.max(0.1, b.y), b.z, n || [0, 0.8, 0], 7, [0.95, 0.9, 0.78], 0.22, 0.6, 1); this.fx.spark(b.x, b.y, b.z, n || [0, 0.6, 0], 10, [1.4, 0.7, 2.6], 3.4); this.sound.play('clap', { x: b.x, z: b.z, vol: 1.1, rate: 0.7, gap: 0.05 }); return; }
       if (b.kind === 'gum') { this.fx.spark(b.x, b.y, b.z, n || [0, 0.8, 0], 14, [[2, 0.4, 0.8], [0.4, 1.4, 2], [2, 1.6, 0.4]][b.id % 3], 3.4); this.sound.play('pop', { x: b.x, z: b.z, vol: 0.9, gap: 0.05 }); return; }
       if (b.kind === 'rock') { this.fx.slam(b.x, b.z, 2.4); this.sound.play('crash', { x: b.x, z: b.z, vol: 1, rate: 0.6, echo: true }); return; }
       this.fx.spark(b.x, b.y, b.z, n || [0, 0.4, 0], 12, [0.7, 2, 3], 4);
@@ -550,9 +556,25 @@
           if (f.trick === 'quake' && f.t < q.at) fx.warn(f, 2.4, clamp(f.t / q.at, 0, 1));
           /* A red lane on the ground: this way he comes. */
           if (f.trick === 'charge' && f.t < q.at) { const h = clamp(f.t / q.at, 0, 1), sx = Math.sin(f.yaw), sz = Math.cos(f.yaw); for (let i = 1; i <= 12; i++) for (const e of [1, -1]) fx.dot(f.x + sx * i * h + sz * e * 1.2, f.up + 0.05, f.z + sz * i * h - sx * e * 1.2, 0.1, [2, 0.35, 0.12], 0.6 * h); }
+          if (f.trick === 'whirl' && f.t < q.till + 0.2) { const k = clamp(f.t / q.at, 0, 1) * clamp((q.till + 0.2 - f.t) * 5, 0, 1); fx.whirl(f, q.far * (0.35 + 0.65 * k), k * (f.t < q.at ? 0.6 : 1), this.t); if (f.t > q.at) fx.warn({ x: f.x, y: f.up, z: f.z }, q.slam, clamp((f.t - q.at) / (q.till - q.at), 0, 1)); }
+          /* Look away: blue, red, blue, red, and the lamp gets brighter. */
+          if (f.trick === 'flash' && f.t < q.at + 0.25) {
+            const h = clamp(f.t / q.at, 0, 1), on = Math.sin(f.t * (14 + h * 22)) > 0, s = Math.sin(f.yaw), c = Math.cos(f.yaw), lx = f.x + s * 1.35 - c * 0.5, ly = f.up + 2.35, lz = f.z + c * 1.35 + s * 0.5;
+            if (f.t < q.at) { fx.glow(f.x, f.up + 3.35, f.z, 2.6, on ? [0.2, 0.5, 2.6] : [2.6, 0.2, 0.2], 0.8); fx.glow(lx, ly, lz, 0.5 + h * h * 2.2, [2.4, 2.4, 2.2], 0.3 + h * 0.7); for (let i = 0; i < 5; i++) { const a = f.t * 2 + i * 1.257; fx.ray([lx, ly, lz], [lx + s * 1.5 + Math.cos(a) * c * 1.4 * h, ly + Math.sin(a) * 1.4 * h, lz + c * 1.5 - Math.cos(a) * s * 1.4 * h], 0.03 * h, [2, 2, 1.8], 0.5 * h); } if (f.hint !== f.n && this.me && this.me.alive) { f.hint = f.n; this.hud.tip('Look away from his lamp!', 1.5); } }
+            else fx.glow(lx, ly, lz, 9, [3.4, 3.4, 3.2], 1);
+          }
+          /* Two beams like the hands of a clock. Thin at first, so you can see where they start. */
+          if (f.trick === 'spin' && f.t < q.till + 0.15) {
+            const on = f.t >= q.at && f.t < q.till, h = clamp(f.t / q.at, 0, 1);
+            for (const r of game.beams(f, q)) {
+              const from = [f.x + r.d[0] * 0.35, r.y, f.z + r.d[2] * 0.35], to = [f.x + r.d[0] * r.len, r.y, f.z + r.d[2] * r.len];
+              fx.ray(from, to, on ? 0.075 : 0.012 + 0.01 * h, [2.2, 0.35, 1.5], on ? 0.85 + 0.15 * Math.sin(this.t * 50) : 0.25 + 0.4 * h);
+              if (on) { fx.glow(to[0], to[1], to[2], 0.7, [2.2, 0.4, 1.5], 0.9); fx.glow(from[0], from[1], from[2], 0.8, [2.2, 0.5, 1.7], 0.8); for (let i = 1; i < r.len; i += 1.4) fx.glow(f.x + r.d[0] * i, f.up + 0.05, f.z + r.d[2] * i, 0.9, [0.9, 0.1, 0.6], 0.28); if (Math.random() < 0.4) fx.spark(to[0], to[1], to[2], [-r.d[0], 0.4, -r.d[2]], 2, [3, 0.9, 2], 3); }
+            }
+          }
           if (f.trick === 'charge' && f.t > q.at && f.t < q.till && Math.random() < 0.8) fx.puff(f.x - Math.sin(f.yaw) * 0.6, f.up + 0.2, f.z - Math.cos(f.yaw) * 0.6, [0, 0.5, 0], 2, [0.34, 0.31, 0.3], 0.45, 0.4);
         }
-        if (f.kind === 'boss' && !['neon', 'moon', 'station', 'park', 'candy', 'castle', 'ship'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
+        if (f.kind === 'boss' && !['neon', 'moon', 'station', 'park', 'candy', 'castle', 'ship', 'deep', 'mall', 'school', 'orbit'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
         /* A moan now and then, from whoever feels like it. */
         if (f.state === 'move' && !['human', 'drone', 'dummy'].includes(f.kind) && (f.moan = (f.moan === undefined ? rand(0, 6) : f.moan) - dt) < 0) { f.moan = rand(3.5, 9); this.sound.play(f.kind === 'runner' || f.kind === 'leaper' ? 'snarl' : f.kind === 'spitter' && Math.random() < 0.5 ? 'gurgle' : VOICE[f.kind] ? pick(VOICE[f.kind]) : WALKERS.includes(f.kind) ? pick(['moan1', 'moan2', 'moan3']) : 'grunt', { x: f.x, z: f.z, vol: f.kind === 'boss' ? 1.1 : 0.75, vary: 0.3, rate: f.kind === 'boss' ? 0.6 : f.kind === 'mini' ? 1.7 : 1, gap: 0.25 }); }
       }
@@ -588,7 +610,8 @@
         q.fallen = damp(q.fallen || 0, p.alive ? 0 : 1, 6, dt);
         CS.pose(q.body, { kind: 'human', act, look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, swipe: p.slash === undefined ? -1 : game.time - p.slash, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
         q.y = damp(q.y === undefined ? p.y || 0 : q.y, p.y || 0, 24, dt);
-        q.body.root.visible = p.thing === undefined || !p.alive;
+        q.body.root.visible = (p.thing === undefined || !p.alive) && !p.away;
+        if (p.away) continue;
         if (!q.body.root.visible) { this.showThing(p.id, p, q.y); continue; }
         q.body.root.position.set(p.x, q.y, p.z);
         q.body.root.rotation.y = p.yaw + Math.PI;
@@ -638,17 +661,18 @@
       this.fx.glow(this.w.x, this.w.y, this.w.z, (f.kind === 'boss' ? 1.3 : f.kind === 'brute' ? 0.62 : 0.4) * (0.7 + night * 0.6), c, k * night * 0.5);
       if (f.kind === 'boss') { this.w.set(0, 0.42, 0.5).applyMatrix4(b.bones.spine.matrixWorld); this.fx.glow(this.w.x, this.w.y, this.w.z, 2.6, big.core, k * 0.5); }
       /* Charging up: the eye lights, or the ground around it glows. */
-      if (big && f.state === 'throw') { const trick = this.game.trickOf(f), q = CS.TRICKS[trick], h = clamp(f.t / q.at, 0, 1); if (f.t < q.at && ['laser', 'curse', 'meteor'].includes(trick)) this.fx.glow(this.w.x, this.w.y + (trick === 'laser' ? 0.9 : 0), this.w.z, 0.6 + h * 2.6, trick === 'laser' ? [2.6, 0.4, 1.6] : trick === 'meteor' ? [2.6, 0.9, 0.15] : [0.5, 2.2, 0.5], h); }
+      if (big && f.state === 'throw') { const trick = this.game.trickOf(f), q = CS.TRICKS[trick], h = clamp(f.t / q.at, 0, 1); if (f.t < q.at && ['laser', 'curse', 'meteor', 'books', 'whirl', 'spin'].includes(trick)) this.fx.glow(this.w.x, this.w.y + (trick === 'laser' ? 0.9 : 0), this.w.z, 0.6 + h * 2.6, ({ laser: [2.6, 0.4, 1.6], meteor: [2.6, 0.9, 0.15], books: [1.2, 0.5, 2.4], whirl: [0.3, 1.6, 2], spin: [2.4, 0.5, 1.7] })[trick] || [0.5, 2.2, 0.5], h); }
       if (f.kind === 'exploder') { const h = f.state === 'charge' ? clamp(f.t / 0.85, 0, 1) : 0; this.fx.glow(f.x, f.y + 1.05, f.z, 1.1 + h * 2.4, [1.5, 0.5, 0.06], 0.28 + h * (0.4 + 0.5 * Math.sin(h * h * 34))); }
       if (f.kind === 'medic') this.fx.glow(f.x, f.y + 1.35, f.z, f.state === 'charge' ? 1.2 + f.t * 2 : 0.9, [0.1, 0.9, 0.4], f.state === 'charge' ? 0.7 : 0.22);
       if (f.kind === 'spitter' && f.state === 'charge') this.fx.glow(f.x + Math.sin(f.yaw) * 0.6, f.y + 1.02, f.z + Math.cos(f.yaw) * 0.6, 0.7 + f.t * 0.7, [0.35, 0.85, 0.06], clamp(f.t * 0.8, 0, 0.6));
       if (f.kind === 'drone' && f.state === 'charge') this.fx.glow(this.w.x, this.w.y, this.w.z, 0.5 + f.t * 1.5, [0.5, 1.8, 2.5], clamp(f.t, 0, 1));
     }
 
-    render(withArms) {
+    /* vault: the secret room you are in, which is shown in place of the map. */
+    render(withArms, vault) {
       const r = this.renderer;
       r.clear();
-      r.render(this.scene, this.camera);
+      if (vault) vault.draw(r, this.camera, this.camera.position.y - this.me.y); else r.render(this.scene, this.camera);
       if (withArms) { r.clearDepth(); r.render(this.arms.scene, this.arms.camera); }
     }
 

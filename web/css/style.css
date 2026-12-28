@@ -479,6 +479,8 @@ body:not(.loading) #load { opacity: 0; pointer-events: none; }
   #benchpic { height: 118px; }
   #benchgun h3 { margin: 0 0 4px; }
   .sheet header { gap: 6px; }
+  .sheet header b { margin-right: 6px; font-size: 18px; }
+  #awards h2 { font-size: clamp(20px, 6.6vw, 28px); }
   #tobench { margin-right: 0; }
   /* A long title and three buttons: the way out stays next to the title. */
   #arms header { flex-wrap: wrap; padding: 8px 0; }

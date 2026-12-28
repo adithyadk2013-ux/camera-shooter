@@ -1,5 +1,7 @@
-/* Camera Shooter - five more places to play: a pirate ship, a theme park at night, a volcano, a haunted castle and candy land.
-   Only what stands where, and what stops feet and bullets. What it all looks like is in places2.js, who lives there in bosses2.js. */
+/* Camera Shooter - nine more places to play: a pirate ship, a theme park at night, a volcano, a haunted castle, candy land,
+   an underwater base, a shopping mall, a school and a space station.
+   Only what stands where, and what stops feet and bullets. What it all looks like is in places2.js and places3.js,
+   who lives there in bosses2.js and bosses3.js. */
 (function (root) {
   const CS = root.CS, { at } = CS;
   /* A staircase along the front of something: n steps from x0 on, up to `top`. */
@@ -68,6 +70,65 @@
     icecone: { round: 0.95, h: 2.6, tall: true },
     jelly: { boxes: [[0, 0, 1.3, 1.3, 1, 0]] },
     gumball: { round: 0.55, h: 2.1, tall: true },
+    /* ----- underwater base ----- */
+    moonpool: { boxes: [[0, 0, 2.6, 2.6, 0.5, 0], [0, 0, 1.1, 1.9, 0.55, 0.5]] },
+    module: { boxes: [[0, 0, 4.8, 3.6, 2.8, 0], ...stairs(-2.19, 2.35, 8, 2.8)] },
+    tunnel: { boxes: [[-1.75, 0, 1, 1.2, 2.3, 0], [1.75, 0, 1, 1.2, 2.3, 0], [0, 0, 4.6, 1.2, 0.6, 2.3]] },
+    minisub: { boxes: [[0, 0, 1.8, 3.2, 1.25, 0], [0, 0.1, 0.9, 1, 0.55, 1.25]] },
+    pumps: { boxes: [[0, 0, 1.9, 3.4, 1.2, 0]] },
+    reefrock: { boxes: [[0, 0, 2.2, 2.2, 0.8, 0], [-0.25, 0.2, 1.3, 1.3, 0.75, 0.8]] },
+    clam: { round: 1, h: 0.85 },
+    airtank: { round: 0.6, h: 2.8, tall: true },
+    kelp: { round: 0.16, h: 3, tall: true },
+    divesuit: { boxes: [[0, 0, 0.95, 0.8, 2.1, 0]], tall: true },
+    console: { boxes: [[0, 0, 1.9, 0.9, 1.15, 0]] },
+    pipes: { boxes: [[0, 0, 0.62, 4.2, 0.6, 0]] },
+    jellypad: { round: 0.64, h: 0.45, bounce: 9 },
+    deeplamp: { round: 0.12, h: 2.8, tall: true },
+    /* ----- shopping mall ----- The stairs of the shops are an escalator that has stopped. */
+    bigbear: { boxes: [[0, 0, 2.5, 2.5, 0.45, 0], [0, 0, 1.4, 1.2, 1.75, 0.45]] },
+    shop: { boxes: [[0, 0, 4.8, 3.6, 2.9, 0], ...stairs(-2.19, 2.35, 8, 2.9)] },
+    candybar: { boxes: [[0, 0, 3, 3, 2.45, 0], [2, 0, 1, 1, 1.22, 0]] },
+    flowerbed: { boxes: [[0, 0, 1.05, 4.6, 0.62, 0]] },
+    snackbox: { boxes: [[0, 0, 1.15, 0.95, 2.1, 0]], tall: true },
+    arcades: { boxes: [[0, 0, 0.95, 2.8, 1.85, 0]], tall: true },
+    rack: { boxes: [[0, 0, 0.8, 2.1, 1.45, 0]] },
+    cart: { boxes: [[0, 0, 0.72, 1.15, 1, 0]] },
+    mannequin: { round: 0.3, h: 1.9, tall: true },
+    gifts: { boxes: [[0, 0, 1.3, 1.3, 1.1, 0], [0.05, 0.05, 0.85, 0.85, 0.7, 1.1]] },
+    potpalm: { round: 0.46, h: 3, tall: true },
+    foodtable: { round: 0.8, h: 0.78 },
+    sofa: { boxes: [[0, 0, 1.15, 2.1, 0.48, 0]], bounce: 9 },
+    malllamp: { round: 0.12, h: 3, tall: true },
+    /* ----- school ----- */
+    globe: { boxes: [[0, 0, 2, 2, 0.5, 0], [0, 0, 1.4, 1.4, 1.5, 0.5]] },
+    classroom: { boxes: [[0, 0, 4.8, 3.6, 2.8, 0], ...stairs(-2.19, 2.35, 8, 2.8)] },
+    schoolbus: { boxes: [[0, -0.45, 2.4, 5.4, 2.6, 0], [0, 2.7, 2.1, 0.9, 1.3, 0]] },
+    playslide: { boxes: [[0, 0, 1.7, 1.7, 1.7, 0], [0, -1.15, 1.1, 0.6, 1.1, 0], [0, -1.7, 1.1, 0.5, 0.55, 0], [0, 1.25, 1, 0.8, 1.25, 0], [0, 2.05, 1, 0.8, 0.8, 0], [0, 2.85, 1, 0.8, 0.38, 0]] },
+    desk: { boxes: [[0, 0, 1.25, 0.75, 0.76, 0]] },
+    blackboard: { boxes: [[0, 0, 2.3, 0.4, 2, 0]], tall: true },
+    lockers: { boxes: [[0, 0, 2.5, 0.65, 1.95, 0]], tall: true },
+    hoop: { round: 0.14, h: 3.6, tall: true },
+    bookpile: { boxes: [[0, 0, 1.4, 1.1, 0.9, 0]] },
+    gymmat: { boxes: [[0, 0, 1.5, 2.1, 0.42, 0]], bounce: 9 },
+    bikerack: { boxes: [[0, 0, 0.7, 2.7, 0.85, 0]] },
+    brickwall: { boxes: [[0, 0, 0.46, 3, 1.1, 0]] },
+    oak: { round: 0.36, h: 3, tall: true },
+    flagpole: { round: 0.1, h: 6, tall: true },
+    schoollamp: { round: 0.12, h: 3.2, tall: true },
+    /* ----- space station ----- */
+    reactor: { round: 1.25, h: 0.85 },
+    spacelab: { boxes: [[0, 0, 4.8, 3.6, 2.8, 0], ...stairs(-2.19, 2.35, 8, 2.8)] },
+    escapepod: { round: 1.25, h: 2.6, tall: true },
+    hydro: { boxes: [[0, 0, 1.05, 3.2, 0.95, 0]] },
+    cryopod: { boxes: [[0, 0, 1.15, 2.4, 0.95, 0]] },
+    sleeppod: { boxes: [[0, 0, 1.15, 1.1, 2.35, 0]], tall: true },
+    cargo: { boxes: [[0, 0, 1.6, 1.6, 1.1, 0], [-0.1, 0.1, 1, 1, 0.75, 1.1]] },
+    robotarm: { round: 0.6, h: 2.3, tall: true },
+    satellite: { boxes: [[0, 0, 1.4, 2.6, 1.25, 0]] },
+    forcewall: { boxes: [[0, 0, 0.34, 3, 1.1, 0]] },
+    gravpad: { round: 0.66, h: 0.4, bounce: 9 },
+    orbitlamp: { round: 0.12, h: 3, tall: true },
   });
 
   const hut = (x, z, turn) => at('hut', x, z, turn), lift = (x, z, turn, up) => at('lift', x, z, turn, { up }), booster = (x, z, turn) => at('booster', x, z, turn), zip = (x, y, z, to) => at('zip', x, z, 0, { y, to });
@@ -201,22 +262,151 @@
         hut(12.8, 14.2, 215), lift(8.1, -6.2, 0, 2.9), zip(7.7, 2.8, -8.8, [-3.6, 0, 2.4]), booster(-9.6, 0.2, 100), booster(3.6, -15.2, 350),
       ],
     }),
+    /* Under a dome of glass at the bottom of the sea. Fish look in from outside. */
+    deep: place({
+      name: 'Underwater base', where: 'in the underwater base', load: 'Filling the air tanks', line: 'Something got in through the airlock. Hold the base.',
+      props: [
+        at('moonpool', 0.5, -5.9, 0),
+        at('module', 9.6, -9.2, -16, { look: 0 }),
+        at('module', -11.2, 9.6, 126, { look: 1 }),
+        at('tunnel', -8.8, -9.2, 24, { look: 0 }),
+        at('tunnel', 12.4, 5, -78, { look: 1 }),
+        at('minisub', 5.5, -2.8, -40, { look: 0 }),
+        at('minisub', -5.2, 11.6, 74, { look: 1 }),
+        at('pipes', 2.6, -2.2, -48),
+        at('pumps', 4.6, 11.8, 104),
+        at('pumps', -12.8, -3.6, 8),
+        at('reefrock', -4.7, -1.6, 16, { look: 0 }), at('reefrock', 5.8, 6.4, 40, { look: 1 }), at('reefrock', -5.5, 6.4, -20, { look: 2 }), at('reefrock', 13.6, -3.4, 10, { look: 3 }), at('reefrock', -6.2, -13.8, 0, { look: 4 }),
+        at('clam', 4.6, -13.2, 200, { look: 0 }), at('clam', 8.2, 14.2, 170, { look: 1 }), at('clam', -14.2, -13.8, 40, { look: 2 }), at('clam', 9.4, 3, 250, { look: 3 }),
+        at('airtank', -2.4, -12, 0, { look: 0 }), at('airtank', 2.6, -14.6, 0, { look: 1 }), at('airtank', 14.2, -7.4, 0, { look: 2 }), at('airtank', -13.6, 14, 0, { look: 3 }),
+        at('kelp', -7.4, 13.2, 0, { look: 0 }), at('kelp', 15, 10, 0, { look: 1 }), at('kelp', -14.6, 5.4, 0, { look: 2 }), at('kelp', 6.6, -15.2, 0, { look: 3 }), at('kelp', 14.8, -13.8, 0, { look: 4 }),
+        at('console', -10.8, 3.4, 96, { look: 0 }), at('console', 2.6, 14.6, 186, { look: 1 }),
+        at('divesuit', -10.6, -14, 24), at('divesuit', 11.4, 9.4, 214),
+        at('crate', 5.9, -6.4, -18, { size: 1.3 }), at('crate', -4.6, 9.2, 12, { size: 1.2 }),
+        at('deeplamp', -3, -4.4), at('deeplamp', 4.1, 3.7), at('deeplamp', 11.4, -5.2), at('deeplamp', -8.4, 7),
+        at('barrel', -2.7, -7.7), at('barrel', -2.1, -8.3), at('barrel', 10, -4.6), at('barrel', -9, 5.2), at('barrel', 3.4, 9),
+        at('jellypad', -8.5, -6.9), at('jellypad', 8.8, -1.2), at('jellypad', 0.6, 13.4),
+        hut(11.6, 14, 215), lift(5.9, -10.3, -16, 2.9), zip(8.3, 2.8, -8.2, [-3, 0, 2.6]), booster(-9.8, 0.6, 100), booster(-1.4, -15.2, 10),
+      ],
+    }),
+    /* The lights are on, the music is on, and nobody is there. Nobody alive. */
+    mall: place({
+      name: 'Shopping mall', where: 'in the shopping mall', load: 'Opening the shops', line: 'It is closing time, and the shoppers will not leave. Hold the mall.',
+      props: [
+        at('bigbear', 0.5, -5.9, 0),
+        at('shop', -9, -9.4, 16, { look: 0 }),
+        at('shop', 11.6, 8.2, -112, { look: 1 }),
+        at('candybar', 9.8, -9.6, -22, { look: 0 }),
+        at('candybar', -11.8, 9.8, 112, { look: 1 }),
+        at('flowerbed', -12.6, 0.6, 5), at('flowerbed', 1.8, 12.6, 93), at('flowerbed', 12.6, -2.2, -5),
+        at('snackbox', -4.4, -13.8, 14, { look: 0 }), at('snackbox', 5.4, -14, -14, { look: 1 }), at('snackbox', -5, 6.6, 150, { look: 2 }),
+        at('arcades', -14.6, -4.8, 2, { look: 0 }), at('arcades', -5.4, 12.6, 96, { look: 1 }),
+        at('rack', -4.8, -1.6, 24, { look: 0 }), at('rack', 6.2, 5.6, -30, { look: 1 }), at('rack', 7.9, 2.9, 60, { look: 2 }),
+        at('cart', -2, -11.8, 40), at('cart', 5.4, -3, -34), at('cart', 5, -1.9, 12), at('cart', -8.4, 3.4, 100), at('cart', 8.6, 13, 200), at('cart', 3, -12.2, -70),
+        at('mannequin', 5.6, -7.6, -30, { look: 0 }), at('mannequin', 6.9, -6.9, 20, { look: 1 }), at('mannequin', -7.6, 2.4, 80, { look: 2 }),
+        at('gifts', -5.4, -4, -8, { look: 0 }), at('gifts', 9, 0.2, 6, { look: 1 }), at('gifts', 4.4, 14.6, 20, { look: 2 }),
+        at('foodtable', 13.6, -7.2, 0, { look: 0 }), at('foodtable', -8.8, 13.8, 0, { look: 1 }), at('foodtable', -14, 5.2, 0, { look: 2 }),
+        at('potpalm', 14.6, -14, 0, { look: 0 }), at('potpalm', -14.4, -14.2, 0, { look: 1 }), at('potpalm', 6.6, 11.2, 0, { look: 2 }),
+        at('malllamp', -3, -4.4), at('malllamp', 4.1, 3.7), at('malllamp', 7, -11.4), at('malllamp', -7.8, 7.8),
+        at('barrel', -2.7, -7.7), at('barrel', -2.1, -8.3), at('barrel', 9.4, -4.8), at('barrel', -9.4, 5.8), at('barrel', 3.4, 9),
+        at('sofa', -7.4, -5, 30, { look: 0 }), at('sofa', 9.2, -2.4, -20, { look: 1 }), at('sofa', -2.6, 14.4, 90, { look: 2 }),
+        hut(13.4, 13.9, 225), lift(-5.4, -10.4, 16, 3), zip(-7.8, 2.9, -8.6, [4.2, 0, 0.8]), booster(-9.4, 0.2, 90), booster(12.8, 2.4, 200),
+      ],
+    }),
+    /* The yard of a big school, long after the last bell. */
+    school: place({
+      name: 'School', where: 'at the school', load: 'Ringing the bell', line: 'Class is over, and something is still in the yard. Hold the school.',
+      props: [
+        at('globe', 0.5, -5.9, 0),
+        at('classroom', 9.6, -9.2, -16, { look: 0 }),
+        at('classroom', -11.2, 9.6, 126, { look: 1 }),
+        at('schoolbus', 12.8, 4.2, 6),
+        at('playslide', -9.6, -10, 30),
+        at('desk', -4.8, -1.4, 24, { look: 0 }), at('desk', -6.1, -2.7, 10, { look: 1 }), at('desk', 5.5, -2.7, -34, { look: 2 }), at('desk', 6.6, 6.2, 40, { look: 3 }), at('desk', 5.2, 7.2, 20, { look: 4 }), at('desk', 14.4, -4.6, 80, { look: 5 }),
+        at('blackboard', -3.6, -13.8, 10, { look: 0 }), at('blackboard', -13.6, -2.4, 84, { look: 1 }),
+        at('lockers', 4.2, -13.6, -8, { look: 0 }), at('lockers', -4.4, 7, 152, { look: 1 }),
+        at('hoop', -14.4, 4.6, 90), at('hoop', 3.8, 14.6, 180),
+        at('bookpile', 5.5, -6.8, -18, { look: 0 }), at('bookpile', -5.4, -5.2, 34, { look: 1 }), at('bookpile', -8.4, 3.2, 70, { look: 2 }), at('bookpile', 8.6, 11.6, 10, { look: 3 }),
+        at('bikerack', 2.4, -11.6, 82), at('bikerack', -3.4, 12, 64),
+        at('brickwall', -2, -11.8, 97), at('brickwall', 12.8, -1.6, 176), at('brickwall', 1.6, 11.8, 94),
+        at('bench', 8.6, 0.6, 10), at('bench', -12.8, 1.2, 4),
+        at('oak', 14.4, -13.8, 0, { look: 0 }), at('oak', -14.2, -13.6, 0, { look: 1 }), at('oak', -7.2, 13.6, 0, { look: 2 }),
+        at('flagpole', 7.8, -14.6),
+        at('crate', 9.2, -2.4, 8, { size: 1.2 }), at('crate', 9.6, 13.8, -14, { size: 1.3 }),
+        at('schoollamp', -3, -4.4), at('schoollamp', 4.1, 3.7), at('schoollamp', 11.6, -5.2), at('schoollamp', -8.6, 6.6),
+        at('barrel', -2.7, -7.7), at('barrel', -2.1, -8.3), at('barrel', 9.8, -4.4), at('barrel', -9.2, 5.2), at('barrel', 3.4, 9),
+        at('gymmat', -7.4, -5.8, 30, { look: 0 }), at('gymmat', 8.6, 3.4, 14, { look: 1 }), at('gymmat', -0.8, 14.2, 88, { look: 2 }),
+        hut(12.9, 14, 215), lift(5.9, -10.3, -16, 2.9), zip(8.3, 2.8, -8.2, [-3, 0, 2.6]), booster(-9.8, 0.4, 100), booster(-1, -15.2, 10),
+      ],
+    }),
+    /* High above the Earth, where you weigh a little less. Do not look down. */
+    orbit: place({
+      name: 'Space station', where: 'on the space station', load: 'Docking at the station', line: 'Something crawled in through the hatch. Hold the station.', pull: 0.72,
+      props: [
+        at('reactor', 0.5, -5.9),
+        at('spacelab', 9.6, -9.2, -16, { look: 0 }),
+        at('spacelab', -11.2, 9.6, 126, { look: 1 }),
+        at('escapepod', -9.4, -9.6, 30, { look: 0 }), at('escapepod', 13.4, 9.6, 220, { look: 1 }),
+        at('satellite', 5.5, -2.8, -40), at('satellite', -5, 11.8, 74),
+        at('hydro', 12.8, 3.2, 4), at('hydro', -12.8, -3.6, 8), at('hydro', 2, 12.6, 94),
+        at('cryopod', -4.8, -1.4, 24, { look: 0 }), at('cryopod', 5.8, 6.6, 40, { look: 1 }), at('cryopod', -8.6, 3, 80, { look: 2 }),
+        at('sleeppod', -4.6, -13.8, 14, { look: 0 }), at('sleeppod', 5.2, -14, -14, { look: 1 }), at('sleeppod', -5, 6.8, 150, { look: 2 }),
+        at('cargo', 5.8, -6.6, -18, { look: 0 }), at('cargo', -5.6, -4.6, 12, { look: 1 }), at('cargo', 13.6, -4, 10, { look: 2 }), at('cargo', 7.6, 12.2, 30, { look: 3 }), at('cargo', -14, 4.2, -8, { look: 4 }),
+        at('robotarm', -13.8, -13.4, 0, { look: 0 }), at('robotarm', 14, -13.4, 0, { look: 1 }),
+        at('forcewall', -2, -11.8, 97), at('forcewall', 2.6, -12.2, 82), at('forcewall', 9, 0.4, 4), at('forcewall', -9.8, 14.2, 88),
+        at('console', -7.6, -12.8, 40, { look: 2 }), at('console', 6.2, 1.2, 100, { look: 3 }), at('console', 4.4, 14.8, 186, { look: 2 }),
+        at('orbitlamp', -3, -4.4), at('orbitlamp', 4.1, 3.7), at('orbitlamp', 11.4, -5.2), at('orbitlamp', -8.4, 6.8),
+        at('barrel', -2.7, -7.7), at('barrel', -2.1, -8.3), at('barrel', 9.8, -4.2), at('barrel', -9, 5), at('barrel', 3.4, 9),
+        at('gravpad', -8.2, -6.6), at('gravpad', 9.6, 4.8), at('gravpad', -1.6, 14.4),
+        hut(12, 14.2, 215), lift(5.9, -10.3, -16, 2.9), zip(8.3, 2.8, -8.2, [-3, 0, 2.6]), booster(-9.8, 0.4, 100), booster(-1, -15.2, 10),
+      ],
+    }),
   });
 
   /* Only add at the end: the place in this list travels between phones. */
   CS.PLACES.push('ship', 'park', 'volcano', 'castle', 'candy');
+  CS.PLACES.push('deep', 'mall', 'school', 'orbit');
   /* How many there were before 3.1: phones with an older app only know these. */
   CS.OLD_PLACES = 6;
 
   /* Their big ones, each with a trick of its own:
        bombs   three round bombs with burning fuses       pies    cream in your face, and you see next to nothing
        meteor  fire falls from the sky, where the rings are    charge  runs at you in a straight line: step aside
-       roll    gumballs that bounce along the ground: jump over them                                                  */
+       roll    gumballs that bounce along the ground: jump over them
+       whirl   a whirlpool that pulls you in: run away from him, or hold on to nothing
+       flash   his lamp gets brighter and brighter: do not look at him when it goes off
+       books   books that fly after you: step aside late, or let them hit a wall
+       spin    beams that turn around him like the hands of a clock: jump over them     */
   Object.assign(CS.BOSSES, {
     ship: { name: 'Captain Bones', trick: 'bombs', minions: 'runner', speed: 0.95, line: 'Captain Bones is on board. Run from his bombs.' },
     park: { name: 'Giggles the Clown', trick: 'pies', minions: 'exploder', speed: 1.05, line: 'Giggles is here. Duck when the pies fly.' },
     volcano: { name: 'Lava Lord', trick: 'meteor', minions: 'zombie', speed: 0.9, line: 'The Lava Lord is awake. Stay out of the red rings.' },
     castle: { name: 'Dark Knight', trick: 'charge', minions: 'riot', line: 'The Dark Knight rides no horse. Step aside when he charges.' },
     candy: { name: 'Gummy King', trick: 'roll', minions: 'mini', speed: 0.9, line: 'The Gummy King is hungry. Jump over his gumballs.' },
+    deep: { name: 'Kraken King', trick: 'whirl', minions: 'spitter', speed: 0.9, line: 'The Kraken King is in the base. Run when the water turns.' },
+    mall: { name: 'Sergeant Siren', trick: 'flash', minions: 'leaper', speed: 1.05, line: 'Sergeant Siren guards the mall. Look away from his flash.' },
+    school: { name: 'Professor Grimm', trick: 'books', minions: 'mini', line: 'Professor Grimm gives homework. Dodge the flying books.' },
+    orbit: { name: 'Commander Zorg', trick: 'spin', minions: 'drone', speed: 0.95, line: 'Commander Zorg has landed. Jump over his beams.' },
   });
+
+  /* Every map hides a small golden camera. Shoot it, and a door to a secret room opens in the ground somewhere else.
+     cam: where the camera stands (x, y, z) and which way it looks, door: where the way in is, hint: what the missions say.
+     The test looks after these: the camera can be seen from somewhere, and you can walk to the door. See secrets.js.       */
+  CS.SECRETS = {
+    arena: { cam: [-12.5, 0, -11, 2.8], door: [-5, 12], hint: 'Something shines behind the rusty bus' },
+    station: { cam: [4, 0, -13, 2.9], door: [8, 1.5], hint: 'Look between the snow and the old train' },
+    desert: { cam: [-13, 0, 11, -0.8], door: [9, -2], hint: 'Behind the mud house, close to the palm trees' },
+    neon: { cam: [9, 0, 11, 2.8], door: [3.5, -8.5], hint: 'Nobody ever looks behind the bins' },
+    moon: { cam: [7.5, 0, 14, 1.8], door: [-9, 0], hint: 'It stands in the shadow of a solar panel' },
+    jungle: { cam: [-8, 0, -13, 4.2], door: [6, 10], hint: 'Ask the stone face next to the temple' },
+    ship: { cam: [-3.5, 0, -12, 4], door: [-8.5, -0.5], hint: 'A pirate dropped it behind his treasure chest' },
+    park: { cam: [5.5, 0, -1.5, -0.8], door: [-11, -2.5], hint: 'One of the bumper cars is hiding something' },
+    volcano: { cam: [6, 0, -4, 2], door: [-9, -3], hint: 'Walk once around the giant skull' },
+    castle: { cam: [3, 0, -12.5, 3], door: [-10, -3.5], hint: 'Behind a gravestone, where the stone knight stands' },
+    candy: { cam: [-14, 0, 9.5, -0.3], door: [10.5, -2.5], hint: 'Take a walk around the gingerbread house' },
+    deep: { cam: [-10.5, 0, -14.5, -1.9], door: [-9, -3], hint: 'The old diving suit knows more than it says' },
+    mall: { cam: [-2, 0, 15, -1.5], door: [-10.5, -3.5], hint: 'Somebody lost it behind the sofa' },
+    school: { cam: [12.93, 2.6, 3.93, -1.6], door: [-12, -6.5], hint: 'Look up: something is on top of the school bus' },
+    orbit: { cam: [-9, 0, 3.5, -0.1], door: [-5, -9.5], hint: 'Somebody sleeps in front of it, in a frozen bed' },
+  };
 })(typeof window === 'undefined' ? globalThis : window);

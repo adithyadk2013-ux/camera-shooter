@@ -134,6 +134,10 @@
       g.fillText(text, x, y);
     }
 
+    /* You looked into the lamp: all white, and then it comes back slowly. */
+    blind() { this.dazzled = this.time + 2.4; }
+    white(w, h) { const g = this.g, left = this.dazzled - this.time; g.globalAlpha = clamp(left * 0.62, 0, 0.97); g.fillStyle = '#fbfdff'; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
+
     /* A pie in the face: blobs of cream that slide off the glass. The middle stays free, so you can still play. */
     cream() { const r = Math.random; this.creamed = this.time + 2.6; this.blobs = Array.from({ length: 11 }, (_, i) => { const a = (i / 11) * 6.283 + r() * 0.4, d = 0.36 + r() * 0.24; return [0.5 + Math.sin(a) * d, 0.5 + Math.cos(a) * d * 0.95, 0.07 + r() * 0.09, 0.6 + r()]; }); }
     splat(w, h) {
@@ -168,6 +172,8 @@
 
       const scoped = me.scoped && me.gun.def.glass && view.zoom > 1.9;
       if (this.creamed > this.time) this.splat(w, h);
+      if (this.dazzled > this.time) this.white(w, h);
+      if (this.gild > 0) { g.globalAlpha = clamp(this.gild * 1.25, 0, 1); g.fillStyle = '#fff1cf'; g.fillRect(0, 0, w, h); g.globalAlpha = 1; }
       if (scoped) this.scope(cx, cy, Boolean(me.gun.def.fitted));
       else this.frame(w, h, u);
 
@@ -196,6 +202,7 @@
       if (me.alive) for (const d of game.drops) if (d.type === 'rocket') this.treasure(s, d, cx, cy, u);
       if (game.mode === 'team') { if (CS.TEAM.late(game.kind)) this.late(s, cx, cy, u); else if (game.party) this.party(s, cx, cy, u); else this.battle(s, cx, cy, u); }
       if (game.core) this.baseMarks(s, cx, cy, u);
+      if (s.find && s.find.is === 'open' && me.alive) this.treasure(s, s.find.door, cx, cy, u, 'Secret door', '#ffc83c', '#ffeeb8');
       if (this.calls.length) this.calling(s, dt, cx, cy, u);
 
       /* ---- numbers that fly off ---- */

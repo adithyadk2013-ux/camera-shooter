@@ -145,7 +145,7 @@
       this.scale = 1;
       this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint, parts: this.parts, edge: this.set.edge });
       this.view.look = this.set.look; this.view.hat = this.set.hat;
-      document.body.classList.toggle('dark', Boolean(CS.season) || ['neon', 'moon'].includes(CS.baseOf(kind)));
+      document.body.classList.toggle('dark', Boolean(CS.season) || ['neon', 'moon', 'deep', 'orbit'].includes(CS.baseOf(kind)));
       this.view.video = $('cam');
       this.level = level;
       this.fit();
@@ -225,6 +225,7 @@
 
     idleGame() {
       if (!this.idle) return;
+      this.huntOver();
       const g = (this.demo = new CS.Game({ world: this.view.kind, seed: 7 }));
       g.clock = 1e9;
       this.view.restart(g);
@@ -395,6 +396,7 @@
       this.view.lift = this.view.veer = this.view.tiltV = this.view.fall = 0;
       this.view.zoom = 1;
       game.on((type, d) => { if (this.game === game && this['on_' + type]) this['on_' + type](d); });
+      this.hunt();
       if (opt.net) this.net.enter(game, opt);
       if (opt.bot) game.spawn('human', CS.DUEL_SPOTS[2], { name: opt.bot, look: (this.set.look + 3) % 8, hat: CS.hatAt([...opt.bot].reduce((n, c) => n + c.charCodeAt(0), 0) % 15) });
       /* One life, or a place to hide: friends in your room get a moment to join before it starts. */
@@ -512,6 +514,7 @@
       if (!this.playing || !me) return '';
       /* Down: every tap or shot shows you somebody else. */
       if (name === 'emote') { this.wheel(!this.wheelOn); return ''; }
+      if (this.vault) return this.actVault(name);
       if (me.thing || me.blind) return this.actThing(name, data);
       if (game.core && me.alive && this.actForge(name, data)) return '';
       if (!me.alive && /^(tap|trigger|jump|slide|browse|wheel|scope)$/.test(name)) { if (data !== false) this.watchNext(); return ''; }
@@ -583,7 +586,7 @@
       this.rows = rows.map((r) => r.done);
       if (!was) return;
       let paid = 0, line = '';
-      rows.forEach((r, i) => { for (let j = was[i]; j < r.done; j++) { paid += r.coins[j]; line = r.say(r.ns[j]); } });
+      rows.forEach((r, i) => { for (let j = was[i]; j < r.done; j++) { paid += r.coins[j]; line = r.hint ? 'A secret place' : r.say(r.ns[j]); } });
       if (!paid) return;
       this.save();
       this.hud.tip(`${line}: +${paid}${this.eventOn('coins') ? ' and ' + paid + ' more' : ''} coins`, 3.6);
@@ -593,7 +596,7 @@
     /* Shopping. */
     buy(id, seen) {
       const g = CS.good(id), { set } = this;
-      if (!g || set.own.includes(id) || set.given.includes(id)) return false;
+      if (!g || CS.owned(set).includes(id)) return false;
       /* What it costs today, and never more than what the shop showed. */
       const { cut, price, open } = CS.offerOf(g);
       if (!open || this.coins < price || (seen !== undefined && price > seen)) return false;
@@ -951,28 +954,34 @@
       if (dt) {
         if (this.playing && me.alive && !me.blind) {
           turn = input.turn(dt, me, view, game, this.locked);
-          if (input.firing && !me.queued && !this.forge) me.fire(this.ray(), this.slack);
+          if (input.firing && !me.queued && !this.forge && !this.vault) me.fire(this.ray(), this.slack);
         } else input.turnX = input.turnY = 0;
         const cuts = Math.max(1, Math.ceil(dt / 0.034)), stop = { x: 0, y: 0 };
-        for (let i = 0; i < cuts && this.game === game; i++) { me.step(dt / cuts, this.playing && !me.blind ? input.move : stop); game.step(dt / cuts); }
+        /* In a secret room you walk about in there. Alone, the game outside waits for you. */
+        const away = Boolean(this.vault), waits = away && !this.net.mode;
+        for (let i = 0; i < cuts && this.game === game; i++) { if (!away) me.step(dt / cuts, this.playing && !me.blind ? input.move : stop); if (!waits) game.step(dt / cuts); }
         if (this.game !== game) return;
-        this.tapeStep(dt);
+        if (this.vault) this.vaultStep(dt);
+        this.findStep(dt);
+        if (!waits) this.tapeStep(dt);
       }
       if (this.reel) { this.reelStep(dt); return; }
       const ray = this.ray(), watch = this.watched();
       if (dt) this.forgeStep(dt);
       if (dt && !this.ended) this.wander(dt);
       /* The sights do not give away who looks like a crate. */
-      if (this.playing && me.alive && (this.lookN = (this.lookN || 0) + 1) % 3 === 0) { const h = game.trace(ray.o, ray.d, { slack: (me.gun.def.assist || 0.02) * this.slack, range: me.gun.def.reach || 60 }); this.locked = !me.thing && h.hits.length > 0 && !CS.veiled(h.hits[0].foe, view.t); }
+      if (this.vault) this.locked = false;
+      else if (this.playing && me.alive && (this.lookN = (this.lookN || 0) + 1) % 3 === 0) { const h = game.trace(ray.o, ray.d, { slack: (me.gun.def.assist || 0.02) * this.slack, range: me.gun.def.reach || 60 }); this.locked = !me.thing && h.hits.length > 0 && !CS.veiled(h.hits[0].foe, view.t); }
       if (dt) this.feastStep(dt);
       view.update(dt, me, { ray, watch, holding: input.holding, turnX: turn.x, turnY: turn.y, roll: view.world.real && input.tilting ? input.roll : 0 });
       if (view.world.real) this.lookRound(dt);
-      view.render(me.alive && !me.thing && !this.forge && !(view.stage > 0.3));
+      if (this.vault) this.sound.mood({ wind: 0.08, rain: 0, fear: 0.05 });
+      view.render(me.alive && !me.thing && !this.forge && !(view.stage > 0.3), this.vault);
       if (this.overlay === 'perks') { $('perkclock').textContent = this.net.mode ? `Next wave in ${Math.max(0, Math.ceil(game.clock))}` : ''; if (still) return; }
       if (this.game.mode === 'range') this.rangeStep();
-      const line = this.game.mode === 'range' ? 'Practice range' : this.opt.mode === 'team' ? game.party ? this.partyLine() : (game.kind === 'fight' ? `Team fight to ${game.goal}` : `First to ${game.goal} flags`) : this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.core ? this.baseLine() : game.play === 'rush' ? (game.phase === 'rest' ? (game.wave ? 'Next boss in ' : 'First boss in ') + Math.max(1, Math.ceil(game.clock)) : `Boss ${Math.max(1, game.wave)} of ${CS.RUSH.length}. ${CS.clock(game.raced)}`) : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
+      const line = this.vault ? this.vaultLine() : this.game.mode === 'range' ? 'Practice range' : this.opt.mode === 'team' ? game.party ? this.partyLine() : (game.kind === 'fight' ? `Team fight to ${game.goal}` : `First to ${game.goal} flags`) : this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.core ? this.baseLine() : game.play === 'rush' ? (game.phase === 'rest' ? (game.wave ? 'Next boss in ' : 'First boss in ') + Math.max(1, Math.ceil(game.clock)) : `Boss ${Math.max(1, game.wave)} of ${CS.RUSH.length}. ${CS.clock(game.raced)}`) : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
       if (this.stripOn && (this.stripFor -= dt) <= 0) this.strip(false);
-      this.hud.update({ me, game, view, dt, line, locked: this.locked, watch, forge: this.forge, hurry: this.canHurry(), back: game.core ? game.phase === 'over' ? '' : 'Back in ' + Math.max(1, Math.ceil(me.backIn || 0)) : this.opt.mode === 'team' ? (game.phase === 'fight' && game.mySeat && game.mySeat.down ? this.backIn(game) : '') : this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : input.isPad ? 'Shoot' : 'Click'} to see another friend` : '') : '' });
+      this.hud.update({ me, game: this.quiet || game, find: this.find, view, dt, line, locked: this.locked, watch, forge: this.forge, hurry: this.canHurry(), back: game.core ? game.phase === 'over' ? '' : 'Back in ' + Math.max(1, Math.ceil(me.backIn || 0)) : this.opt.mode === 'team' ? (game.phase === 'fight' && game.mySeat && game.mySeat.down ? this.backIn(game) : '') : this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : input.isPad ? 'Shoot' : 'Click'} to see another friend` : '') : '' });
     }
     /* Minutes played and metres walked. */
     wander(dt) {

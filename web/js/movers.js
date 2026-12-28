@@ -18,6 +18,10 @@
     volcano: { wall: '#5d5f63', rib: '#3a3b3f', roof: '#77797c', door: '#d2691e', lamp: '#ff8a2e', metal: 0.4, wear: 0.4 },
     castle: { wall: '#5f5f68', rib: '#46464f', roof: '#3f3a4a', door: '#5a3f28', lamp: '#b06aff', metal: 0, wear: 0.1 },
     candy: { wall: '#b0713a', rib: '#fff0f4', roof: '#ff9ac0', door: '#6a3a22', lamp: '#ff6aa8', metal: 0, wear: 0 },
+    deep: { wall: '#3f6f7a', rib: '#2c525c', roof: '#587f86', door: '#d88a2a', lamp: '#5ff0ff', metal: 0.6, wear: 0.45 },
+    mall: { wall: '#d9d4c8', rib: '#a7a294', roof: '#c6beb0', door: '#b03a4a', lamp: '#ffe2a6', metal: 0.1, wear: 0.05 },
+    school: { wall: '#a4523a', rib: '#e6dcc4', roof: '#5a4a44', door: '#2f6a4a', lamp: '#ffd68a', metal: 0, wear: 0.15 },
+    orbit: { wall: '#c4cad1', rib: '#8f98a3', roof: '#dde2e7', door: '#4f6fd0', lamp: '#8ab4ff', metal: 0.45, wear: 0.12 },
   };
   const now = () => STYLE[CS.theme] || STYLE.arena;
 
@@ -61,7 +65,7 @@
     for (const s of [1, -1]) k.box(0.14, h, thick, { at: [s * (w / 2 - 0.07), h / 2, 0], bevel: 0.018, ...STEEL });
     k.box(w, 0.1, thick, { at: [0, h - 0.05, 0], bevel: 0.018, ...top });
     /* In the dark places a line of light along the top. */
-    if (['neon', 'moon'].includes(CS.theme)) for (const s of [1, -1]) k.box(w - 0.34, 0.035, 0.03, { at: [0, h - 0.16, s * thick * 0.5], bevel: 0.006, color: skins().st.lamp, glow: 2.1 });
+    if (['neon', 'moon', 'deep', 'orbit'].includes(CS.theme)) for (const s of [1, -1]) k.box(w - 0.34, 0.035, 0.03, { at: [0, h - 0.16, s * thick * 0.5], bevel: 0.006, color: skins().st.lamp, glow: 2.1 });
   };
   MAKE.board = (k, o, r) => panel(k, 4, 2.6, 0.3, r);
   MAKE.ledge = (k, o, r) => panel(k, 3, 1.05, 0.36, r);

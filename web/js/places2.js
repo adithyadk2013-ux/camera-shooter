@@ -834,6 +834,8 @@
   });
 
   /* ================= all together ================= */
+  /* For the places in places3.js. */
+  Object.assign(CS.yard, { HASH, stripes, cloth, steps, flag, flock, piece, sprite, bulbs, word });
   Object.assign(CS.looks, {
     ship: {
       moods: SEA, soil: [0.26, 0.17, 0.1], steps: ['step1', 'step2'], grass: 0, falls: ['rain', 'motes'], bare: () => true, edge: shipEdge, outside: outsideShip, mist: 0,
