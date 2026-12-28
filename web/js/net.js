@@ -32,6 +32,8 @@
       this.answer = null;
       this.done = new Set();
       this.past = new Map();
+      /* Everybody with an account you met since the game was opened. */
+      this.met = new Set();
       this.bytes = { out: 0, in: 0, since: 0 };
     }
     get ready() { return Boolean(this.link && this.link.ready); }
@@ -244,6 +246,9 @@
         for (const q of [s.o, s.c && s.c.o, s.a && s.a.o]) if (typeof q === 'string' && !CS.MAPS[q] && this.app.needPlan) this.app.needPlan(q);
         p.seen = this.time;
         p.name = q.name || CS.cleanName(s.n);
+        /* Somebody with an account, under their own name. */
+        p.signed = Boolean(q.name);
+        if (p.signed) this.met.add(p.name.toLowerCase());
         /* The host of a game uses `k` for something else, so its jacket is in `u`. */
         p.look = int(s.k && typeof s.k === 'object' ? s.u : s.k, 0, LOOKS - 1);
         /* Newer jackets have a place of their own, because an older app would not know what to draw. */

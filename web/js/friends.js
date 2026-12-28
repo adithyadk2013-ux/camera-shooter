@@ -142,7 +142,7 @@
         ...list.map(([k, q]) => {
           const on = this.here(q), sure = this.sure === k, just = this.sent[k] > Date.now() - 30000, inn = this.inRoom(k);
           const li = row(k, q.n, inn ? 'In your room' : q.s === 'wait' ? 'Has to say yes first' : on ? DOING[q.doing] || 'Online' : q.t ? 'Last here ' + ago(this.now - q.t) : 'Offline',
-            make('em', {}, ...(on && !inn ? [btn(just ? 'Invited' : 'Invite', `Invite ${q.n}`, (b) => { b.disabled = true; this.invite(k).finally(() => this.draw()); }, just ? '' : 'main')] : []),
+            make('em', {}, ...(q.s === 'yes' ? [btn('Gift', `Give ${q.n} a present`, () => menu.treatOpen(k, q.n))] : []), ...(on && !inn ? [btn(just ? 'Invited' : 'Invite', `Invite ${q.n}`, (b) => { b.disabled = true; this.invite(k).finally(() => this.draw()); }, just ? '' : 'main')] : []),
               btn(sure ? 'Sure?' : '\u00d7', `Remove ${q.n}`, () => { if (sure) { this.sure = ''; this.drop(k); return; } this.sure = k; setTimeout(() => { if (this.sure === k) { this.sure = ''; this.draw(); } }, 3500); this.draw(); }, 'small')));
           li.classList.toggle('here', on || inn);
           return li;

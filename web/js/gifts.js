@@ -31,12 +31,17 @@
   /* In the database gear has a g- before its name, so that nothing but a gun looks like one. Coins have a number of their own. */
   const keyOf = (id) => (CS.good(id) && CS.good(id).kind === 'gear' ? 'g-' + id : id);
   const idOf = (key) => { const id = key.startsWith('g-') ? key.slice(2) : key; return ALL.includes(id) && keyOf(id) === key ? id : ''; };
-  const newCoins = () => 'c-' + [...crypto.getRandomValues(new Uint8Array(6))].map((b) => 'abcdefghijklmnopqrstuvwxyz234567'[b & 31]).join('');
+  const newCoins = () => 'c-' + CS.newId(6);
+  CS.giftKey = keyOf; CS.giftId = idOf; CS.newCoins = newCoins;
+  /* What a code or a tournament has in it: { key: true, or a number of coins }. */
+  CS.readPrize = (all) => Object.entries(all && typeof all === 'object' ? all : {}).flatMap(([key, v]) => { const id = idOf(key), coins = /^c-[a-z0-9]{6}$/.test(key) && Number.isInteger(v) && v > 0 ? Math.min(v, MOST) : 0; return id || coins ? [{ id, coins }] : []; }).sort((x, y) => (x.coins ? 1 : 0) - (y.coins ? 1 : 0));
   /* Everything somebody was given, as a list: { key, id or coins, by, name, t }. What an app does not know it leaves alone. */
   CS.readGifts = (all) => Object.entries(all && typeof all === 'object' ? all : {}).flatMap(([key, q]) => {
     if (!q || typeof q !== 'object') return [];
     const id = idOf(key), coins = /^c-[a-z0-9]{6}$/.test(key) && Number.isInteger(q.n) && q.n > 0 ? Math.min(q.n, MOST) : 0;
-    return id || coins ? [{ key, id, coins, by: String(q.by || '').slice(0, 12), name: tidy(q.b), t: +q.t || 0 }] : [];
+    /* Not from an admin: k is a gift code, f a friend, c a tournament. */
+    const via = q.k ? `Gift code ${tidy(q.k)}` : q.f ? `From ${tidy(q.f)}` : q.c ? 'You won the tournament!' : '';
+    return id || coins ? [{ key, id, coins, by: String(q.by || '').slice(0, 12), name: tidy(q.b) || via, via, t: +q.t || 0 }] : [];
   });
   /* What was given at the same moment belongs together. */
   CS.giftBags = (list) => {
@@ -46,7 +51,7 @@
     return [...bags.values()].sort((x, y) => y.t - x.t);
   };
   const nameOf = (q) => (q.coins ? `${q.coins.toLocaleString('en')} coins` : CS.giftName(q.id));
-  const listOf = (items, most = 3) => { const n = items.map(nameOf); return n.length <= most + 1 ? n.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${n.slice(0, most).join(', ')} and ${n.length - most} more`; };
+  const listOf = (items, most = 3) => { const n = items.map(nameOf); return n.length === 1 ? n[0] : n.length <= most + 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : `${n.slice(0, most).join(', ')} and ${n.length - most} more`; };
   CS.giftLine = listOf;
 
   /* ================= getting them ================= */
@@ -104,6 +109,7 @@
     get lavish() { return Boolean(this.rank.kind) && this.rank.key === this.account.key; },
     giftStart(menu) {
       const { app } = this;
+      this.aimStart(menu);
       $('givekinds').append(...KINDS.map(([v, text]) => { const b = make('button', { type: 'button', textContent: text }); b.dataset.v = v; b.setAttribute('role', 'radio'); return b; }));
       menu.choice($('givekinds'), () => this.kind, (v) => { this.kind = v; this.armory(); });
       $('bundlename').addEventListener('input', () => { this.title = tidy($('bundlename').value); this.button(); });
@@ -140,11 +146,13 @@
     },
     button() {
       const p = this.picked.size, n = this.guns.size + (this.purse ? 1 : 0), go = $('give'), rich = this.lavish, one = [...this.guns][0];
+      if (rich && this.aim !== 'players') { const q = this.aimLabel(n); go.disabled = !q.ready || Boolean(this.busy); go.textContent = q.text; return; }
       const what = rich && this.title && n > 1 ? this.title : n > 1 ? many(n, rich ? 'thing' : 'gun') : this.purse ? `${this.purse.toLocaleString('en')} coins` : one ? CS.giftName(one) : '';
       go.disabled = !p || !n || Boolean(this.busy);
       go.textContent = !p ? 'Choose a player' : !n ? (rich ? 'Choose a gift' : 'Choose a gun') : `Give ${rich && this.title && n > 1 ? `\u201c${what}\u201d` : what} to ${p === 1 ? this.nameOf([...this.picked][0]) : many(p, 'player')}`;
     },
     async give() {
+      if (this.lavish && this.aim !== 'players') { await this.giveAim(); return; }
       const { account: a } = this, note = $('givenote'), all = {}, by = a.key, rich = this.lavish, things = [...this.guns].filter((id) => rich || isGun(id));
       const more = rich && this.title && things.length + (this.purse ? 1 : 0) > 1 ? { b: this.title } : {};
       for (const k of this.picked) {
@@ -169,7 +177,7 @@
     },
     /* What was given so far, with a way back. A bundle goes back as a whole. */
     given() {
-      const list = Object.entries(this.gifts).flatMap(([who, on]) => CS.readGifts(on).filter((q) => this.lavish || isGun(q.id)).map((q) => ({ ...q, who }))), bags = CS.giftBags(list);
+      const list = Object.entries(this.gifts).flatMap(([who, on]) => CS.readGifts(on).filter((q) => !q.via && (this.lavish || isGun(q.id))).map((q) => ({ ...q, who }))), bags = CS.giftBags(list);
       $('giftlist').replaceChildren(...bags.slice(0, 200).map(({ who, by, name, items }) => {
         const b = make('button', { type: 'button', textContent: 'Take back' }), what = listOf(items);
         b.setAttribute('aria-label', `Take ${name || what} back from ${this.nameOf(who)}`);
@@ -183,7 +191,7 @@
         });
         return make('li', {}, make('b', { textContent: this.nameOf(who) }), make('span', { textContent: `${name ? name + ': ' : ''}${what}, from ${this.nameOf(by)}` }), b);
       }));
-      $('gifthead').hidden = !bags.length;
+      $('gifthead').hidden = !bags.length || (this.aim || 'players') !== 'players';
     },
   });
 })();

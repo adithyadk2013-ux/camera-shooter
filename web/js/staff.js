@@ -22,7 +22,7 @@
       $('staffdoors').hidden = !app.account.on;
       click('adminbar', () => this.door('admin'));
       click('superbar', () => this.door('boss'));
-      click('toadmin', () => app.menu.open('admin'));
+      click('toadmin', () => { this.aim = 'players'; app.menu.open('admin'); });
       click('give', () => this.give());
       $('staffshow').addEventListener('change', (e) => { $('staffpass').type = e.target.checked ? 'text' : 'password'; });
       $('staffform').addEventListener('submit', (e) => { e.preventDefault(); app.sound.wake(); app.menu.tap(); this.enter(); });
@@ -114,7 +114,7 @@
       const note = $('givenote'), { account: a } = this;
       $('findplayer').value = '';
       note.textContent = 'Loading';
-      this.armory(); this.names(); this.given();
+      this.armory(); this.names(); this.aims();
       try {
         const [people, gifts, board] = await Promise.all([a.ask('people'), a.ask('gifts'), a.board(100).catch(() => [])]);
         for (const r of board) if (NAME.test(r.key)) this.people.set(r.key, { name: r.name, t: r.t });
@@ -158,6 +158,8 @@
         $('findban').value = $('findchief').value = '';
         $('chiefs').hidden = chiefs === false;
         this.admins(); this.chiefs(); this.bans(); this.eventBox(); this.mapBox();
+        note.textContent = note.textContent === 'Loading' ? '' : note.textContent;
+        this.newsBox(); this.cupBox(); this.codeBox(); this.reportBox();
       } catch (e) { this.fail(e, note); }
     }
     admins() {

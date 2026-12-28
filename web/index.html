@@ -62,6 +62,7 @@
 
   <section id="home" class="screen">
     <div class="lead">
+      <button id="newsbar" data-to="news" aria-label="News" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3v16l-7-4H9v5H5v-5H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h9z"/></svg><span></span></button>
       <h1>Camera<br>Shooter</h1>
       <p id="party" hidden><b></b> <button id="openit" hidden>Open your present</button></p>
       <p id="record">Something is walking out of the fog. Hold the road.</p>
@@ -104,6 +105,7 @@
     <header><h2>Shop</h2><b id="shopcoins"></b><button class="back">Done</button></header>
     <div class="pick tabs" id="shoptabs" role="radiogroup" aria-label="What to look at"></div>
     <p class="note" id="shopnote"></p>
+    <form id="codeform" hidden><input id="giftcode" maxlength="16" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Got a gift code?" aria-label="Gift code"><button id="codego">Get it</button><p class="note" id="codenote" role="status"></p></form>
     <div id="bench" hidden>
       <div id="benchrow" role="radiogroup" aria-label="Your guns"></div>
       <div id="benchgun"><img id="benchpic" alt=""><div><h3 id="benchname"></h3><dl id="benchfacts"></dl></div></div>
@@ -146,7 +148,7 @@
   </section>
 
   <section id="friends" class="screen sheet small" hidden>
-    <header><h2>Friends</h2><button class="back">Back</button></header>
+    <header><h2>Friends</h2><button id="toclans" type="button" hidden>Clans</button><button class="back">Back</button></header>
     <div id="palbar" hidden>
       <div id="palguest" hidden><p class="note">With an account you can keep a list of friends, see who is online and invite them with one tap.</p><button data-to="account">Log in or sign up</button></div>
       <div id="palbox" hidden>
@@ -169,6 +171,33 @@
       <div class="field" id="where"><span>Map</span><div class="pick places" role="radiogroup" aria-label="Map"></div></div>
       <div class="go"><button id="together" class="main">Play waves together</button><button id="tobattle" data-to="modes">Game modes</button></div>
     </div>
+  </section>
+
+  <section id="news" class="screen sheet small" hidden>
+    <header><h2>News</h2><button class="back">Back</button></header>
+    <ul id="newslist"></ul>
+    <p class="note" id="newsempty">There is no news right now.</p>
+  </section>
+
+  <section id="treat" class="screen sheet" hidden>
+    <header><h2>Send a present</h2><b id="treatcoins"></b><button class="back">Back</button></header>
+    <p class="note" id="treatleft"></p>
+    <div class="pick tabs" id="treatkinds" role="radiogroup" aria-label="Kind of present"><button type="button" role="radio" data-v="emote">Emotes</button><button type="button" role="radio" data-v="win">Win effects</button><button type="button" role="radio" data-v="jacket">Jackets</button><button type="button" role="radio" data-v="paint">Paint</button><button type="button" role="radio" data-v="gun">Weapons</button><button type="button" role="radio" data-v="gear">Gear</button></div>
+    <p class="note" id="treatnote" role="status"></p>
+    <div id="treatlist" class="gifts"></div>
+  </section>
+
+  <section id="clan" class="screen sheet small" hidden>
+    <header><h2 id="clanname"></h2><button class="back">Back</button></header>
+    <p id="clanfacts"></p>
+    <p class="note" id="clannote" role="status"></p>
+    <ul id="clanpeople" class="rows"></ul>
+    <div id="clanrun" hidden>
+      <div class="field"><span>Colour</span><div class="shades" id="clanshade" role="radiogroup" aria-label="Colour of the clan"></div></div>
+      <label class="field"><span>Only my friends can join</span><input id="clanlock" type="checkbox"></label>
+    </div>
+    <div class="go" id="clango" hidden><button id="clanjoin" class="main">Join this clan</button><button id="clanleave">Leave the clan</button><button id="clandrop">Delete this clan</button></div>
+    <p class="note" id="clanhint"></p>
   </section>
 
   <section id="settings" class="screen sheet small" hidden>
@@ -212,7 +241,11 @@
 
   <section id="admin" class="screen sheet" hidden>
     <header><h2>Admin bar</h2><button class="back">Done</button></header>
-    <div><h3>Who gets it?</h3>
+    <div class="pick" id="giveto" role="radiogroup" aria-label="Who is it for" hidden></div>
+    <div id="codebox" hidden><h3>The code</h3><input id="codeword" type="text" maxlength="12" placeholder="For example PARTY50" aria-label="The code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><p class="note">Every account that types this code in the shop gets the gift, once.</p></div>
+    <div id="cupbox" hidden><h3>The tournament</h3><input id="cupname" type="text" maxlength="24" placeholder="Name, for example Sunday cup" aria-label="Name of the tournament" autocomplete="off" spellcheck="false"><select id="cupmap" aria-label="Map"></select><p class="note">Everybody plays waves on this map alone. The best score when the time is up wins the prize below.</p></div>
+    <div id="spanbox" hidden><h3>For how long?</h3><div class="pick" id="spanpick" role="radiogroup" aria-label="For how long"></div></div>
+    <div id="whobox"><h3>Who gets it?</h3>
       <input id="findplayer" type="text" maxlength="12" placeholder="Find a player or type a username" aria-label="Find a player or type a username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <div id="playerlist" role="group" aria-label="Players"></div>
       <p class="note" id="noplayer" hidden>No player with that name yet. Type the whole username to add it.</p></div>
@@ -230,6 +263,10 @@
     <div><h3>Admins</h3><ul id="adminlist" class="rows"></ul><p class="note" id="bossnote" role="status"></p></div>
     <button id="toadmin">Give gifts to players</button>
     <div id="eventbox"><h3>Events for everybody</h3><div class="pick" id="eventtime" role="radiogroup" aria-label="For how long"></div><ul id="eventlist" class="rows"></ul><p class="note" id="eventnote" role="status"></p></div>
+    <div class="staffbox"><h3>News board</h3><form id="newsform"><textarea id="newstext" maxlength="240" rows="2" placeholder="Everybody sees this on the first screen" aria-label="Your message"></textarea><div class="go"><div class="pick" id="newsfor" role="radiogroup" aria-label="For how long"></div><button id="newsgo" class="main">Send it</button></div></form><ul id="newsrows" class="rows"></ul><p class="note" id="newsnote" role="status"></p></div>
+    <div class="staffbox"><h3>Tournaments</h3><ul id="cuprows" class="rows"></ul><p class="note" id="cupnote" role="status"></p><div class="go"><button id="newcup">Start a tournament</button></div></div>
+    <div class="staffbox"><h3>Gift codes</h3><ul id="coderows" class="rows"></ul><p class="note" id="codesnote" role="status"></p><div class="go"><button id="newcode">Make a gift code</button></div></div>
+    <div class="staffbox"><h3>Reported players</h3><ul id="reportlist" class="rows"></ul><p class="note" id="reportnote" role="status"></p></div>
     <div id="mapbox"><h3>Map maker</h3><ul id="mymaps" class="rows"></ul><p class="note" id="mapnote" role="status"></p><div class="go"><button id="oldmap" class="main" hidden>Go on with your last map</button><button id="newmap">Build a new map</button></div></div>
     <div id="chiefs"><h3>Super admins</h3><ul id="chieflist" class="rows"></ul>
       <input id="findchief" type="text" maxlength="12" placeholder="Type a username to add one" aria-label="Type a username to add a super admin" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
@@ -329,7 +366,15 @@
 
   <section id="leaders" class="screen sheet small" hidden>
     <header><h2>Leaderboard</h2><button class="back">Back</button></header>
-    <ol id="board"></ol>
+    <div class="pick tabs" id="boardtabs" role="radiogroup" aria-label="Which list"><button type="button" role="radio" data-v="players">Players</button><button type="button" role="radio" data-v="clans">Clans</button><button type="button" role="radio" data-v="cups">Tournaments</button></div>
+    <div id="boardplayers"><ol id="board" class="board"></ol></div>
+    <div id="boardclans" hidden>
+      <button id="myclan" class="main" hidden>My clan</button>
+      <p class="note" id="clanguest">With an account you can join a clan or make your own.</p>
+      <form id="clanform" hidden><h3>Make your own clan</h3><div class="go"><input id="newclan" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Name of the clan" aria-label="Name of the clan"><button class="main">Make it</button></div><div class="shades" id="newshade" role="radiogroup" aria-label="Colour of the clan"></div></form>
+      <ol id="clanlist" class="board"></ol>
+    </div>
+    <div id="boardcups" hidden><ul id="cuplist"></ul><ol id="cupboard" class="board"></ol></div>
     <p class="note" id="boardnote" aria-live="polite"></p>
     <button id="boardjoin" class="main" data-to="account" hidden>Create an account to get on it</button>
   </section>
@@ -360,6 +405,7 @@
 
 <div id="asked" role="alertdialog" aria-labelledby="askedline" hidden><p id="askedline"></p><div class="go"><button id="yes" class="main">Accept</button><button id="no">Not now</button></div></div>
 <div id="present" role="dialog" aria-labelledby="presentname" hidden><div><h2 id="presentname"></h2><p id="presentby"></p><ul id="presentlist"></ul><button id="presentok" class="main">Thank you!</button></div></div>
+<div id="card" role="dialog" aria-labelledby="cardname" hidden><div><h2 id="cardname"></h2><dl id="cardfacts"></dl><p class="note" id="cardnote" role="status"></p><div id="cardwhy" class="stack" hidden></div><div id="cardgo" class="stack"><button id="cardfriend">Add as a friend</button><button id="cardreport">Report this player</button><button id="cardzero" hidden>Take the score off the leaderboard</button><button id="cardrun" hidden>Take out of the tournament</button></div><button id="cardclose" class="main">Close</button></div></div>
 <div id="call" role="alertdialog" aria-labelledby="callline" hidden><span id="callline"></span><button id="callyes" class="main">Join</button><button id="callno">Not now</button></div>
 <div id="toast" aria-live="polite"></div>
 <div id="load"><p>Camera Shooter</p><div><i></i></div><span id="loadnote">Loading</span></div>
@@ -403,6 +449,11 @@
 <script src="js/newyear.js"></script>
 <script src="js/friends.js"></script>
 <script src="js/gifts.js"></script>
+<script src="js/codes.js"></script>
+<script src="js/clans.js"></script>
+<script src="js/cups.js"></script>
+<script src="js/players.js"></script>
+<script src="js/news.js"></script>
 <script src="js/update.js"></script>
 <script src="js/maker.js"></script>
 <script src="js/modes.js"></script>

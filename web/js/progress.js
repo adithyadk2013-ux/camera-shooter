@@ -36,8 +36,8 @@
   /* And once more, from version 2.7 on: see NEWEST WORDS below. bonus is coins that were given to you: by an event, or in the shop of the day. */
   CS.NEWER = ['bonus', 'gunwins', 'survived', 'catches', 'spitters', 'riots', 'leapers', 'zips', 'emotes'];
   /* From version 2.8 on: see FRESH WORDS below. rushbest is the best time in a Boss rush, turned round so that more is better,
-     and nyear the last year whose New Year present you took. */
-  CS.FRESH = ['rushes', 'rushbest', 'exploders', 'ghosts', 'medics', 'jellies', 'nyear'];
+     and nyear the last year whose New Year present you took. gave is the coins you spent on presents for friends. */
+  CS.FRESH = ['rushes', 'rushbest', 'exploders', 'ghosts', 'medics', 'jellies', 'nyear', 'gave', 'treats'];
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -126,7 +126,7 @@
     row('play', 'emotes', 'Show off', 'Use {n} emotes', [3, 25, 100, 400]),
     row('play', 'dailies', 'Day by day', 'Finish {n} daily missions', [3, 15, 60, 200], [60, 150, 400, 1200]),
     row('play', 'parts', 'Gunsmith', 'Put {n} parts on your guns', [1, 5, 15, 40], [50, 150, 400, 1200]),
-    row('play', 'friends', 'Together', 'Play {n} games with a friend', [1, 5, 20, 75]),
+    row('play', 'friends', 'Together', 'Play {n} games with a friend', [1, 5, 20, 75]), row('play', 'treats', 'Good friend', 'Give {n} presents to friends', [1, 5, 25]),
     row('play', 'games', 'One more go', 'Play {n} games', [5, 25, 100, 400]),
     row('play', 'minutes', 'Night owl', 'Play for {n} minutes', [15, 60, 300, 1200]),
     row('play', 'metres', 'Long legs', 'Walk {n} metres', [500, 3000, 15000, 60000]),
@@ -298,7 +298,7 @@
     + CS.EARNED.reduce((s, id) => s + CS.progressOf(id, save).filter((m) => m.done).length * GUN_COINS, 0)
     + CS.dailyCoins(save.daily)
     + CS.rowsOf(save).reduce((s, r) => s + r.coins.slice(0, r.done).reduce((a, b) => a + b, 0), 0);
-  CS.spentCoins = (save) => save.own.reduce((s, id) => s + CS.priceOf(CS.good(id), (save.cuts || {})[id]), 0) + paidFor(save.parts);
+  CS.spentCoins = (save) => save.own.reduce((s, id) => s + CS.priceOf(CS.good(id), (save.cuts || {})[id]), 0) + paidFor(save.parts) + (save.more.gave || 0);
   CS.coins = (save) => Math.max(0, CS.earnedCoins(save) + (save.present || 0) - CS.spentCoins(save));
 
   /* ================= saving ================= */

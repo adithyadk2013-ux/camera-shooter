@@ -353,7 +353,7 @@
       document.body.classList.toggle('real', real);
       if (this.view.kind !== opt.world) { await this.build(opt.world); this.warm(); }
 
-      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS, kind: opt.kind, size: opt.size, play: opt.mode === 'survival' ? opt.play || '' : '', twist: opt.mode === 'range' ? '' : this.twist });
+      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS, kind: opt.kind, size: opt.size, play: opt.mode === 'survival' ? opt.play || '' : '', twist: opt.mode === 'range' || opt.cup ? '' : this.twist });
       if (!this.rows) this.missions();
       const range = opt.mode === 'range', mine = this.progress(), load = { ...this.set.loadout, earned: range ? Object.keys(CS.WEAPONS) : CS.openGuns(mine), gear: CS.owned(mine).filter((id) => CS.good(id).kind === 'gear'), parts: this.parts };
       if (opt.mode !== 'survival') load.utility = 'grenade';
@@ -393,6 +393,7 @@
       this.hud.shown = {};
       this.hints();
       this.uncover();
+      if (opt.mode === 'survival' && !opt.testing) this.account.began();
       if (opt.mode === 'survival' && CS.owned(mine).includes('start')) setTimeout(() => { if (this.game === game && !this.offer && game.phase === 'rest' && !game.wave && this.playing) this.offerPerks(); }, 900);
       if (!this.training) this.set.total.games++;
       this.day('games');
@@ -437,6 +438,7 @@
     async again() {
       if (this.busy) return;
       const o = this.opt;
+      if (o.cup) { this.cupDone(); this.playCup(o.cup); return; }
       if (o.net === 'coop') { this.net.leave(); this.together(o.play || ''); return; }
       if (o.net === 'team') { const { side } = this.game, b = this.net.battle(); if (b && !b.full) this.joinBattle(side); else this.openBattle({ ...o, side }); return; }
       if (o.net === 'duel') { const p = this.net.people.get(o.rival); if (!p) { this.menu.toast('They have left.'); return; } this.net.leave(); this.net.challenge(p.id, o.world); $('overline').textContent = `Rematch sent to ${p.name}. Waiting for an answer.`; return; }
@@ -444,7 +446,7 @@
       try { this.sound.wake(); await this.start({ ...o, world: o.wanted && this.view.kind === 'camera' ? 'camera' : o.world }); } finally { this.busy = false; }
     }
     async exit() {
-      if (!this.idle) this.save();
+      if (!this.idle) { this.save(); this.cupDone(); }
       this.net.leave();
       if (this.roomBefore !== undefined) this.quickOver();
       this.idle = true;
@@ -866,6 +868,7 @@
       const made = Boolean(CS.MAPS[game.world].made), best = waves && !made && (game.wave > set.best.wave || (game.wave === set.best.wave && me.score > set.best.score));
       this.lastRun = { wave: game.wave || 1, score: me.score, guest: waves && !made && !this.account.key };
       if (waves && !made) this.credit(this.lastRun);
+      this.cupDone();
       this.missions();
       this.save();
       this.offer = null;

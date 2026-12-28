@@ -121,7 +121,7 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     await yes(zoe, 'PUT', 'gifts/ben/c-abc234', of('zoe', { n: 5000 })); await no(ann, 'PUT', 'gifts/ben/c-abc235', of('ann_7', { n: 5 })); await no(ann, 'PUT', 'gifts/ben/c-abc234', of('ann_7', { n: 5 }));
     for (const n of [0, -5, 1.5, 1000001, '100', null, true]) await no(zoe, 'PUT', 'gifts/ben/c-abc236', of('zoe', { n }));
     await no(zoe, 'PUT', 'gifts/ben/uzi', of('zoe', { n: 5 })); await no(zoe, 'PUT', 'gifts/ben/e-flip', of('zoe', { n: 5 }));
-    for (const id of ['x-flip', 'e-', 'e-Flip', 'e-flip2', 'c-abc', 'c-ABC234', '-flip', 'e-flip-flip']) await no(zoe, 'PUT', 'gifts/ben/' + id, gift('zoe'));
+    for (const id of ['xx-flip', 'e-', 'e-Flip', 'e-flip2', 'c-abc', 'c-ABC234', '-flip', 'e-flip-flip']) await no(zoe, 'PUT', 'gifts/ben/' + id, gift('zoe'));
     /* A bundle: all at once, under one name. */
     const all = { by: 'zoe', t: NOW, b: 'Party pack' };
     await yes(zoe, 'PATCH', 'gifts', { 'ben/arx': all, 'ben/e-robot': all, 'ben/j-neon': all, 'ben/c-qrs567': { ...all, n: 1000 }, 'max/e-robot': all });
@@ -216,5 +216,103 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     await yes(ann, 'PUT', 'rescue/ann_7', { [k2]: box }); assert.equal(await (await fetch(`http://${HOST}/rescue/ann_7/${k}.json?ns=${DB}`)).json(), null);
     await no(ann, 'PUT', 'rescue/ann_7', { short: box }); await no(ann, 'PUT', 'rescue/ann_7', { [k]: { c: 'y'.repeat(700), t: NOW } });
   });
-  await t.test('nothing else opened up', async () => { for (const who of [ann, zoe]) { await no(who, 'GET', ''); await no(who, 'GET', 'saves'); await no(who, 'GET', 'saves/u-ben'); await no(who, 'PUT', 'board/ben', row('Ben', 900)); } });
+  /* ---------- version 2.9 ---------- */
+  const H = 36e5, own = (at, v) => call('owner', 'PUT', at, v), get = async (at) => (await fetch(`http://${HOST}/${at}.json?ns=${DB}`, { headers: { Authorization: 'Bearer owner' } })).json(), kim = token('u-kim', 'kim' + AT);
+  await t.test('scores that cannot be are refused, and a checked score needs a clock', async () => {
+    await own('board', null); await own('staff/admins', null);
+    await no(ben, 'PUT', 'board/ben', row('Ben', 5000000, 2)); await no(ben, 'PUT', 'board/ben', row('Ben', 200000, 5)); await yes(ben, 'PUT', 'board/ben', row('Ben', 40000, 5)); await yes(ben, 'PUT', 'board/ben', row('Ben', 1800000, 60));
+    await no(kim, 'PUT', 'board/kim', row('Kim', 2000, 2, { v: true })); await yes(kim, 'PUT', 'starts/kim', { t: NOW }); await no(kim, 'PUT', 'starts/ben', { t: NOW }); await no(kim, 'PUT', 'starts/kim', { t: 5 }); await no(kim, 'GET', 'starts/kim');
+    await no(kim, 'PUT', 'board/kim', row('Kim', 90000, 9, { v: true })); await no(kim, 'PUT', 'board/kim', row('Kim', 2000, 9, { v: true })); await yes(kim, 'PUT', 'board/kim', row('Kim', 2000, 2, { v: true }));
+    await own('starts/kim', { t: Date.now() - 9 * 60000 }); await yes(kim, 'PUT', 'board/kim', row('Kim', 90000, 9, { v: true })); await no(kim, 'PUT', 'board/kim', row('Kim', 99999, 9, { v: 1 }));
+    /* What a super admin took off the board does not come back by itself. */
+    await no(ann, 'PATCH', '', { 'board/kim': null, 'voided/kim': 90000 }); await yes(max, 'PATCH', '', { 'board/kim': null, 'voided/kim': 90000 });
+    await no(kim, 'PUT', 'board/kim', row('Kim', 90000, 9)); await yes(kim, 'GET', 'voided/kim'); await no(ben, 'GET', 'voided/kim'); await no(kim, 'DELETE', 'voided/kim'); await yes(kim, 'PUT', 'board/kim', row('Kim', 90500, 9));
+  });
+  await t.test('gift codes: a super admin makes them, whoever knows one gets it once', async () => {
+    const code = (g, u = Date.now() + H, by = 'zoe') => ({ g, u, by, t: NOW }), take = (k, more) => ({ by: 'ben', k, t: NOW, ...more });
+    await own('gifts/ben', null);
+    for (const who of [ann, ben, guest, null]) await no(who, 'PUT', 'codes/PARTY50', code({ uzi: true }));
+    await yes(zoe, 'PUT', 'codes/PARTY50', code({ uzi: true, 'w-year': true, 'h-crown': true, 'c-abc234': 50 })); await yes(max, 'PUT', 'codes/OLD1', code({ arx: true }, Date.now() + 1500, 'max'));
+    for (const bad of [['codes/abc', code({ uzi: true })], ['codes/PARTY51', code({})], ['codes/PARTY51', code({ uzi: 5 })], ['codes/PARTY51', code({ 'c-abc234': true })], ['codes/PARTY51', code({ uzi: true }, 5)], ['codes/PARTY51', code({ uzi: true }, undefined, 'max')]]) await no(zoe, 'PUT', bad[0], bad[1]);
+    await yes(ben, 'GET', 'codes/PARTY50'); await no(ben, 'GET', 'codes'); await no(guest, 'GET', 'codes/PARTY50'); await no(null, 'GET', 'codes/PARTY50'); await yes(zoe, 'GET', 'codes');
+    await no(ben, 'PUT', 'gifts/ben/uzi', take('NOPE99')); await no(ben, 'PUT', 'gifts/ben/arx', take('PARTY50')); await no(ben, 'PUT', 'gifts/ben/uzi', { by: 'ben', t: NOW }); await no(ben, 'PUT', 'gifts/ann_7/uzi', take('PARTY50')); await no(ben, 'PUT', 'gifts/ben/uzi', take('PARTY50', { b: 'Hello' }));
+    await no(ben, 'PUT', 'gifts/ben/c-abc234', take('PARTY50', { n: 999999 })); await no(ben, 'PUT', 'gifts/ben/c-zzzzzz', take('PARTY50', { n: 50 })); await no(ben, 'PUT', 'gifts/ben/c-abc234', take('PARTY50'));
+    await yes(ben, 'PATCH', 'gifts/ben', { uzi: take('PARTY50'), 'w-year': take('PARTY50'), 'h-crown': take('PARTY50'), 'c-abc234': take('PARTY50', { n: 50 }) });
+    await no(ben, 'PUT', 'gifts/ben/c-abc234', take('PARTY50', { n: 50 })); await no(ben, 'DELETE', 'gifts/ben/uzi');
+    await new Promise((r) => setTimeout(r, 1700)); await no(ben, 'PUT', 'gifts/ben/arx', take('OLD1'));
+    await yes(zoe, 'PUT', 'bans/kim', true); await no(kim, 'PUT', 'gifts/kim/uzi', { by: 'kim', k: 'PARTY50', t: NOW }); await yes(zoe, 'DELETE', 'bans/kim');
+    await no(ben, 'DELETE', 'codes/PARTY50'); await yes(max, 'DELETE', 'codes/PARTY50'); await no(ann, 'PUT', 'gifts/ann_7/uzi', { by: 'ann_7', k: 'PARTY50', t: NOW, b: 'x' });
+  });
+  await t.test('gifts to friends: only between friends, and only what is in the parcel', async () => {
+    const parcel = (n, g) => ({ n, g, t: NOW }), f = (n) => ({ n, t: 5 });
+    await own('friends', { ann_7: { ben: f('Ben') } }); await own('gifts/ben', null);
+    await no(ann, 'PUT', 'parcels/ben/ann_7', parcel('Ann_7', 'e-flip'));
+    await own('friends', { ann_7: { ben: f('Ben') }, ben: { ann_7: f('Ann_7') } });
+    for (const g of ['c-abc234', 'UZI', 'x', 5]) await no(ann, 'PUT', 'parcels/ben/ann_7', parcel('Ann_7', g));
+    await no(ann, 'PUT', 'parcels/ben/ann_7', parcel('Max', 'e-flip')); await no(max, 'PUT', 'parcels/ben/ann_7', parcel('Ann_7', 'e-flip')); await no(max, 'PUT', 'parcels/ben/max', parcel('max', 'e-flip'));
+    await yes(ann, 'PUT', 'parcels/ben/ann_7', parcel('Ann_7', 'e-flip')); await no(ann, 'PUT', 'parcels/ben/ann_7', parcel('Ann_7', 'e-flip'));
+    await yes(ben, 'GET', 'parcels/ben'); await yes(ann, 'GET', 'parcels/ben/ann_7'); await no(ann, 'GET', 'parcels/ben'); await no(max, 'GET', 'parcels/ben/ann_7'); await no(ann, 'DELETE', 'parcels/ben/ann_7');
+    await no(ben, 'PUT', 'gifts/ben/arx', { by: 'ben', f: 'ann_7', t: NOW }); await no(ben, 'PUT', 'gifts/ben/e-flip', { by: 'ben', f: 'max', t: NOW }); await no(ben, 'PUT', 'gifts/ben/c-abc234', { by: 'ben', f: 'ann_7', n: 5, t: NOW });
+    await yes(ben, 'PATCH', '', { 'gifts/ben/e-flip': { by: 'ben', f: 'ann_7', t: NOW }, 'parcels/ben/ann_7': null }); await no(ben, 'PUT', 'gifts/ben/e-flip', { by: 'ben', f: 'ann_7', t: NOW });
+  });
+  await t.test('news: super admins write it, everybody reads it', async () => {
+    const item = (m = 'Hello', u = Date.now() + H) => ({ m, u, t: NOW });
+    for (const who of [ann, ben, guest, null]) await no(who, 'PUT', 'news/abcdef', item());
+    await yes(zoe, 'PUT', 'news/abcdef', item()); await yes(max, 'PUT', 'news/abcdeg', item('x'.repeat(240))); await yes(null, 'GET', 'news');
+    for (const bad of [item(''), item('x'.repeat(241)), item('a', 5), item('a', Date.now() + 864e5 * 99), { ...item(), by: 'zoe' }]) await no(zoe, 'PUT', 'news/abcdeh', bad);
+    await no(ann, 'DELETE', 'news/abcdef'); await yes(max, 'DELETE', 'news/abcdef');
+  });
+  await t.test('tournaments: the server times every run, and only the winner gets the prize', async () => {
+    const cup = (u = Date.now() + H, more) => ({ n: 'Sunday cup', w: 'neon', a: NOW, u, g: { 'j-space': true, 'c-cup234': 500 }, t: NOW, ...more }), at = 'cups/cup234', run = 'runs/cup234/', prize = (more) => ({ by: 'ben', c: 'cup234', t: NOW, ...more });
+    for (const who of [ann, ben, guest, null]) await no(who, 'PUT', at, cup());
+    await yes(zoe, 'PUT', at, cup()); await yes(null, 'GET', 'cups'); for (const bad of [cup(Date.now() + 864e5 * 15), cup(undefined, { n: '' }), cup(undefined, { w: 'Neon 2' }), cup(undefined, { g: {} }), cup(undefined, { a: 5 })]) await no(zoe, 'PUT', 'cups/cup235', bad);
+    const score = (k, n, s, w) => ({ [run + k + '/s']: s, [run + k + '/w']: w, [run + k + '/t']: NOW, [at + '/top']: { k, n, s } });
+    await no(ben, 'PATCH', '', score('ben', 'Ben', 500, 1)); await no(ben, 'PATCH', 'runs/nocup1/ben', { n: 'Ben', a: NOW }); await no(ben, 'PATCH', run + 'ben', { n: 'Ben', a: 5 }); await no(ben, 'PATCH', run + 'kim', { n: 'Kim', a: NOW });
+    await yes(ben, 'PATCH', run + 'ben', { n: 'Ben', a: NOW }); await no(ben, 'PATCH', '', score('ben', 'Ben', 60000, 8)); await yes(ben, 'PATCH', '', score('ben', 'Ben', 900, 1));
+    /* The best score and the list have to say the same. */
+    await no(ben, 'PUT', at + '/top', { k: 'ben', n: 'Ben', s: 5000 }); await no(ben, 'PUT', at + '/top', { k: 'kim', n: 'Kim', s: 950 }); await no(ben, 'DELETE', at + '/top');
+    await own(run + 'kim', { n: 'Kim', a: Date.now() - 8 * 60000 }); await yes(kim, 'PATCH', '', score('kim', 'Kim', 60000, 8)); await no(ben, 'PATCH', '', score('ben', 'Ben', 950, 1)); await yes(ben, 'PATCH', run + 'ben', { s: 950, w: 1, t: NOW });
+    await yes(ben, 'PATCH', run + 'ben', { n: 'Ben', a: NOW }); await yes(null, 'GET', 'runs/cup234', undefined, '&orderBy="s"&limitToLast=50'); await no(null, 'GET', 'runs/cup234');
+    /* Not before it is over, and only for the one at the top. */
+    await no(kim, 'PATCH', 'gifts/kim', { 'j-space': prize({ by: 'kim' }) }); await own(at + '/u', Date.now() - 700000); await no(ben, 'PATCH', 'gifts/ben', { 'j-space': prize() }); await no(kim, 'PATCH', 'gifts/kim', { arx: prize({ by: 'kim' }) }); await no(kim, 'PATCH', 'gifts/kim', { 'c-cup234': prize({ by: 'kim', n: 9999 }) });
+    await yes(kim, 'PATCH', 'gifts/kim', { 'j-space': prize({ by: 'kim' }), 'c-cup234': prize({ by: 'kim', n: 500 }) }); await no(kim, 'PATCH', run + 'kim', { s: 70000, w: 8, t: NOW }); await no(kim, 'PATCH', run + 'kim', { n: 'Kim', a: NOW });
+    /* A super admin takes a false score out, and the next one is at the top. */
+    await no(ben, 'DELETE', run + 'kim'); await yes(zoe, 'PATCH', '', { [run + 'kim']: null, [at + '/top']: { k: 'ben', n: 'Ben', s: 950 } }); await no(ann, 'DELETE', at); await yes(zoe, 'PATCH', '', { [at]: null, 'runs/cup234': null });
+  });
+  await t.test('clans: made, joined, left, and always counted right', async () => {
+    const N = { ann_7: 'Ann_7', ben: 'Ben', kim: 'Kim', max: 'max' }, me = (k, s = 0) => ({ n: N[k], s, t: NOW }), c = 'red_foxes';
+    await own('board', { ann_7: { n: 'Ann_7', s: 1000, w: 3, t: 1 }, kim: { n: 'Kim', s: 500, w: 2, t: 1 } }); await own('friends', null);
+    const make = (k, s, id = c, n = 'Red Foxes', more) => ({ ['clans/' + id]: { n, c: 3, o: k, l: false, k: 1, s, x: k, t: NOW, ...more }, [`members/${id}/${k}`]: me(k, s), ['clanof/' + k]: id });
+    const join = (k, count, sum, s = 0) => ({ [`clans/${c}/k`]: count, [`clans/${c}/s`]: sum, [`clans/${c}/x`]: k, [`clans/${c}/t`]: NOW, [`members/${c}/${k}`]: me(k, s), ['clanof/' + k]: c });
+    const leave = (k, count, sum, more) => ({ [`clans/${c}/k`]: count, [`clans/${c}/s`]: sum, [`clans/${c}/x`]: k, [`clans/${c}/t`]: NOW, [`members/${c}/${k}`]: null, ['clanof/' + k]: null, ...more });
+    for (const bad of [make('ann_7', 999), make('ann_7', 1000, 'other'), make('ann_7', 1000, c, 'Red!Foxes'), make('ann_7', 1000, c, undefined, { k: 2 }), make('ann_7', 1000, c, undefined, { o: 'ben' }), make('ann_7', 1000, c, undefined, { c: 99 }), { ['clans/' + c]: make('ann_7', 1000)['clans/' + c] }]) await no(ann, 'PATCH', '', bad);
+    await no(ben, 'PATCH', '', make('ann_7', 1000)); await no(guest, 'PATCH', '', make('ann_7', 1000)); await yes(ann, 'PATCH', '', make('ann_7', 1000)); await no(kim, 'PATCH', '', make('kim', 500)); await no(ann, 'PATCH', '', make('ann_7', 1000, 'second', 'Second'));
+    await no(kim, 'PATCH', '', join('kim', 2, 9000, 500)); await no(kim, 'PATCH', '', join('kim', 3, 1500, 500)); await no(kim, 'PATCH', '', join('kim', 2, 10500, 9500)); await no(kim, 'PUT', `members/${c}/kim`, me('kim', 500)); await no(ben, 'PATCH', '', join('kim', 2, 1500, 500));
+    await yes(kim, 'PATCH', '', join('kim', 2, 1500, 500)); await yes(null, 'GET', 'clans', undefined, '&orderBy="s"&limitToLast=50'); await no(null, 'GET', 'clans'); await yes(ben, 'GET', 'members/' + c); await yes(ben, 'GET', 'clanof/kim');
+    /* A better score counts for the clan. */
+    await own('board/kim/s', 800); await no(kim, 'PATCH', '', join('kim', 2, 2800, 1800)); await yes(kim, 'PATCH', '', join('kim', 2, 1800, 800)); await no(kim, 'PATCH', 'clans/' + c, { s: 99999, x: 'kim', t: NOW }); await no(kim, 'PATCH', 'clans/' + c, { l: true, x: 'kim', t: NOW }); await no(kim, 'PATCH', 'clans/' + c, { o: 'kim', x: 'kim', t: NOW });
+    /* Closed: only friends of the leader come in. */
+    await yes(ann, 'PATCH', 'clans/' + c, { l: true, c: 5, x: 'ann_7', t: NOW }); await no(ben, 'PATCH', '', join('ben', 3, 1800)); await own('friends/ann_7/ben', { n: 'Ben', t: 1 }); await yes(ben, 'PATCH', '', join('ben', 3, 1800));
+    /* Out: by yourself, or by the leader. */
+    await no(kim, 'PATCH', '', leave('ben', 2, 1800)); await no(ben, 'PATCH', '', leave('ben', 1, 1800)); await no(ben, 'PATCH', '', { ['clanof/ben']: null }); await no(ben, 'DELETE', `members/${c}/ben`); await yes(ben, 'PATCH', '', leave('ben', 2, 1800)); assert.equal(await get('clanof/ben'), null);
+    await no(ann, 'PATCH', '', leave('ann_7', 1, 800)); await no(ann, 'PATCH', '', leave('ann_7', 1, 800, { [`clans/${c}/o`]: 'ben' })); await yes(ann, 'PATCH', '', leave('ann_7', 1, 800, { [`clans/${c}/o`]: 'kim' })); assert.equal((await get('clans/' + c)).o, 'kim');
+    await yes(ann, 'PATCH', '', make('ann_7', 1000, 'second', 'Second')); await no(ann, 'PATCH', '', join('ann_7', 2, 1800, 1000)); await no(ben, 'PATCH', '', { [`clans/${c}`]: null, [`members/${c}/kim`]: null, 'clanof/kim': null });
+    await own('friends/kim/ben', { n: 'Ben', t: 1 }); await yes(ben, 'PATCH', '', join('ben', 2, 800)); await no(kim, 'PATCH', '', { [`clans/${c}`]: null, [`members/${c}`]: null, 'clanof/kim': null }); await yes(kim, 'PATCH', '', leave('ben', 1, 800)); await yes(kim, 'PATCH', '', { [`clans/${c}`]: null, [`members/${c}/kim`]: null, 'clanof/kim': null });
+    await yes(zoe, 'PATCH', '', { 'clans/second': null, 'members/second': null, 'clanof/ann_7': null }); assert.equal(await get('clans'), null); assert.equal(await get('members'), null); assert.equal(await get('clanof'), null);
+    await yes(zoe, 'PUT', 'bans/kim', true); await no(kim, 'PATCH', '', make('kim', 800)); await yes(zoe, 'DELETE', 'bans/kim');
+  });
+  await t.test('a clan is full at twenty', async () => {
+    const all = Object.fromEntries(Array.from({ length: 20 }, (q, i) => ['p' + (100 + i), { n: 'p' + (100 + i), s: 0, t: 1 }]));
+    await own('clans/big', { n: 'Big', c: 1, o: 'p100', l: false, k: 20, s: 0, x: 'p100', t: 1 }); await own('members/big', all);
+    await no(ben, 'PATCH', '', { 'clans/big/k': 21, 'clans/big/s': 0, 'clans/big/x': 'ben', 'clans/big/t': NOW, 'members/big/ben': { n: 'Ben', s: 0, t: NOW }, 'clanof/ben': 'big' });
+    await own('clans', null); await own('members', null);
+  });
+  await t.test('reports: once a day about a player, only super admins read them', async () => {
+    const rep = (n, r = 1) => ({ r, n, t: NOW });
+    await own('people/ben', { n: 'Ben', t: 1 }); await yes(ann, 'PUT', 'reports/ben/ann_7', rep('Ann_7')); await no(ann, 'PUT', 'reports/ben/ann_7', rep('Ann_7'));
+    await no(ann, 'PUT', 'reports/nobody1/ann_7', rep('Ann_7')); await no(ben, 'PUT', 'reports/ben/ben', rep('Ben')); await no(kim, 'PUT', 'reports/ben/max', rep('max')); await no(guest, 'PUT', 'reports/ben/guest', rep('guest')); await no(kim, 'PUT', 'reports/ben/kim', rep('Kim', 9)); await no(kim, 'PUT', 'reports/ben/kim', { ...rep('Kim'), m: 'text' });
+    for (const who of [ann, ben, guest, null]) { await no(who, 'GET', 'reports'); await no(who, 'GET', 'reports/ben'); await no(who, 'DELETE', 'reports/ben'); }
+    await yes(zoe, 'GET', 'reports'); await yes(max, 'DELETE', 'reports/ben');
+  });
+  await t.test('nothing else opened up', async () => { for (const who of [ann, zoe]) { await no(who, 'GET', ''); await no(who, 'GET', 'saves'); await no(who, 'GET', 'saves/u-ben'); await no(who, 'PUT', 'board/ben', row('Ben', 900)); for (const p of ['starts', 'voided', 'parcels', 'members', 'clanof', 'runs']) await no(who, 'GET', p); } });
 });

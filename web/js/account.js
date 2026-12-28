@@ -18,6 +18,10 @@
     return { F, auth, db };
   })().catch((e) => { opened = null; throw e; }));
 
+  CS.refused = (e) => e.status === 401 || e.status === 403;
+  /* A name for something new in the database. */
+  CS.newId = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => 'abcdefghijklmnopqrstuvwxyz234567'[b & 31]).join('');
+
   const WHY = {
     'auth/email-already-in-use': 'That username is taken. Choose another one, or press Log in if it is yours.',
     'auth/weak-password': 'Use a password with at least 6 characters.', 'auth/password-does-not-meet-requirements': 'Choose a stronger password.',
@@ -48,7 +52,7 @@
       F.onAuthStateChanged(auth, (u) => this.became(u));
       addEventListener('online', () => this.sync());
       /* Somebody may give you a gun while you play. */
-      setInterval(() => { if (this.uid && !document.hidden && performance.now() > (this.noGifts || 0)) this.gifts(); }, 45000);
+      setInterval(() => { if (this.uid && !document.hidden && performance.now() > (this.noGifts || 0)) { this.gifts(); this.openParcels(); } }, 45000);
     }
 
     /* ---------- whose progress is on the screen ---------- */
@@ -166,13 +170,27 @@
         this.top = (row && row.s) || 0;
         this.sent = save && save.d;
         await this.send();
+        this.openParcels();
+        this.clanSync();
       } catch (e) { console.warn('Progress is only on this phone for now:', e); }
     }
     async send() {
       const { uid, key, name } = this, p = this.app.progress(), { best } = p, now = { '.sv': 'timestamp' }, d = JSON.stringify(CS.packSave({ ...p, when: this.when }));
       if (!uid || this.top === null) return;
       if (d !== this.sent) { await this.ask('saves/' + uid, { method: 'PUT', body: { d, t: now } }); if (this.uid === uid) this.sent = d; }
-      if (best.score > this.top && !this.banned) { await this.ask('board/' + key, { method: 'PUT', body: { n: name, s: best.score, w: Math.max(1, best.at), t: now } }); if (this.uid === uid) this.top = best.score; }
+      if (best.score > this.top && !this.banned) { await this.record(key, { n: name, s: best.score, w: Math.max(1, best.at), t: now }); if (this.uid === uid) { this.top = best.score; this.clanSync(); } }
+    }
+    /* A new best score. v says that the database timed this run itself. Runs without internet, or from before there was a
+       clock, go on the board without it. A score that cannot be, or one that was taken off, is refused: then it stays here. */
+    async record(key, row) {
+      try { await this.ask('board/' + key, { method: 'PUT', body: { ...row, v: true } }); return; } catch (e) { if (!CS.refused(e)) throw e; }
+      try { await this.ask('board/' + key, { method: 'PUT', body: row }); } catch (e) { if (!CS.refused(e)) throw e; console.warn('This score was not taken.'); }
+    }
+    /* A run in waves begins: what is still on its way goes first, then the clock starts again. */
+    began() {
+      const { uid, key } = this;
+      if (!uid || this.top === null || this.noClock) return;
+      this.next(async () => { await this.send(); if (this.uid === uid) await this.ask('starts/' + key, { method: 'PUT', body: { t: { '.sv': 'timestamp' } } }); }).catch((e) => { if (CS.refused(e)) this.noClock = true; });
     }
 
     /* ---------- gifts from an admin, and whether this account may still play ---------- */
@@ -198,7 +216,7 @@
     /* ---------- the leaderboard ---------- */
     async board(most = 50) {
       const all = (await this.ask('board', { open: true, orderBy: '"s"', limitToLast: most })) || {};
-      return Object.entries(all).map(([key, r]) => ({ key, name: String(r.n), score: +r.s || 0, wave: +r.w || 1, t: +r.t || 0, me: key === this.key })).sort((a, b) => b.score - a.score || a.t - b.t);
+      return Object.entries(all).map(([key, r]) => ({ key, name: String(r.n), score: +r.s || 0, wave: +r.w || 1, t: +r.t || 0, ok: r.v === true, me: key === this.key })).sort((a, b) => b.score - a.score || a.t - b.t);
     }
   };
   CS.addTo = (Class, list) => { for (const more of list || []) Object.defineProperties(Class.prototype, Object.getOwnPropertyDescriptors(more)); };

@@ -26,6 +26,11 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.
 - **Map maker:** super admins build maps on their phone or computer. Everybody can play them, from the list or with a code.
 - **Friends:** see who is online and invite them with one tap.
+- **Clans:** a team with its own name and colour, and a leaderboard for clans.
+- **Tournaments:** super admins start one on a map with a prize. Everybody plays the same map alone, and the best score wins the prize.
+- **Presents:** buy something with your own coins and send it to a friend, up to five a day.
+- **Gift codes and a news board:** super admins make a code like PARTY50 that gives everybody a gift, and write news for the first screen.
+- **Reports and fair scores:** tap a name to report a player; only super admins see it. The database times every run and refuses scores that nobody can reach.
 - **Emotes and quick signals:** the smile button on phones, T on a computer. 31 of them, more in the shop.
 - **Daily shop, practice range, events** that a super admin starts, and a **rescue code** for a forgotten password.
 - **Gifts:** super admins give players anything, from guns and emotes to jackets, paint, upgrades and coins, one by one or as a bundle with a name. Other admins give guns.
@@ -33,7 +38,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
-- **Missions:** 337 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
+- **Missions:** 391 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
 - **Daggers:** while they are your blade you can jump a second time in mid air. It is ready again when you land.
 - **Upgrades:** scopes, silencers, bigger magazines and more damage for your guns, bought with coins. More damage only counts in waves.
 - **Shop:** coins buy guns, blades, gadgets, gear for waves, gun paint and jackets. There is no real money anywhere.
@@ -80,11 +85,11 @@ People without an account play as Guest with a number, and their scores are not 
 - **Take a score off the leaderboard:** Realtime Database > **Data** > `board`, point at the name and press the bin.
 - **Free a username:** delete it there, and in **Authentication > Users** as well.
 
-Scores are worked out on each player's own phone. The rules stop anyone from changing someone else's score, but not a skilled person from making up their own.
+Scores are worked out on each player's own phone. The rules stop anyone from changing someone else's score, refuse scores that nobody can reach, and compare new ones with the time the run took. A skilled person can still make up a believable score, so super admins can take scores off the leaderboard.
 
 ## After changing the game
 
-    node --test test/rules.test.js test/teams.test.js test/later.test.js
+    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/town.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.

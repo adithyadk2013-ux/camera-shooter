@@ -15,6 +15,7 @@
     { id: 'guns', name: CS.TEAM.names.guns, line: 'A new gun after every takedown.', go: battle('guns') },
     { id: 'infect', name: CS.TEAM.names.infect, line: 'Whoever gets caught becomes a zombie.', go: battle('infect') },
     { id: 'duel', name: 'Duel', line: 'One against one, five rounds.', go: (app, menu) => menu.open('duel') },
+    { id: 'cup', name: 'Tournament', line: 'One map, one prize. The best score wins.', online: true, go: (app, menu) => menu.goBoard('cups') },
     { id: 'range', name: 'Practice', line: 'Try every gun on targets.', go: (app) => app.practise() },
   ];
 
@@ -22,6 +23,7 @@
     modeStart() {
       const { app } = this;
       for (const m of CS.MODES) {
+        if (m.online && !app.account.on) continue;
         const b = make('button', {}, make('img', { src: `modes/${m.id}.jpg`, alt: '', loading: 'lazy' }), make('b', { textContent: m.name }), make('span', { textContent: m.line }));
         b.dataset.mode = m.id;
         b.addEventListener('click', () => { app.sound.wake(); this.tap(); m.go(app, this); });

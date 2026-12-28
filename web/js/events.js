@@ -23,6 +23,7 @@
       clearTimeout(this.eventsT);
       this.eventsT = setTimeout(() => this.lookEvents(), 3e5);
       if (document.hidden && this.events) return;
+      this.lookNews();
       try { this.heard(await this.account.ask('events', { open: true })); } catch (e) { if (e.status) this.events = null; }
     },
     heard(all) {
