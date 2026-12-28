@@ -66,9 +66,7 @@
       <p id="record">Something is walking out of the fog. Hold the road.</p>
       <div class="go">
         <button id="play" class="main">Play</button>
-        <button id="quick">Quick match</button>
-        <button data-to="teams">Battles</button>
-        <button data-to="duel">Duel</button>
+        <button data-to="modes" id="tomodes">Game modes</button>
         <button data-to="friends" id="tofriends">Friends</button>
         <button data-to="shop" id="toshop">Shop <span id="purse"></span></button>
       </div>
@@ -85,6 +83,11 @@
     <button id="me" data-to="account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM4 21a8 8 0 0 1 16 0z"/></svg><span></span></button>
   </section>
 
+  <section id="modes" class="screen sheet" hidden>
+    <header><h2>Game modes</h2><button class="back">Back</button></header>
+    <div id="battleon" hidden><p id="battleline"></p><div class="go"><button id="joinfriend" class="main"></button><button id="joinrival"></button></div></div>
+    <div id="modelist" class="maplist"></div>
+  </section>
   <section id="maps" class="screen sheet" hidden>
     <header><h2>Choose a map</h2><button class="back">Back</button></header>
     <div id="maplist" class="maplist" role="radiogroup" aria-label="Map"></div>
@@ -126,9 +129,7 @@
   </section>
 
   <section id="teams" class="screen sheet small" hidden>
-    <header><h2>Battles</h2><button class="back">Back</button></header>
-    <div id="battleon" hidden><p id="battleline"></p><div class="go"><button id="joinfriend" class="main"></button><button id="joinrival"></button></div></div>
-    <div class="field"><span>Kind</span><div class="pick" id="teamkind" role="radiogroup" aria-label="Kind of battle"></div></div>
+    <header><h2 id="teamname"></h2><button class="back">Back</button></header>
     <p class="note" id="teamnote"></p>
     <div class="field"><span>Players</span><div class="pick" id="teamsize" role="radiogroup" aria-label="Players"></div></div>
     <div class="field"><span>Map</span><div class="pick places" role="radiogroup" aria-label="Map"></div></div>
@@ -165,7 +166,7 @@
       <p class="note" id="roomnote" aria-live="polite"></p>
       <div class="go" id="invites"><button id="copy">Copy invite link</button><a id="whatsapp" class="btn" target="_blank" rel="noopener">Invite on WhatsApp</a><claude-share hidden><button>Give friends access</button></claude-share></div>
       <div class="field" id="where"><span>Map</span><div class="pick places" role="radiogroup" aria-label="Map"></div></div>
-      <div class="go"><button id="together" class="main">Play waves together</button><button id="tobattle" data-to="teams">Battles</button></div>
+      <div class="go"><button id="together" class="main">Play waves together</button><button id="tobattle" data-to="modes">Game modes</button></div>
     </div>
   </section>
 
@@ -400,6 +401,7 @@
 <script src="js/gifts.js"></script>
 <script src="js/update.js"></script>
 <script src="js/maker.js"></script>
+<script src="js/modes.js"></script>
 <script src="js/menu.js"></script>
 <script src="js/wheel.js"></script>
 <script src="js/party.js"></script>

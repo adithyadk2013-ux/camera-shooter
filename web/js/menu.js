@@ -48,7 +48,6 @@
       const click = (id, fn) => $(id).addEventListener('click', () => { app.sound.wake(); this.tap(); fn(); });
       click('play', () => app.play());
       click('challenge', () => app.callOut($('rival').value));
-      click('quick', () => app.quick());
       click('battle', () => app.openBattle());
       click('joinfriend', () => app.joinBattle(this.hostSide()));
       click('joinrival', () => app.joinBattle(1 - this.hostSide()));
@@ -113,12 +112,11 @@
       this.makerStart();
       this.presentStart();
       this.updateStart();
+      this.modeStart();
       this.choice(maps, () => app.spot, (v) => { set.world = v; pickPlace(v); this.back(); });
       for (const box of document.querySelectorAll('.places')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }
-      for (const k of CS.TEAM.kinds) { const b = make('button', { textContent: CS.TEAM.names[k] }); b.dataset.v = k; b.setAttribute('role', 'radio'); $('teamkind').append(b); }
       for (const n of CS.TEAM.sizes) { const b = make('button'); b.dataset.v = n; b.setAttribute('role', 'radio'); $('teamsize').append(b); }
-      this.choice($('teamkind'), () => set.team, (v) => { set.team = v; app.save(); this.teams(); });
       this.choice($('teamsize'), () => String(set.size), (v) => { set.size = +v; app.save(); this.teams(); });
       this.choice($('s-quality'), () => set.quality, (v) => { set.quality = v; app.save(); app.requality(); });
       const slide = (id, key, then) => { const e = $(id); e.value = set[key]; e.addEventListener('input', () => { set[key] = +e.value; app.save(); if (then) then(); }); };
@@ -329,6 +327,7 @@
       if (id === 'lost') $('lostnote').textContent = '';
       if (id === 'duel') this.duelNote('');
       if (id === 'teams') this.teams();
+      if (id === 'modes') this.battleOn();
       if (id === 'account') this.entry();
       if (id === 'leaders') this.leaders();
       if (id === 'settings') this.staff.peek();
@@ -353,7 +352,10 @@
       const { spot } = this.app, go = $('mapnow');
       go.textContent = '';
       go.append(spot === 'camera' ? make('i', {}, icon(CAMERA)) : make('img', { src: CS.mapPic(spot), alt: '' }), make('b', { textContent: spot === 'camera' ? 'Your room' : CS.MAPS[spot].name }), make('span', { textContent: 'Change map' }));
-      $('purse').replaceChildren(cash(this.app.coins));
+      const { coins } = this.app, purse = cash(coins);
+      /* A big fortune in short, so that it fits on the button: 125K, 1.25M. The shop has it in full. */
+      if (coins >= 1e5) purse.lastChild.textContent = coins < 1e6 ? Math.floor(coins / 1e3) + 'K' : Math.floor(coins / 1e4) / 100 + 'M';
+      $('purse').replaceChildren(purse);
       /* A dot for each mission of today. */
       const day = CS.dayFor(set.daily), done = CS.dailies(day.d).map((m, i) => day.p[i] >= m.n);
       $('daydots').replaceChildren(...done.map((d) => make('i', { className: d ? 'on' : '' })));
@@ -639,21 +641,28 @@
 
     /* ---------- team battles ---------- */
     teams() {
-      const { app } = this, { set, net } = app, goal = CS.TEAM.goal[set.team][set.size], b = net.ready ? net.battle() : null;
+      const { app } = this, { set, net } = app, goal = CS.TEAM.goal[set.team][set.size], b = this.battleOn();
+      $('teamname').textContent = CS.TEAM.names[set.team];
       const alone = CS.TEAM.party(set.team);
       for (const q of $('teamsize').children) q.textContent = alone ? `${q.dataset.v * 2} players` : `${q.dataset.v} against ${q.dataset.v}`;
       $('teamnote').textContent = { fight: `Whenever somebody goes down, the other team gets a point. The first team to ${goal} wins.`, flag: `Take the red flag and bring it to your blue one. The first team to do that ${goal} times wins.`, guns: `Everybody for themselves, and everybody starts with the same gun. Each time you beat somebody you get the next one. The first to finish all ${goal} guns wins.`, infect: 'One of you turns into a zombie. Whoever gets caught is a zombie too. Stay a person until the time is up, or be the last one left.' }[set.team];
-      $('battlenote').textContent = `${alone ? '' : 'Your team is always blue. '}${net.ready ? 'Friends in your room can join at any time. Bots take the empty places.' : 'Bots take all the other places. To play with people, open Friends or tap Quick match.'} ${alone ? 'Everyone has the same weapons, so it is fair.' : 'Everyone has 100 health and grenades, so it is fair.'}`;
-      $('battleon').hidden = !b;
+      $('battlenote').textContent = `${alone ? '' : 'Your team is always blue. '}${net.ready ? 'Friends in your room can join at any time. Bots take the empty places.' : 'Bots take all the other places. To play with people, open Friends or choose Quick match.'} ${alone ? 'Everyone has the same weapons, so it is fair.' : 'Everyone has 100 health and grenades, so it is fair.'}`;
       $('battle').textContent = b ? 'Start another battle' : 'Start battle';
       $('battle').classList.toggle('main', !b);
-      if (!b) return;
+    }
+    /* Somebody in your room has opened a battle: it stands at the top, whether you look at the game modes or at one of them. */
+    battleOn() {
+      const { net } = this.app, b = net.ready ? net.battle() : null, box = $('battleon');
+      if (this.at === 'modes' || this.at === 'teams') { const head = $(this.at).firstElementChild; if (head.nextElementSibling !== box) head.after(box); }
+      box.hidden = !b;
+      if (!b) return b;
       const mine = this.hostSide(), free = (k) => b.seats.slice(k * b.size, (k + 1) * b.size).filter((n) => !n).length;
       const solo = CS.TEAM.party(b.kind);
       $('battleline').textContent = solo ? `${b.host.name} is playing ${CS.TEAM.names[b.kind]} ${CS.MAPS[b.world].where}. ${b.full ? 'Every place is taken.' : 'You can join in.'}` : `${b.host.name} is in a battle ${CS.MAPS[b.world].where}: ${CS.TEAM.names[b.kind]}, ${b.points[mine]} to ${b.points[1 - mine]}.`;
       $('joinrival').hidden = solo;
-      if (solo) { $('joinfriend').textContent = b.full ? 'Join (full)' : `Join ${b.host.name}`; $('joinfriend').disabled = b.full; return; }
+      if (solo) { $('joinfriend').textContent = b.full ? 'Join (full)' : `Join ${b.host.name}`; $('joinfriend').disabled = b.full; return b; }
       for (const [id, k, text] of [['joinfriend', mine, `Join ${b.host.name}'s team`], ['joinrival', 1 - mine, `Play against ${b.host.name}`]]) { $(id).textContent = free(k) ? text : text + ' (full)'; $(id).disabled = !free(k); }
+      return b;
     }
     /* Which side the one who opened the battle is on. */
     hostSide() { const b = this.app.net.battle(); return b && +b.host.raw.y >= b.size ? 1 : 0; }
@@ -661,6 +670,7 @@
     /* ---------- friends ---------- */
     people() {
       if (this.at === 'teams') this.teams();
+      if (this.at === 'modes') this.battleOn();
       const { net } = this.app, box = $('people'), link = net.link;
       const linked = Boolean(link);
       $('nolink').hidden = linked;
@@ -679,7 +689,7 @@
       $('together').textContent = host ? `Join ${host.name} ${CS.MAPS[CS.placeOf(host.raw.o)].where}, wave ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
       $('where').hidden = Boolean(host);
       const fight = net.battle();
-      $('tobattle').textContent = fight ? (CS.TEAM.party(fight.kind) ? `Join ${fight.host.name}: ${CS.TEAM.names[fight.kind]}` : `Join ${fight.host.name}'s team battle`) : 'Team battles and more';
+      $('tobattle').textContent = fight ? (CS.TEAM.party(fight.kind) ? `Join ${fight.host.name}: ${CS.TEAM.names[fight.kind]}` : `Join ${fight.host.name}'s team battle`) : 'Game modes';
       for (const p of net.people.values()) {
         const what = p.raw.s === 'coop' ? 'fighting waves' : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, make('b', { textContent: p.name }), make('span', { textContent: what }));
         if (!['duel', 'team'].includes(p.raw.s)) { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }

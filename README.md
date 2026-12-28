@@ -13,6 +13,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 ## What is in the game
 
+- **Game modes:** all of them on one page with pictures, behind one button on the first screen. A new mode is one line in `web/js/modes.js` and one picture in `web/modes/`.
 - **Waves:** alone or with friends, an upgrade after every wave and a boss every fifth one. Each map has its own boss with its own tricks. A rocket launcher turns up in waves 2 and 4. If you go down, you watch your friends until you are back.
 - **Duels:** five rounds against a friend or a bot, with 3, 2, 1 before each. Whoever wins more rounds wins. After every round you see the other player for about three seconds. No rocket launcher here.
 - **Team battles:** two against two or three against three. In a team fight the first team to reach the score wins; in capture the flag you bring the other flag home three times. Friends join when they like, and bots fill the empty places. No upgrades from waves and no boots or vests here, so it is fair.

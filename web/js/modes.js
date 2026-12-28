@@ -1,0 +1,31 @@
+/* Camera Shooter - the game modes, all in one place, each with its picture (modes/<id>.jpg).
+   A new mode is one more line in CS.MODES and one more picture; the first screen stays as it is.
+   go(app, menu) either starts it or opens the screen where you choose the rest. It adds to the menu in menu.js. */
+(function () {
+  const CS = window.CS, $ = (id) => document.getElementById(id);
+  const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const battle = (kind) => (app, menu) => { app.set.team = kind; app.save(); menu.open('teams'); };
+
+  CS.MODES = [
+    { id: 'waves', name: 'Waves', line: 'Zombies, drones and a boss every fifth wave.', go: (app, menu) => (app.net.ready && menu.trail.includes('friends') ? app.together() : app.play()) },
+    { id: 'quick', name: 'Quick match', line: 'One tap, and you play with whoever is online.', go: (app) => app.quick() },
+    { id: 'fight', name: CS.TEAM.names.fight, line: 'Blue against red. Every takedown is a point.', go: battle('fight') },
+    { id: 'flag', name: CS.TEAM.names.flag, line: 'Take their flag and bring it home.', go: battle('flag') },
+    { id: 'guns', name: CS.TEAM.names.guns, line: 'A new gun after every takedown.', go: battle('guns') },
+    { id: 'infect', name: CS.TEAM.names.infect, line: 'Whoever gets caught becomes a zombie.', go: battle('infect') },
+    { id: 'duel', name: 'Duel', line: 'One against one, five rounds.', go: (app, menu) => menu.open('duel') },
+    { id: 'range', name: 'Practice', line: 'Try every gun on targets.', go: (app) => app.practise() },
+  ];
+
+  (CS.MENU_ADDONS = CS.MENU_ADDONS || []).push({
+    modeStart() {
+      const { app } = this;
+      for (const m of CS.MODES) {
+        const b = make('button', {}, make('img', { src: `modes/${m.id}.jpg`, alt: '', loading: 'lazy' }), make('b', { textContent: m.name }), make('span', { textContent: m.line }));
+        b.dataset.mode = m.id;
+        b.addEventListener('click', () => { app.sound.wake(); this.tap(); m.go(app, this); });
+        $('modelist').append(b);
+      }
+    },
+  });
+})();

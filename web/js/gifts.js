@@ -93,7 +93,7 @@
       if (coins) return make('i', {}, CS.coinIcon());
       if (g && g.kind === 'gear') return make('i', {}, CS.gearIcon(id));
       if (id.startsWith('u-')) { const gun = id.slice(2); if (!app.pics[id]) { app.pics[id] = CS.takePictures(app.renderer, [gun], '', { [gun]: CS.allParts(gun) })[gun]; app.fit(); } return make('img', { src: app.pics[id], alt: '' }); }
-      return make('img', { src: isGun(id) ? app.pics[id] : this.picture(g), alt: '', className: !isGun(id) && g.kind !== 'paint' ? 'body' : '' });
+      return make('img', { src: isGun(id) ? app.pics[id] : this.picture(g), alt: '', className: !isGun(id) && g.kind !== 'paint' ? (g.emote === 'pushups' ? 'body low' : 'body') : '' });
     },
   });
 

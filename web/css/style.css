@@ -63,7 +63,10 @@ kbd { font: 600 12px/1 Archivo, sans-serif; display: inline-block; padding: 4px 
 h1 { font-size: clamp(44px, min(10.5vw, 17.5vh), 124px); line-height: .86; font-weight: 840; font-stretch: 118%; letter-spacing: -.035em; margin-left: -.05em; }
 #record { font-size: clamp(15px, 2.4vh, 19px); max-width: 36ch; color: #262e30; }
 #home .go button { min-height: clamp(46px, 8vh, 58px); padding: 0 24px; font-size: 18px; }
-#home #play { padding: 0 clamp(34px, 5vw, 64px); }
+/* Play is as wide as the three below it together. */
+#home .go { display: grid; grid-template-columns: repeat(3, auto); }
+#home .go button { line-height: 1.15; }
+#home #play { grid-column: 1 / -1; }
 .corner { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 4px; }
 .corner button { background: none; color: var(--ink); padding: 0 12px; min-height: 44px; }
 .corner button:hover { background: rgba(19, 24, 26, .1); }
@@ -119,6 +122,10 @@ input[type=checkbox]:checked::after { transform: translateX(22px); }
 .maplist span { font-size: 14.5px; font-weight: 500; color: var(--soft); padding: 0 13px; }
 .maplist button[aria-checked=true] { box-shadow: inset 0 0 0 3px var(--rec); background: #f6f8f4; }
 .maplist button[aria-checked=true] img { clip-path: inset(3px 3px 0 3px); }
+/* The game modes: small enough to see most of them at once. */
+#modelist { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#modelist b { font-size: 17px; line-height: 1.15; margin-bottom: 3px; }
+#modelist span { font-size: 14px; }
 #goods { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 194px), 1fr)); gap: 10px; }
 #goods > li { display: grid; grid-template-rows: auto auto 1fr auto; padding: 10px 12px 12px; background: var(--fog); border-radius: 4px; line-height: 1.25; }
 #goods img, #goods > li > i { width: 100%; height: 88px; object-fit: contain; }
@@ -454,13 +461,13 @@ body:not(.loading) #load { opacity: 0; pointer-events: none; }
   .dark.in-menu #film { background: linear-gradient(0deg, rgba(10, 11, 18, .86) 40%, rgba(10, 11, 18, .25) 72%, rgba(10, 11, 18, .2)); }
   #home .lead { left: var(--l); right: var(--r); width: auto; top: auto; bottom: calc(var(--b) + 66px); transform: none; }
   h1 { font-size: clamp(50px, 17.5vw, 110px); }
-  #home .go { width: 100%; }
-  #home .go button { flex: 1 0 30%; padding: 0 12px; }
-  #home #quick, #home [data-to=teams] { flex: 1 0 44%; }
+  #home .go { width: 100%; grid-template-columns: 1.36fr 1fr 1fr; }
+  #home .go button { padding: 0 8px; font-size: 17px; }
   #hud.team #tally { display: none; }
-  #home #play { flex: 1 0 100%; min-height: 62px; font-size: 21px; }
+  #home #play { min-height: 62px; font-size: 21px; }
   #mapnow { width: 100%; }
   #goods { grid-template-columns: 1fr 1fr; }
+  #modelist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #benchgun { grid-template-columns: minmax(0, 1fr); }
   #benchpic { height: 118px; }
   #benchgun h3 { margin: 0 0 4px; }
@@ -672,6 +679,7 @@ body:not(.loading) #load { opacity: 0; pointer-events: none; }
 #presentlist i { height: 62px; }
 #presentlist i svg { width: 44px; height: 44px; }
 #gunlist .body, #presentlist .body { object-fit: cover; }
+#gunlist .low, #presentlist .low { object-position: 50% 100%; }
 #gunlist:not(.bundles) .body { height: 62px; }
 #presentok { flex: none; }
 #presentlist .rest b { font-size: 26px; font-weight: 800; }
