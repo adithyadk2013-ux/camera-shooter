@@ -457,7 +457,7 @@
   CS.forge = { BUILD, KIT, SWINGS, TIME, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER };
 
   /* A picture of each weapon for the menus, taken with the real models. */
-  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS, paint = '', parts = {}) {
+  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS.filter((id) => !CS.WEAPONS[id].hidden), paint = '', parts = {}) {
     const W = 520, H = 230, out = {}, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.05, 30), stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c', ground: CS.PAINTS[paint] || '' });
     const key = new T.DirectionalLight('#fff4e2', 3.4), back = new T.DirectionalLight('#cfe2ea', 1.7), paper = document.createElement('canvas'), g = paper.getContext('2d');
     key.position.set(-2, 3, 2.4); back.position.set(2.5, 1, -3);

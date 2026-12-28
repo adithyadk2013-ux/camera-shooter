@@ -72,7 +72,8 @@
       this.whirl = null;
       this.stick(null);
       this.sprint(false);
-      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'slide', 'run']) $(id).classList.remove('down');
+      this.app.wheel(false);
+      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'slide', 'run', 'emote']) $(id).classList.remove('down');
     }
 
     /* On a phone one tap starts sprinting and the next one stops it. With keys it lasts while Shift is down. */
@@ -112,6 +113,7 @@
         if (!live()) return;
         if (e.pointerType === 'mouse') { this.touchy(false); this.mouse(e); return; }
         this.touchy(true);
+        if (this.app.wheelOn) this.app.wheel(false);
         grab(pad, e);
         /* Your walking thumb works on the whole side its circle is on, and close around the circle. */
         const w = innerWidth, own = this.stickAt, right = own ? own.x > w / 2 : this.set.lefty, near = own && Math.hypot(e.clientX - own.x, e.clientY - own.y) < 62 * own.k + 30;
@@ -129,6 +131,7 @@
       press('reload', 'press', () => this.app.act('reload'));
       press('scope', 'press', () => this.app.act('scope'));
       press('about', 'about');
+      press('emote', 'press', () => this.app.act('emote'));
       press('jump', 'press', () => this.app.act('jump'));
       press('slide', 'press', () => this.app.act('slide'));
       press('run', 'press', () => { if (!this.move.run) this.app.act('scope', false); this.sprint(!this.move.run); });
@@ -164,6 +167,7 @@
        and only the last release a pointerup. So look at which button changed, and at what is still held. */
     mouse(e) {
       const held = e.type === 'pointercancel' ? 0 : e.buttons, now = e.button === 0 ? 1 : e.button === 2 ? 2 : 0;
+      if (this.app.wheelOn) { if (now & held && e.type === 'pointerdown') { if (now === 1) this.app.wheelPick(); else this.app.wheel(false); } return; }
       if (now & held & ~this.clicks && this.app.playing) {
         this.clicks |= now;
         if (!this.locked) this.lock();
@@ -198,6 +202,7 @@
         if (!this.app.playing || this.isTouch || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return;
         /* Some browsers report one wild jump when the pointer is caught. */
         if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+        if (this.app.wheelOn) { this.app.wheelMove(e.movementX, e.movementY); return; }
         this.turnX += e.movementX; this.turnY += e.movementY;
         /* Where the page may not catch the pointer, resting it at the side keeps turning. */
         const k = e.clientX / innerWidth;
@@ -207,6 +212,8 @@
         if (!this.app.playing) { if (e.code === 'Escape') this.app.act('back'); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         const what = CS.actionOf(this.set.keys, e.code);
+        /* While the emotes are open, the numbers pick one. */
+        if (this.app.wheelOn && /^(Digit|Numpad)\d$/.test(e.code)) { e.preventDefault(); if (!e.repeat) this.app.wheelPick((+e.code.slice(-1) + 9) % 10); return; }
         if (what || /^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
         if (e.repeat) return;
         if (this.isTouch || this.isPad) this.touchy(false);
@@ -228,14 +235,14 @@
         last = now; sum += e.deltaY;
         if (!this.app.playing || !e.deltaY || now - turned < 130 || (!step && (spent || Math.abs(sum) < 40))) return;
         turned = now; spent = !step;
-        this.app.act('wheel', Math.sign(e.deltaY));
+        if (this.app.wheelOn) this.app.wheelStep(Math.sign(e.deltaY)); else this.app.act('wheel', Math.sign(e.deltaY));
       }, { passive: true });
       addEventListener('blur', () => this.clear());
     }
     /* What a key or a button on a controller sets off, and what letting it go ends. */
     does(what) {
       const { app } = this;
-      if (/^(jump|slide|reload|browse|last|about|pause)$/.test(what)) app.act(what);
+      if (/^(jump|slide|reload|browse|last|about|pause|emote)$/.test(what)) app.act(what);
       else if (/^gun/.test(what)) app.act('slot', +what[3] - 1);
       else if (what === 'kit') { if (app.act('kitdown') === 'hold') this.holding = true; }
       else if (what === 'fire') { this.keyGun = this.firing = true; app.act('trigger'); }
@@ -247,6 +254,7 @@
       if (what === 'kit' && this.holding) { this.holding = false; if (this.app.playing) this.app.act('kit'); }
       if (what === 'fire') { this.keyGun = false; this.firing = Boolean(this.clicks & 1 || this.padGun); }
       if (what === 'aim') this.sight(false);
+      if (what === 'emote') this.app.wheelLet();
     }
     fromKeys() {
       if (this.isTouch || this.isPad) return;
@@ -285,6 +293,13 @@
       /* One press on the stick is a sprint, until you let it go. */
       if (hit(CS.PAD.run)) { this.move.run = !this.move.run; if (this.move.run) this.does('run'); } else if (-my < 0.35) this.move.run = false;
       this.padX = lx; this.padY = ly;
+      /* The emotes are open: left and right go through them, and the jump button picks one. */
+      if (app.wheelOn) {
+        this.padX = this.padY = 0;
+        for (const [i, d] of [[14, -1], [15, 1], [12, -6], [13, 6]]) if (hit(i)) app.wheelStep(d);
+        if (hit(CS.PAD.jump) || hit(CS.PAD.fire)) app.wheelPick(); else if (hit(CS.PAD.slide) || hit(CS.PAD.emote)) app.wheel(false); else if (hit(CS.PAD.pause)) app.act('pause');
+        return;
+      }
       for (const id in CS.PAD) {
         const i = CS.PAD[id];
         if (id === 'run' || now[i] === was[i]) continue;

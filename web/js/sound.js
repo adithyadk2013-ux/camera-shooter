@@ -35,6 +35,9 @@
       out[s + i] += w * vol * Math.exp(-t * shape) * Math.min(1, i / 40);
     }
   }
+  /* A little tune: one number for each step, the key on a piano, 0 for a rest. And a drum: x low, o a clap, . nothing. */
+  const tune = (out, rate, step, keys, kind) => keys.forEach((k, i) => { if (!k) return; const f = 440 * Math.pow(2, (k - 69) / 12); tone(out, rate, { from: i * step, len: step * 1.7, a: f, shape: 3.2 / step * 0.5, vol: 0.42, kind }); tone(out, rate, { from: i * step, len: step * 1.7, a: f * 2, shape: 5 / step * 0.5, vol: 0.2 }); });
+  const beat = (out, rate, step, line) => [...line].forEach((c, i) => { if (c === 'x') tone(out, rate, { from: i * step, len: 0.16, a: 150, b: 46, bend: 34, shape: 20, vol: 1 }); if (c === 'o') wind(out, rate, { from: i * step, len: 0.12, a: 5200, b: 2200, low: 1200, shape: 34, vol: 0.8 }); });
   const crush = (out, k) => { for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * k); };
   const click = (out, rate, from, f, vol) => { tone(out, rate, { from, len: 0.03, a: f, shape: 160, vol, kind: 'square' }); wind(out, rate, { from, len: 0.03, a: 6000, low: 1500, shape: 170, vol: vol * 1.6 }); };
 
@@ -120,6 +123,21 @@
     skid: [0.8, (o, n, r) => { let y = 0, h = 0, g = 0; for (let i = 0; i < n; i++) { const u = i / n, k = 1 - Math.exp((-TAU * (2600 - 1700 * u)) / r); y += (hiss() - y) * k; h += (y - h) * 0.05; g += (Math.abs(hiss()) - g) * 0.004; o[i] = (y - h) * Math.min(1, u * 22) * Math.pow(1 - u, 1.3) * (0.55 + 1.1 * g) * 1.5; } tone(o, r, { len: 0.22, a: 105, b: 60, shape: 16, vol: 0.5 }); }],
     hop: [0.2, (o, n, r) => { wind(o, r, { len: 0.18, a: 1500, b: 500, low: 220, shape: 18, vol: 1, rise: 0.02 }); tone(o, r, { len: 0.1, a: 95, b: 150, shape: 26, vol: 0.5 }); }],
     spring: [0.5, (o, n, r) => { tone(o, r, { len: 0.46, a: 90, b: 330, bend: 8, shape: 7, vol: 1, wob: 26, wobAt: 19 }); wind(o, r, { len: 0.1, a: 800, b: 260, shape: 30, vol: 1.1 }); }],
+    /* A belly full of slime, and what comes out of it. */
+    gurgle: [0.8, (o, n, r) => { voice(o, r, { base: 70, end: 118, len: 0.78, open: [420, 760], shut: [180, 420], growl: 0.9, air: 0.2, rough: 17 }); for (let i = 0; i < 9; i++) tone(o, r, { from: 0.06 + i * 0.075, len: 0.07, a: 170 + Math.random() * 160, b: 380 + Math.random() * 260, bend: 22, shape: 26, vol: 0.4 }); }],
+    spit: [0.36, (o, n, r) => { wind(o, r, { len: 0.14, a: 3800, b: 900, low: 500, shape: 22, vol: 1.6, rise: 0.01 }); tone(o, r, { len: 0.2, a: 260, b: 90, bend: 20, shape: 16, vol: 0.9 }); wind(o, r, { from: 0.08, len: 0.26, a: 1500, b: 500, low: 200, shape: 12, vol: 0.8 }); }],
+    /* A wheel singing on a wire. */
+    zip: [1.5, (o, n, r) => { let p = 0; for (let i = 0; i < n; i++) { const u = i / n; p += (420 + u * 520 + Math.sin(u * 240) * 18) / r; o[i] = (((p % 1) * 2 - 1) * 0.3 + Math.sin(p * TAU * 2.02) * 0.35 + hiss() * 0.22) * Math.min(1, u * 9) * (1 - u * u); } }],
+    level: [0.45, (o, n, r) => { [587, 880, 1175].forEach((f, i) => tone(o, r, { from: i * 0.055, len: 0.32, a: f, shape: 10, vol: 0.5 })); wind(o, r, { len: 0.05, a: 5000, low: 1500, shape: 70, vol: 0.5 }); }],
+    /* For emotes: two hands, a hen, a skirt of air, a firework, a choir, and three little tunes. */
+    clap: [0.16, (o, n, r) => { for (const f of [0, 0.011, 0.02]) wind(o, r, { from: f, len: 0.1, a: 2600, b: 1100, low: 600, shape: 55, vol: 1.2 }); }],
+    cluck: [0.62, (o, n, r) => { [[0, 0.09, 520, 420], [0.14, 0.08, 560, 430], [0.27, 0.3, 480, 980]].forEach(([f, l, a, b]) => { tone(o, r, { from: f, len: l, a, b, bend: 9, shape: 9 / l * 0.6, vol: 0.55 }); tone(o, r, { from: f, len: l, a: a * 2.02, b: b * 2.02, bend: 9, shape: 9 / l * 0.6, vol: 0.3 }); wind(o, r, { from: f, len: l * 0.5, a: 3000, low: 900, shape: 40, vol: 0.4 }); }); }],
+    whirl: [2.9, (o, n, r) => { for (let i = 0; i < 4; i++) wind(o, r, { from: i * 0.66, len: 0.75, a: 900 + i * 160, b: 500, low: 260, shape: 4, vol: 0.5, rise: 0.3 }); }],
+    pop: [0.9, (o, n, r) => { tone(o, r, { len: 0.22, a: 500, b: 1500, bend: 5, shape: 14, vol: 0.25 }); wind(o, r, { from: 0.2, len: 0.3, a: 3000, b: 500, low: 60, shape: 14, vol: 1.4 }); for (let i = 0; i < 16; i++) wind(o, r, { from: 0.3 + Math.random() * 0.5, len: 0.03, a: 6000, low: 2400, shape: 120, vol: 0.5 }); }],
+    hymn: [3, (o, n, r) => { for (const f of [220, 277.2, 329.6, 440]) for (const d of [0.997, 1.004]) { let p = Math.random() * TAU; for (let i = 0; i < n; i++) { const u = i / n; p += (TAU * f * d) / r; o[i] += Math.sin(p) * 0.1 * Math.sin(u * Math.PI); } } }],
+    tune1: [2.4, (o, n, r) => { tune(o, r, 0.15, [57, 0, 64, 0, 60, 57, 0, 64, 55, 0, 62, 0, 59, 55, 62, 67], 'square'); beat(o, r, 0.15, 'x.o.x.o.x.o.x.oo'); }],
+    tune2: [2.4, (o, n, r) => { tune(o, r, 0.15, [42, 0, 0, 42, 45, 0, 42, 0, 40, 0, 0, 40, 47, 45, 0, 40], 'saw'); beat(o, r, 0.15, 'x..xo..xx..xo.xo'); }],
+    tune3: [2.4, (o, n, r) => { tune(o, r, 0.1, [69, 0, 69, 72, 0, 0, 64, 0, 69, 0, 76, 0, 74, 72, 0, 0, 67, 0, 67, 71, 0, 0, 62, 0], 'square'); beat(o, r, 0.2, 'x.ox.xo.x.oo'); }],
     beep: [0.22, (o, n, r) => { tone(o, r, { len: 0.2, a: 660, shape: 13, vol: 0.9 }); tone(o, r, { len: 0.2, a: 1320, shape: 18, vol: 0.25 }); }],
     sand1: [0.2, (o, n, r) => { wind(o, r, { len: 0.17, a: 2300, b: 620, low: 260, shape: 17, vol: 1, rise: 0.02 }); tone(o, r, { len: 0.07, a: 110, b: 60, shape: 34, vol: 0.4 }); }],
     sand2: [0.2, (o, n, r) => { wind(o, r, { len: 0.17, a: 1900, b: 540, low: 230, shape: 18, vol: 1, rise: 0.024 }); tone(o, r, { len: 0.07, a: 98, b: 55, shape: 34, vol: 0.4 }); }],
@@ -189,7 +207,7 @@
     /* o: vol, rate, vary, x/z (where it happens), far (how far it carries), echo */
     play(id, o = {}) {
       const ac = this.ac;
-      if (!ac || !this.on || ac.state !== 'running') return;
+      if (!ac || !this.on || ac.state !== 'running' || !RECIPE[id]) return;
       const now = ac.currentTime, gap = o.gap === undefined ? 0.03 : o.gap;
       if (now - (this.last[id] || -9) < gap) return;
       let vol = (o.vol === undefined ? 1 : o.vol) * 0.5, pan = 0, dull = 0;

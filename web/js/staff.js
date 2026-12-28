@@ -10,7 +10,7 @@
   const refused = (e) => e.status === 401 || e.status === 403, many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
   const PROBLEM = 'That did not work. Check your internet and try again.', NAME = /^[a-z0-9_]{3,12}$/;
   const SCREEN = { admin: 'admin', boss: 'chief' };
-  const GIVE = CS.WEAPON_IDS.filter((id) => CS.locked(id));
+  const GIVE = CS.WEAPON_IDS.filter((id) => CS.locked(id) && !CS.WEAPONS[id].hidden);
 
   CS.Staff = class Staff {
     constructor(app) {
@@ -200,7 +200,7 @@
         $('barswitch').checked = on !== false;
         $('findban').value = $('findchief').value = '';
         $('chiefs').hidden = chiefs === false;
-        this.admins(); this.chiefs(); this.bans();
+        this.admins(); this.chiefs(); this.bans(); this.eventBox(); this.mapBox();
       } catch (e) { this.fail(e, note); }
     }
     admins() {

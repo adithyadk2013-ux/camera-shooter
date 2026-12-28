@@ -201,4 +201,5 @@
       return Object.entries(all).map(([key, r]) => ({ key, name: String(r.n), score: +r.s || 0, wave: +r.w || 1, t: +r.t || 0, me: key === this.key })).sort((a, b) => b.score - a.score || a.t - b.t);
     }
   };
+  CS.addTo = (Class, list) => { for (const more of list || []) Object.defineProperties(Class.prototype, Object.getOwnPropertyDescriptors(more)); };
 })();

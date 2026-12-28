@@ -17,6 +17,12 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Duels:** five rounds against a friend or a bot, with 3, 2, 1 before each. Whoever wins more rounds wins. After every round you see the other player for about three seconds. No rocket launcher here.
 - **Team battles:** two against two or three against three. In a team fight the first team to reach the score wins; in capture the flag you bring the other flag home three times. Friends join when they like, and bots fill the empty places. No upgrades from waves and no boots or vests here, so it is fair.
 - **Quick match:** one tap finds other players. No room code, and nobody can write to you. If nobody is there, you play with bots until somebody comes.
+- **Gun game and Infection:** climb through all the guns first, or be the last one who has not been caught by the zombies.
+- **Things that move:** zip lines, jump pads, lifts and doors on every map.
+- **Map maker:** super admins build maps on their phone or computer. Everybody can play them, from the list or with a code.
+- **Friends:** see who is online and invite them with one tap.
+- **Emotes and quick signals:** the smile button on phones, T on a computer. More emotes are in the shop.
+- **Daily shop, practice range, events** that a super admin starts, and a **rescue code** for a forgotten password.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
@@ -71,7 +77,7 @@ Scores are worked out on each player's own phone. The rules stop anyone from cha
 
 ## After changing the game
 
-    node --test test/rules.test.js test/teams.test.js
+    node --test test/rules.test.js test/teams.test.js test/later.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.

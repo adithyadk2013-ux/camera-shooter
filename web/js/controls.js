@@ -14,6 +14,7 @@
     { id: 'gun3', name: 'Weapon 3', key: ['Digit3', '3'] }, { id: 'kit', name: 'Throw (hold to aim it)', key: ['KeyG', 'G'] },
     { id: 'fire', name: 'Shoot, besides left click', key: ['', ''] }, { id: 'aim', name: 'Aim, besides right click', key: ['', ''] },
     { id: 'about', name: 'Turn around', key: ['', ''] }, { id: 'pause', name: 'Pause, besides Esc', key: ['KeyP', 'P'] },
+    { id: 'emote', name: 'Emotes and signals', key: ['KeyT', 'T'] },
   ];
   /* These always work too, unless you gave the key another job. */
   const SPARE = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'run', Digit4: 'kit', Numpad1: 'gun1', Numpad2: 'gun2', Numpad3: 'gun3' };
@@ -28,6 +29,8 @@
     const keys = CS.plainKeys(), fits = (k) => Array.isArray(k) && typeof k[0] === 'string' && typeof k[1] === 'string' && (k[0] === '' ? k[1] === '' : k[1].trim() && !CS.keyProblem(k[0]));
     if (kept && typeof kept === 'object') { for (const a of CS.ACTIONS) if (fits(kept[a.id])) keys[a.id] = [kept[a.id][0], kept[a.id][1].slice(0, 11)]; }
     else if (fits(slide) && slide[0] && slide[0] !== 'KeyC' && !CS.ACTIONS.some((a) => a.key[0] === slide[0])) keys.slide = [slide[0], slide[1].slice(0, 11)];
+    /* Emotes came later. If you had already given their key to something else, they take one that is free. */
+    if (!(kept && fits(kept.emote)) && CS.ACTIONS.some((a) => a.id !== 'emote' && keys[a.id][0] === keys.emote[0])) keys.emote = [...'BVXZHJKNMUYIOL'].map((c) => ['Key' + c, c]).find(([c]) => !CS.ACTIONS.some((a) => keys[a.id][0] === c)) || ['', ''];
     const used = Object.values(keys).map((k) => k[0]).filter(Boolean);
     return new Set(used).size === used.length ? keys : CS.plainKeys();
   };
@@ -41,8 +44,8 @@
   /* ---------- the buttons on a phone ----------
      A place is how far across and down the middle of the button is, from 0 to 1, and its size.
      Held upright and held sideways each have their own.                                        */
-  CS.SPOTS = ['stick', 'fire', 'kit', 'reload', 'scope', 'jump', 'slide', 'run', 'about', 'slots', 'ammo', 'pausebtn'];
-  CS.SPOT_NAMES = { stick: 'Walking', fire: 'Fire', kit: 'Throw', reload: 'Reload', scope: 'Aim', jump: 'Jump', slide: 'Slide', run: 'Sprint', about: 'Turn around', slots: 'Weapons', ammo: 'Bullets', pausebtn: 'Pause' };
+  CS.SPOTS = ['stick', 'fire', 'kit', 'reload', 'scope', 'jump', 'slide', 'run', 'about', 'slots', 'ammo', 'pausebtn', 'emote'];
+  CS.SPOT_NAMES = { stick: 'Walking', fire: 'Fire', kit: 'Throw', reload: 'Reload', scope: 'Aim', jump: 'Jump', slide: 'Slide', run: 'Sprint', about: 'Turn around', slots: 'Weapons', ammo: 'Bullets', pausebtn: 'Pause', emote: 'Emotes' };
   CS.readSpots = (kept) => {
     const out = { wide: {}, tall: {} }, n = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
     for (const way of ['wide', 'tall']) for (const id of CS.SPOTS) { const s = kept && kept[way] && kept[way][id]; if (Array.isArray(s) && n(s[0], 0, 1) && n(s[1], 0, 1)) out[way][id] = [s[0], s[1], n(s[2], 0.6, 1.7) ? s[2] : 1]; }
@@ -52,11 +55,11 @@
 
   /* ---------- a game controller ----------
      The numbers are the browsers' own order, the same for every make.  */
-  CS.PAD = { jump: 0, slide: 1, reload: 2, browse: 3, kit: 4, last: 5, aim: 6, fire: 7, pause: 9, run: 10, about: 11, gun1: 14, gun2: 12, gun3: 15 };
+  CS.PAD = { jump: 0, slide: 1, reload: 2, browse: 3, kit: 4, last: 5, aim: 6, fire: 7, pause: 9, run: 10, about: 11, emote: 8, gun1: 14, gun2: 12, gun3: 15 };
   const XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'press left stick', 'press right stick', 'up', 'down', 'left', 'right'];
   const SONY = ['Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'press left stick', 'press right stick', 'up', 'down', 'left', 'right'];
   CS.padName = (id, make = '') => (/054c|dual ?(sense|shock)|playstation|sony/i.test(make) ? SONY : XBOX)[CS.PAD[id]] || '';
-  CS.PAD_HELP = [['Walk', 'left stick'], ['Look', 'right stick'], ['Shoot', 'fire'], ['Aim', 'aim'], ['Jump', 'jump'], ['Slide', 'slide'], ['Reload', 'reload'], ['Next weapon', 'browse'], ['Last weapon', 'last'], ['Throw (hold to aim it)', 'kit'], ['Sprint', 'run'], ['Turn around', 'about'], ['Pause', 'pause']];
+  CS.PAD_HELP = [['Walk', 'left stick'], ['Look', 'right stick'], ['Shoot', 'fire'], ['Aim', 'aim'], ['Jump', 'jump'], ['Slide', 'slide'], ['Reload', 'reload'], ['Next weapon', 'browse'], ['Last weapon', 'last'], ['Throw (hold to aim it)', 'kit'], ['Sprint', 'run'], ['Turn around', 'about'], ['Emotes and signals', 'emote'], ['Pause', 'pause']];
   /* The first controller that is there, as plain numbers, or null. The Android app hands over its own. */
   CS.readPad = (nav = root.navigator) => {
     let list = [];

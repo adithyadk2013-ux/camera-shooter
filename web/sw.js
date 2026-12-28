@@ -1,7 +1,7 @@
 /* Camera Shooter - keeps a copy of the game on the phone, so it opens without internet.
    tools/build.js fills in the two lines below. Run it after changing any file.          */
-const VERSION = '7b0be83735';
-const FILES = ["css/style.css","fonts/archivo.woff2","icons/apple-180.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","js/account.js","js/arsenal.js","js/bosses.js","js/config.js","js/controls.js","js/data.js","js/device.js","js/fx.js","js/guns.js","js/hud.js","js/input.js","js/link-claude.js","js/link-firebase.js","js/main.js","js/menu.js","js/models.js","js/net.js","js/places.js","js/progress.js","js/props.js","js/rules.js","js/shapes.js","js/sound.js","js/staff.js","js/teams.js","js/view.js","js/world.js","manifest.webmanifest","maps/arena.jpg","maps/desert.jpg","maps/jungle.jpg","maps/moon.jpg","maps/neon.jpg","maps/station.jpg","vendor/firebase.min.js","vendor/three.min.js"];
+const VERSION = '026d373c6c';
+const FILES = ["css/style.css","fonts/archivo.woff2","icons/apple-180.png","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","index.html","js/account.js","js/arsenal.js","js/bosses.js","js/config.js","js/controls.js","js/crew.js","js/data.js","js/device.js","js/emotes.js","js/events.js","js/friends.js","js/fx.js","js/guns.js","js/hud.js","js/input.js","js/link-claude.js","js/link-firebase.js","js/main.js","js/maker.js","js/menu.js","js/models.js","js/movers.js","js/net.js","js/party.js","js/places.js","js/plans.js","js/progress.js","js/props.js","js/range.js","js/rescue.js","js/rules.js","js/shapes.js","js/shop.js","js/sound.js","js/staff.js","js/teams.js","js/view.js","js/wheel.js","js/world.js","manifest.webmanifest","maps/arena.jpg","maps/desert.jpg","maps/jungle.jpg","maps/moon.jpg","maps/neon.jpg","maps/station.jpg","vendor/firebase.min.js","vendor/three.min.js"];
 
 const NAME = 'camera-shooter-' + VERSION;
 self.addEventListener('install', (e) => {

@@ -373,5 +373,8 @@
     'p-lava': cover('float v = abs(big.g - 0.5); coat = mix(vec3(1.0, 0.22, 0.02), vec3(0.03, 0.022, 0.02), smoothstep(0.012, 0.05, v)); lit = (1.0 - smoothstep(0.0, 0.05, v)) * (2.2 + sin(uTime * 2.4 + vRest.z * 14.0)); surfRough = 0.7;'),
     'p-neon': cover('float s = fract((vRest.z - vRest.y * 0.8) * 9.0 - uTime * 0.35); coat = mix(vec3(0.02, 0.015, 0.05), mix(vec3(1.0, 0.05, 0.62), vec3(0.05, 0.75, 1.0), 0.5 + 0.5 * sin(vRest.z * 11.0 + uTime)), smoothstep(0.16, 0.1, abs(s - 0.5))); lit = 1.7 * smoothstep(0.16, 0.1, abs(s - 0.5)); surfRough = 0.25;'),
     'p-gold': cover('coat = vec3(0.86, 0.5, 0.09); surfRough = 0.22 + 0.12 * big.r; surfMetal = 0.96;'),
+    'p-tiger': cover('float s = sin(vRest.z * 62.0 + big.g * 9.0 + vRest.y * 16.0); coat = mix(vec3(0.86, 0.31, 0.03), vec3(0.02, 0.015, 0.012), smoothstep(0.1, 0.32, s)); surfRough = 0.42; surfMetal = 0.05;'),
+    'p-galaxy': cover('float n = smoothstep(0.3, 0.72, big.g + 0.1 * sin(vRest.z * 21.0 + uTime * 0.4)); coat = mix(vec3(0.012, 0.01, 0.06), mix(vec3(0.42, 0.03, 0.55), vec3(0.03, 0.2, 0.75), big.r), n); vec3 c = fract(vRest * 46.0) - 0.5; float h = fract(sin(dot(floor(vRest * 46.0), vec3(12.9, 78.2, 37.7))) * 43758.5); float star = step(0.93, h) * smoothstep(0.24, 0.05, length(c)); coat = mix(coat, vec3(1.0, 0.95, 0.85), star); lit = n * 0.5 + star * (2.0 + 1.6 * sin(uTime * 3.0 + h * 90.0)); surfRough = 0.25; surfMetal = 0.4;'),
+    'p-rainbow': cover('float h = fract(vRest.z * 2.4 + vRest.y * 0.9 - uTime * 0.12); coat = pow(clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0), vec3(1.4)) * 0.85 + 0.02; lit = 0.22; surfRough = 0.25; surfMetal = 0.35;'),
   };
 })();

@@ -38,6 +38,7 @@
   <div id="tally"><b id="score">0</b><span id="combo"></span></div>
   <button id="pausebtn" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
   <div id="boss" hidden><span></span><div><i></i></div></div>
+  <div id="tried" hidden><b id="triedname"></b><dl id="triedfacts"></dl><p id="triednow"></p><p id="triedget"></p></div>
 
   <div id="stick" class="touch"><i></i></div>
   <button id="fire" class="touch" aria-label="Fire"><i></i></button>
@@ -48,7 +49,9 @@
   <button id="jump" class="round touch" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 3l7 7.500-1.800 1.700L13.200 8v8h-2.400V8l-4 4.200L5 10.500zM5 18.500h14V21H5z"/></svg></button>
   <button id="run" class="round touch" aria-label="Sprint" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14.500 2.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM8 7.500l5-.8c.8-.1 1.500.2 1.900.9l1.300 2.200 2.800.8-.5 2-3.500-.9-1-1.500-1.300 3.400 3 2.400.8 5.400-2.200.3-.7-4.700-3.700-2.700-1.400 3.100L4 18.600l-.4-2 3.300-.8 2.600-6.300-1.200.2-1.200 2.800-1.900-.7z"/></svg></button>
   <button id="about" class="round touch" aria-label="Turn around"><svg viewBox="0 0 24 24"><path d="M18 21V9.500a5.750 5.750 0 0 0-11.500 0V13H2.500l5.500 7 5.500-7H9.500V9.500a2.750 2.750 0 0 1 5.500 0V21z"/></svg></button>
+  <button id="emote" class="round touch" aria-label="Emotes and signals" aria-expanded="false"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2.500a9.500 9.500 0 1 1 0 19 9.500 9.500 0 0 1 0-19zm0 2.200a7.300 7.300 0 1 0 0 14.600 7.300 7.300 0 0 0 0-14.600zM8.800 8.200a1.500 1.500 0 1 1 0 3 1.500 1.500 0 0 1 0-3zm6.400 0a1.500 1.500 0 1 1 0 3 1.500 1.500 0 0 1 0-3zM7 13.200h10a5 5 0 0 1-10 0z"/></svg></button>
   <div id="strip" role="group" aria-label="Weapons" hidden></div>
+  <div id="wheel" role="group" aria-label="Emotes and signals" hidden><div id="says"></div><div id="moves"></div><p id="wheelnote"></p><i id="cursor"></i></div>
   <div id="slots"></div>
   <div id="ammo"><b></b><span></span></div>
   <div id="hint"></div>
@@ -64,9 +67,9 @@
       <div class="go">
         <button id="play" class="main">Play</button>
         <button id="quick">Quick match</button>
-        <button data-to="teams">Teams</button>
+        <button data-to="teams">Battles</button>
         <button data-to="duel">Duel</button>
-        <button data-to="friends">Friends</button>
+        <button data-to="friends" id="tofriends">Friends</button>
         <button data-to="shop" id="toshop">Shop <span id="purse"></span></button>
       </div>
       <button id="mapnow" data-to="maps"></button>
@@ -84,7 +87,13 @@
 
   <section id="maps" class="screen sheet" hidden>
     <header><h2>Choose a map</h2><button class="back">Back</button></header>
-    <div id="maplist" role="radiogroup" aria-label="Map"></div>
+    <div id="maplist" class="maplist" role="radiogroup" aria-label="Map"></div>
+    <div id="madebox" hidden>
+      <h3>Made by super admins</h3>
+      <div id="madelist" class="maplist" role="radiogroup" aria-label="Maps made by super admins"></div>
+      <form id="mapcode"><input id="mapfind" maxlength="9" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Got a map code?" aria-label="Map code"><button>Open</button></form>
+      <p class="note" id="madenote" role="status"></p>
+    </div>
   </section>
 
   <section id="shop" class="screen sheet" hidden>
@@ -100,7 +109,7 @@
   </section>
 
   <section id="arms" class="screen sheet" hidden>
-    <header><h2>Weapons</h2><button id="tobench">Upgrade</button><button class="back">Done</button></header>
+    <header><h2>Weapons</h2><button id="torange">Practice</button><button id="tobench">Upgrade</button><button class="back">Done</button></header>
     <div id="rack"></div>
     <div class="field"><span>Jacket colour</span><div id="jackets" role="radiogroup" aria-label="Jacket colour"></div></div>
     <div class="field"><span>Weapon paint</span><div class="pick" id="paints" role="radiogroup" aria-label="Weapon paint"></div></div>
@@ -117,7 +126,7 @@
   </section>
 
   <section id="teams" class="screen sheet small" hidden>
-    <header><h2>Team battle</h2><button class="back">Back</button></header>
+    <header><h2>Battles</h2><button class="back">Back</button></header>
     <div id="battleon" hidden><p id="battleline"></p><div class="go"><button id="joinfriend" class="main"></button><button id="joinrival"></button></div></div>
     <div class="field"><span>Kind</span><div class="pick" id="teamkind" role="radiogroup" aria-label="Kind of battle"></div></div>
     <p class="note" id="teamnote"></p>
@@ -131,11 +140,21 @@
   <section id="seek" class="screen sheet small" hidden>
     <header><h2>Quick match</h2><button class="back">Cancel</button></header>
     <p><i class="wait"></i>Looking for players</p>
-    <p class="note">You join a team battle with whoever is online. If nobody is there you start with bots, and people take their places as they come. Others only see your name.</p>
+    <p class="note">You join a battle with whoever is online. If nobody is there you start with bots, and people take their places as they come. Others only see your name.</p>
   </section>
 
   <section id="friends" class="screen sheet small" hidden>
     <header><h2>Friends</h2><button class="back">Back</button></header>
+    <div id="palbar" hidden>
+      <div id="palguest" hidden><p class="note">With an account you can keep a list of friends, see who is online and invite them with one tap.</p><button data-to="account">Log in or sign up</button></div>
+      <div id="palbox" hidden>
+        <ul id="pallist" class="rows" aria-live="polite"></ul>
+        <p class="note" id="palempty" hidden>Nobody is in your list yet. Add a friend with their username. When they say yes, you see when they are online.</p>
+        <form id="paladd"><input id="palname" maxlength="12" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Username of a friend" aria-label="Username of a friend"><button>Add</button></form>
+        <p class="note" id="palnote" role="status"></p>
+      </div>
+      <h3>Room</h3>
+    </div>
     <div id="nolink"><p>You are offline, so there is nobody to play with yet. Waves and bot duels work without a connection.</p></div>
     <div id="lobby" hidden>
       <div id="coderow">
@@ -146,7 +165,7 @@
       <p class="note" id="roomnote" aria-live="polite"></p>
       <div class="go" id="invites"><button id="copy">Copy invite link</button><a id="whatsapp" class="btn" target="_blank" rel="noopener">Invite on WhatsApp</a><claude-share hidden><button>Give friends access</button></claude-share></div>
       <div class="field" id="where"><span>Map</span><div class="pick places" role="radiogroup" aria-label="Map"></div></div>
-      <div class="go"><button id="together" class="main">Play waves together</button><button id="tobattle" data-to="teams">Team battle</button></div>
+      <div class="go"><button id="together" class="main">Play waves together</button><button id="tobattle" data-to="teams">Battles</button></div>
     </div>
   </section>
 
@@ -204,6 +223,8 @@
     <label class="field"><span>The admin bar is on for other admins</span><input id="barswitch" type="checkbox"></label>
     <div><h3>Admins</h3><ul id="adminlist" class="rows"></ul><p class="note" id="bossnote" role="status"></p></div>
     <button id="toadmin">Give guns to players</button>
+    <div id="eventbox"><h3>Events for everybody</h3><div class="pick" id="eventtime" role="radiogroup" aria-label="For how long"></div><ul id="eventlist" class="rows"></ul><p class="note" id="eventnote" role="status"></p></div>
+    <div id="mapbox"><h3>Map maker</h3><ul id="mymaps" class="rows"></ul><p class="note" id="mapnote" role="status"></p><div class="go"><button id="oldmap" class="main" hidden>Go on with your last map</button><button id="newmap">Build a new map</button></div></div>
     <div id="chiefs"><h3>Super admins</h3><ul id="chieflist" class="rows"></ul>
       <input id="findchief" type="text" maxlength="12" placeholder="Type a username to add one" aria-label="Type a username to add a super admin" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <ul id="chiefpick" class="rows"></ul><p class="note" id="chiefnote" role="status"></p></div>
@@ -212,6 +233,22 @@
       <ul id="banlist" class="rows"></ul><p class="note" id="bannote" role="status"></p></div>
     <p class="note" id="chiefinfo"></p>
     <p class="note">A banned player keeps their progress, in case they are let back in.</p>
+  </section>
+
+  <section id="maker" class="screen" hidden>
+    <div id="makerbar">
+      <button class="back" id="makerout">Done</button>
+      <input id="mapname" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Name of your map" aria-label="Name of your map">
+      <select id="mapbase" aria-label="Where it is"></select>
+      <button id="trymap">Try it</button><button id="savemap" class="main">Save</button>
+    </div>
+    <div id="planbox">
+      <canvas id="plan" aria-label="Your map from above"></canvas>
+      <div id="plantools" hidden><button id="turnit">Turn</button><button id="turnbit">A bit</button><button id="copyit">Copy</button><button id="dropit">Delete</button></div>
+      <p id="plannote" role="status"></p>
+      <div id="savedbox" hidden><p>Saved. Everybody can play it now. The code is</p><b id="savedcode"></b><button id="copycode">Copy the invitation</button></div>
+    </div>
+    <div id="palettebox"><div id="planstate"><button id="undoit">Undo</button><button id="wider" aria-label="Further away">&minus;</button><button id="nearer" aria-label="Closer">+</button><span id="plancount"></span></div><div id="palette" role="group" aria-label="What to build with"></div></div>
   </section>
 
   <section id="banned" class="screen sheet small" hidden>
@@ -245,14 +282,43 @@
       <label class="field"><span>Show password</span><input id="showpass" type="checkbox"></label>
       <p class="fault" id="entrynote" role="alert"></p>
       <button id="entrygo" class="main">Create account</button>
+      <button id="forgot" type="button">I forgot my password</button>
       <p class="note" id="entryhelp"></p>
     </form>
     <div id="mine" hidden>
       <p>You are logged in as <b id="myname"></b>.</p>
       <dl id="mystats"></dl>
       <p class="note">Your coins, everything you bought, missions, unlocked guns, awards and best run follow this account to every phone and computer you log in on.</p>
-      <div class="go"><button id="logout">Log out</button><button data-to="leaders">Leaderboard</button></div>
+      <div class="go"><button id="logout">Log out</button><button data-to="leaders">Leaderboard</button><button id="torescue">Rescue code</button></div>
     </div>
+  </section>
+
+  <section id="rescue" class="screen sheet small" hidden>
+    <header><h2>Rescue code</h2><button class="back">Back</button></header>
+    <p>If you ever forget your password, this code lets you back in. Nobody can look it up for you, so write it down or keep a photo of it.</p>
+    <div id="rescuecode" hidden>
+      <b id="thecode"></b>
+      <p class="note">Do not show it to anybody: whoever has it can get into your account. If you make a new code, this one stops working.</p>
+      <div class="go"><button id="codecopy">Copy it</button><button id="codedone" class="main">I have saved it</button></div>
+    </div>
+    <form id="rescueform" novalidate>
+      <div class="field"><label for="rescuepass">Your password</label><input id="rescuepass" class="wide" type="password" maxlength="100" autocomplete="current-password"></div>
+      <p class="fault" id="rescuenote" role="alert"></p>
+      <button id="rescuego" class="main">Make a rescue code</button>
+    </form>
+  </section>
+
+  <section id="lost" class="screen sheet small" hidden>
+    <header><h2>Forgot your password?</h2><button class="back">Back</button></header>
+    <p>Type the rescue code you saved, and choose a new password. The code keeps working after that.</p>
+    <form id="lostform" novalidate>
+      <div class="field"><label for="lostuser">Username</label><input id="lostuser" class="wide" type="text" maxlength="12" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+      <div class="field"><label for="lostcode">Rescue code</label><input id="lostcode" class="wide" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD-EFGH-JKMN-PQRS"></div>
+      <div class="field"><label for="lostpass">New password</label><input id="lostpass" class="wide" type="text" maxlength="100" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+      <p class="fault" id="lostnote" role="alert"></p>
+      <button id="lostgo" class="main">Let me back in</button>
+    </form>
+    <p class="note">No rescue code? Then nobody can open that account again, but you can always make a new one.</p>
   </section>
 
   <section id="leaders" class="screen sheet small" hidden>
@@ -287,6 +353,7 @@
 </main>
 
 <div id="asked" role="alertdialog" aria-labelledby="askedline" hidden><p id="askedline"></p><div class="go"><button id="yes" class="main">Accept</button><button id="no">Not now</button></div></div>
+<div id="call" role="alertdialog" aria-labelledby="callline" hidden><span id="callline"></span><button id="callyes" class="main">Join</button><button id="callno">Not now</button></div>
 <div id="toast" aria-live="polite"></div>
 <div id="load"><p>Camera Shooter</p><div><i></i></div><span id="loadnote">Loading</span></div>
 
@@ -296,15 +363,19 @@
 <script src="js/progress.js"></script>
 <script src="js/rules.js"></script>
 <script src="js/teams.js"></script>
+<script src="js/plans.js"></script>
 <script src="js/shapes.js"></script>
 <script src="js/models.js"></script>
+<script src="js/emotes.js"></script>
 <script src="js/bosses.js"></script>
 <script src="js/props.js"></script>
+<script src="js/movers.js"></script>
 <script src="js/world.js"></script>
 <script src="js/places.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/guns.js"></script>
 <script src="js/arsenal.js"></script>
+<script src="js/crew.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/view.js"></script>
 <script src="js/device.js"></script>
@@ -316,7 +387,15 @@
 <script src="js/staff.js"></script>
 <script src="js/link-claude.js"></script>
 <script src="js/link-firebase.js"></script>
+<script src="js/range.js"></script>
+<script src="js/shop.js"></script>
+<script src="js/rescue.js"></script>
+<script src="js/events.js"></script>
+<script src="js/friends.js"></script>
+<script src="js/maker.js"></script>
 <script src="js/menu.js"></script>
+<script src="js/wheel.js"></script>
+<script src="js/party.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

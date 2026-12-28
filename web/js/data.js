@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '2.6';
+  CS.VERSION = '2.7';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -76,11 +76,13 @@
     shield: { slot: 'utility', shop: true, name: 'Shield', holds: 120, lasts: 14, rate: 0.8, count: 2, max: 3, blurb: 'Stops the next 120 damage' },
     /* hops: how many more times you can jump in mid air while these are your blade. Earned with missions. */
     daggers: { slot: 'melee', earn: true, vs: 0.75, name: 'Daggers', dmg: 64, rate: 0.26, reach: 2.5, arc: 0.8, hops: 1, assist: 0, kick: 0, shake: 0.07, blurb: 'Jump again in mid air' },
+    /* What a zombie has in Infection. Nobody can choose it. */
+    claws: { slot: 'melee', hidden: true, name: 'Claws', dmg: 52, rate: 0.55, reach: 2.4, arc: 0.95, swift: 1.2, assist: 0, kick: 0, shake: 0.12, blurb: 'Catch them all' },
   };
   CS.WEAPON_IDS = Object.keys(CS.WEAPONS); /* Their order travels between phones, so only add at the end. */
   CS.EARNED = CS.WEAPON_IDS.filter((id) => CS.WEAPONS[id].earn);
   /* Not there from the start: unlocked with missions, or bought. */
-  CS.locked = (id) => Boolean(CS.WEAPONS[id].earn || CS.WEAPONS[id].shop);
+  CS.locked = (id) => Boolean(CS.WEAPONS[id].earn || CS.WEAPONS[id].shop || CS.WEAPONS[id].hidden);
   /* ---------- parts for your guns ----------
      Bought with coins, one gun at a time, step by step.
      scope  you look through glass, much closer and steadier     quiet  no flash, a soft sound and little kick
@@ -121,8 +123,27 @@
     { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield'] },
   ];
 
+  /* ---------- emotes and signals ----------
+     The higher the class, the more it costs. The ones without a price are everybody's. How they look is in emotes.js.
+     The order of both lists travels between phones, so only ever add at the end.                                       */
+  CS.TIERS = { common: { name: 'Common', color: '#8e9a9f' }, rare: { name: 'Rare', color: '#2f86e0' }, epic: { name: 'Epic', color: '#9a4be0' }, legendary: { name: 'Legendary', color: '#e08a12' }, mythic: { name: 'Mythic', color: '#d92f52' } };
+  CS.EMOTES = [
+    { id: 'wave', name: 'Wave', time: 2.4 }, { id: 'clap', name: 'Clap', time: 2.6 },
+    { id: 'thumbs', name: 'Thumbs up', tier: 'common', price: 150, time: 2 }, { id: 'shrug', name: 'Shrug', tier: 'common', price: 200, time: 2 }, { id: 'bow', name: 'Bow', tier: 'common', price: 250, time: 2.4 }, { id: 'cheer', name: 'Cheer', tier: 'common', price: 300, time: 2.6 },
+    { id: 'salute', name: 'Salute', tier: 'rare', price: 700, time: 2.2 }, { id: 'bounce', name: 'Bounce', tier: 'rare', price: 900, time: 5 }, { id: 'strong', name: 'Strong one', tier: 'rare', price: 1100, time: 3.2 }, { id: 'chicken', name: 'Chicken', tier: 'rare', price: 1300, time: 4 },
+    { id: 'robot', name: 'Robot', tier: 'epic', price: 2500, time: 5 }, { id: 'twirl', name: 'Twirl', tier: 'epic', price: 3000, time: 3 }, { id: 'flip', name: 'Backflip', tier: 'epic', price: 3500, time: 1.7 },
+    { id: 'moonwalk', name: 'Moonwalk', tier: 'legendary', price: 7000, time: 5 }, { id: 'groove', name: 'Zombie dance', tier: 'legendary', price: 8000, time: 6 }, { id: 'headspin', name: 'Headspin', tier: 'legendary', price: 9000, time: 4 },
+    { id: 'sparks', name: 'Fireworks', tier: 'mythic', price: 18000, time: 5 }, { id: 'float', name: 'Floating', tier: 'mythic', price: 25000, time: 6 },
+  ];
+  /* Quick signals: no typing, only these. place: it marks the spot you are looking at. */
+  CS.SIGNALS = [{ id: 'help', name: 'Help me!' }, { id: 'go', name: 'Go there!', place: true }, { id: 'follow', name: 'Follow me!' }, { id: 'wait', name: 'Wait!' }, { id: 'nice', name: 'Nice one!' }, { id: 'thanks', name: 'Thank you!' }];
+
   /* The order you go through them while playing: long guns, handguns, blades, and the rocket launcher last. */
   CS.CYCLE = [...CS.SLOTS.slice(0, 3).flatMap((s) => s.picks), 'rocket'];
+  /* Gun game: everybody starts with the first one, and every takedown gives you the next. */
+  CS.LADDER = ['pistol', 'uzi', 'shotgun', 'rifle', 'twin', 'burst', 'double', 'lmg', 'crossbow', 'raygun', 'sniper', 'gold', 'knife'];
+  /* A few less when there are only four of you. */
+  CS.ladder = (size) => (size > 2 ? CS.LADDER : CS.LADDER.filter((id) => !['twin', 'lmg', 'raygun'].includes(id)));
 
   /* ---------- enemies ----------
      zones are the parts a bullet can hit, in the enemy's own space (it faces +z).
@@ -164,6 +185,28 @@
       /* Where the same parts are while sliding. */
       low: [[[0, 0.88, -0.34], [0, 0.88, -0.34]], [[0, 0.36, -0.06], [0, 0.66, -0.27]], [[0, 0.17, 0.82], [0, 0.22, 0.05]], [[0.2, 0.66, -0.24], [0.07, 0.56, 0.24]], [[-0.2, 0.66, -0.24], [-0.07, 0.56, 0.24]]],
     },
+    /* Their order travels between phones, so only add at the end. These came with version 2.7. */
+    spitter: {
+      name: 'Spitter', hp: 120, speed: 0.95, dmg: 12, size: 0.42, height: 1.75, points: 180,
+      reach: 1.5, windup: 0.5, swing: 1.3, rise: 1.3, stun: 60, spits: 9.5, charge: 0.7, pause: 3.4,
+      zones: [ball('head', 0, 1.6, 0.2, 0.175, 2), ball('body', 0, 1.02, 0.2, 0.34, 1.2), rod('body', [0, 0.95, 0], [0, 1.34, 0.05], 0.25, 1), rod('legs', [0, 0.12, 0], [0, 0.8, 0], 0.2, 0.8), ...two(rod('arm', [0.24, 1.36, 0.06], [0.3, 0.8, 0.16], 0.085, 0.6))],
+    },
+    /* The plate stops everything that comes from the front. Go round it, throw something, or use a blade. */
+    riot: {
+      name: 'Shield zombie', hp: 170, speed: 0.85, dmg: 18, size: 0.42, height: 1.85, points: 220, plate: true,
+      reach: 1.65, windup: 0.55, swing: 1.5, rise: 1.3, stun: 90,
+      zones: [...[-0.34, -0.12, 0.12, 0.34].map((x) => rod('plate', [x, 0.28, 0.6], [x, 1.42, 0.6], 0.13, 0)), ball('head', 0, 1.67, 0.14, 0.165, 2), rod('body', [0, 0.95, 0], [0, 1.36, 0.05], 0.24, 1.3), rod('legs', [0, 0.12, 0], [0, 0.85, 0], 0.2, 0.8), ...two(rod('arm', [0.24, 1.4, 0.08], [0.3, 1.0, 0.46], 0.085, 0.6))],
+    },
+    leaper: {
+      name: 'Jumper', hp: 80, speed: 1.9, dmg: 16, size: 0.36, height: 1.3, points: 170,
+      reach: 1.5, windup: 0.25, swing: 0.8, rise: 0.8, stun: 45, leaps: 8.5, charge: 0.5, pause: 2.6,
+      zones: [ball('head', 0, 1.14, 0.42, 0.17, 2), rod('body', [0, 0.72, -0.12], [0, 0.98, 0.22], 0.23, 1), ...two(rod('legs', [0.2, 0.1, -0.02], [0.16, 0.62, -0.1], 0.13, 0.8)), ...two(rod('arm', [0.24, 0.98, 0.2], [0.28, 0.42, 0.46], 0.08, 0.6))],
+    },
+    /* Only on the practice range. */
+    dummy: {
+      name: 'Target', hp: 300, speed: 0, dmg: 0, size: 0.36, height: 1.8, points: 0, rise: 0.4, stun: 9999, reach: 0, windup: 1, swing: 1,
+      zones: [ball('head', 0, 1.62, 0, 0.17, 2), rod('body', [0, 0.95, 0], [0, 1.32, 0], 0.27, 1), rod('legs', [0, 0.1, 0], [0, 0.7, 0], 0.07, 0.8)],
+    },
   };
   CS.ENEMY_IDS = Object.keys(CS.ENEMIES);
 
@@ -181,7 +224,9 @@
     moon: { name: 'Moon Beast', trick: 'leap', minions: 'runner', speed: 1.05, line: 'The Moon Beast is hungry. Run when it jumps.' },
     jungle: { name: 'Stone Guardian', trick: 'quake', minions: 'brute', speed: 0.85, line: 'The Stone Guardian is awake. Jump over the ring.' },
   };
-  CS.bossOf = (world) => CS.BOSSES[world] || CS.BOSSES.arena;
+  /* A map somebody made has the big one of the place it looks like. */
+  CS.baseOf = (world) => (CS.MAPS[world] && CS.MAPS[world].base) || world;
+  CS.bossOf = (world) => CS.BOSSES[CS.baseOf(world)] || CS.BOSSES.arena;
 
   CS.LEVELS = [
     { id: 'easy', name: 'Easy', dmg: 0.55, count: 0.8, speed: 0.9, bot: 0.55 },
@@ -263,10 +308,32 @@
     torch: { round: 0.1, h: 1.7, tall: true },
     mushroom: { round: 0.62, h: 0.62, bounce: 9 },
     fern: { boxes: [] },
+    /* ----- things that move, on every map -----
+       A lift goes up and down all the time: `up` is how far. It has a mast at the back.
+       A hut is a room with a door you open and close, and a flat roof.
+       A booster throws you far, the way it points. A zip line runs from here to `to`. */
+    lift: { boxes: [[0, 0, 1.9, 1.9, 0.16, 0, 'lift'], [0, -1.14, 0.5, 0.24, 1, 0, 'mast']], moves: true },
+    hut: { boxes: [[0, -1.72, 3.8, 0.16, 2.9, 0], [-1.82, 0, 0.16, 3.28, 2.9, 0], [1.82, 0, 0.16, 3.28, 2.9, 0], [-1.375, 1.72, 1.05, 0.16, 2.9, 0], [1.375, 1.72, 1.05, 0.16, 2.9, 0], [0, 1.72, 1.7, 0.16, 0.6, 2.3], [0, 0, 4.1, 3.9, 0.18, 2.9], [0, 1.72, 1.7, 0.08, 2.3, 0, 'door']], moves: true },
+    booster: { round: 0.78, h: 0.2, fling: 8.6, moves: true },
+    zip: { boxes: [], moves: true },
   };
+  /* How long a lift waits at both ends, and how fast it goes. How high the wire is over your feet, and how fast you slide. */
+  CS.LIFT = { rest: 3.2, speed: 1.7 };
+  CS.ZIP = { hang: 2.15, speed: 8.5, grab: 1.7 };
 
   const deg = Math.PI / 180;
-  const at = (kind, x, z, turn = 0, more = {}) => ({ kind, x, z, rot: turn * deg, y: 0, size: 1, ...more });
+  const at = (CS.at = (kind, x, z, turn = 0, more = {}) => ({ kind, x, z, rot: turn * deg, y: 0, size: 1, ...more }));
+
+  /* What moves on each map. Always the last ones of a map, so everything before them keeps its number. */
+  const hut = (x, z, turn) => at('hut', x, z, turn), lift = (x, z, turn, up) => at('lift', x, z, turn, { up }), booster = (x, z, turn) => at('booster', x, z, turn), zip = (x, y, z, to) => at('zip', x, z, 0, { y, to });
+  const MOVERS = {
+    arena: [hut(11.4, 12.2, 215), lift(-7.5, -11.3, 180, 3.1), zip(-4.4, 2.97, -7.3, [6.2, 0, 1.8]), booster(-8, 1.2, 90), booster(8.8, -0.4, 200)],
+    station: [hut(-12, -12, 40), lift(-9.5, -7.4, 270, 3.8), zip(11.4, 5.18, 0.6, [-5.6, 0, 3]), booster(13.2, -9, 330), booster(-6, 12.6, 150)],
+    desert: [hut(-10.2, -13.2, 0), lift(8.1, -6.2, 0, 3.0), zip(7.7, 2.9, -8.8, [-3.6, 0, 2.4]), booster(-9.6, 0, 100), booster(13.4, 9, 215)],
+    neon: [hut(-13, -13, 45), lift(-7.8, -5.35, 0, 3.1), zip(7.7, 3, -9, [-3.6, 0, 2.4]), booster(12.6, 12.4, 215), booster(-9, -1.6, 70)],
+    moon: [hut(13, 13, 225), lift(9.6, 4.4, 270, 2.8), zip(9, 3.85, -9.2, [-2.4, 0, 1.6]), booster(-9.6, -3.8, 60), booster(3, -9, 340)],
+    jungle: [hut(13.2, 9.3, 270), lift(9.0, 4.3, 270, 2.9), zip(-8.4, 2.85, -8.3, [4.6, 0, 0.8]), booster(-9, 1.4, 90), booster(11, -14, 330)],
+  };
 
   CS.MAPS = {
     /* The wasteland. It keeps the lanes of the original arena: a crate in the
@@ -315,6 +382,7 @@
         at('crate', -11.3, -5.5, 58, { size: 0.95, y: 1.35 }),
         at('tyres', 9.2, -9.2),
         at('tyres', 9.6, 3.6),
+        ...MOVERS.arena,
       ],
     },
     /* A railway yard in deep snow. Two tracks run past you, with wagons left on them. */
@@ -367,6 +435,7 @@
         at('tyres', -4.2, -5.6),
         at('tyres', 5.6, -6.2),
         at('tyres', 3.4, 9.9),
+        ...MOVERS.station,
       ],
     },
     /* A little town in the desert, half buried. Made for climbing: low roofs, steps and tyres. */
@@ -424,6 +493,7 @@
         at('tyres', -5.2, -5.4),
         at('tyres', 7.6, 1.2),
         at('tyres', -8.6, 12.4),
+        ...MOVERS.desert,
       ],
     },
     /* A crossing in the middle of a city that never sleeps. It is always night here. */
@@ -472,6 +542,7 @@
         at('pad', -5.6, -5.2),
         at('pad', 7.9, 0),
         at('pad', -7.6, 12.6),
+        ...MOVERS.neon,
       ],
     },
     /* A base on the moon. You weigh next to nothing: pull is how much of the usual gravity there is. */
@@ -524,6 +595,7 @@
         at('pad', -5.3, -5.3),
         at('pad', 8.2, -0.8),
         at('pad', -7.9, 7.2),
+        ...MOVERS.moon,
       ],
     },
     /* What is left of a temple, with the forest growing over it. */
@@ -581,6 +653,7 @@
         at('mushroom', -4.9, -5.2),
         at('mushroom', 8.8, -1.2),
         at('mushroom', -8, 13.4),
+        ...MOVERS.jungle,
       ],
     },
     /* Camera mode: a few crates standing on your real floor, like the original. */
@@ -604,7 +677,16 @@
       const def = CS.PROPS[p.kind], c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0), k = p.size || 1, y = p.y || 0;
       const base = { prop: n, kind: p.kind, c, s, gone: false, hp: def.hp || 0, full: def.hp || 0, blast: Boolean(def.blast), tall: Boolean(def.tall), bounce: def.bounce || 0, round: 0, hw: 0, hd: 0 };
       if (def.round) list.push({ ...base, x: p.x, z: p.z, round: def.round * k, hw: def.round * k, hd: def.round * k, y0: y, y1: y + def.h * k });
-      else for (const [bx, bz, w, d, h, by] of def.boxes) list.push({ ...base, x: p.x + (bx * c + bz * s) * k, z: p.z + (-bx * s + bz * c) * k, hw: (w * k) / 2, hd: (d * k) / 2, y0: y + by * k, y1: y + (by + h) * k });
+      else for (const [bx, bz, w, d, h, by, part] of def.boxes) {
+        const box = { ...base, x: p.x + (bx * c + bz * s) * k, z: p.z + (-bx * s + bz * c) * k, hw: (w * k) / 2, hd: (d * k) / 2, y0: y + by * k, y1: y + (by + h) * k };
+        if (part === 'lift') box.lift = { lo: box.y1, hi: y + (p.up || 3), thick: h * k, go: 'low', t: 0 };
+        if (part === 'mast') { box.y1 = y + (p.up || 3) + 1.1; box.tall = true; }
+        if (part === 'door') box.door = { shut: 1, open: false, hold: 0, bash: 0, y0: box.y0, y1: box.y1 };
+        list.push(box);
+      }
+      if (def.fling) list[list.length - 1].fling = { v: def.fling, x: s, z: c };
+      /* The two posts of a zip line. */
+      if (p.to) for (const [x, py, z] of [[p.x, y, p.z], p.to]) list.push({ ...base, tall: true, x, z, round: 0.09, hw: 0.09, hd: 0.09, y0: 0, y1: py + 0.15, post: true });
     });
     list.forEach((s, i) => { s.id = i; });
     return list;

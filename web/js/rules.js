@@ -96,6 +96,7 @@
   const hitSolid = (o, d, s) => (s.round ? hitDrum(o, d, s) : hitBox(o, d, s));
 
   /* Is this spot on the floor within `pad` of the shape? */
+  CS.covers = covers;
   function covers(s, x, z, pad) {
     const dx = x - s.x, dz = z - s.z;
     if (s.round) return dx * dx + dz * dz < (s.round + pad) * (s.round + pad);
@@ -117,7 +118,8 @@
     rebuild(solids, room = 0.42) {
       this.shut.fill(0);
       for (const s of solids) {
-        if (s.gone || s.y0 > 1.2) continue;
+        /* Lifts and doors move, so the way goes through them. */
+        if (s.gone || s.y0 > 1.2 || s.lift || s.door) continue;
         const r = Math.hypot(s.hw, s.hd) + room, a = this.at(s.x - r), b = this.at(s.x + r), c = this.at(s.z - r), d = this.at(s.z + r);
         for (let j = Math.max(0, c); j <= Math.min(this.n - 1, d); j++)
           for (let i = Math.max(0, a); i <= Math.min(this.n - 1, b); i++) if (covers(s, this.mid(i), this.mid(j), room)) this.shut[j * this.n + i] = 1;
@@ -207,8 +209,10 @@
   /* ================= the game itself ================= */
 
   /* Who turns up in a wave. Every fifth wave brings the Titan. */
-  CS.waveList = function (wave, players, level, rand) {
-    const boss = wave % 5 === 0;
+  /* late: whether the enemies of version 2.7 may come. bosses: on a boss day a big one comes every second wave. */
+  CS.bossWave = (wave, bosses) => wave % 5 === 0 || Boolean(bosses && wave % 2 === 0);
+  CS.waveList = function (wave, players, level, rand, late = true, bosses = false) {
+    const boss = CS.bossWave(wave, bosses);
     let total = Math.round((4 + wave * 1.7) * (1 + 0.55 * (players - 1)) * CS.LEVELS[level].count);
     if (boss) total = Math.round(total * 0.6);
     total = clamp(total, 3, 60);
@@ -217,6 +221,9 @@
       ['drone', wave < 2 ? 0 : Math.min(0.55, 0.22 + wave * 0.03)],
       ['runner', wave < 3 ? 0 : Math.min(0.7, 0.14 + wave * 0.05)],
       ['brute', wave < 3 ? 0 : Math.min(0.4, 0.05 + wave * 0.025)],
+      ['spitter', !late || wave < 4 ? 0 : Math.min(0.34, 0.1 + (wave - 4) * 0.03)],
+      ['leaper', !late || wave < 6 ? 0 : Math.min(0.36, 0.1 + (wave - 6) * 0.03)],
+      ['riot', !late || wave < 7 ? 0 : Math.min(0.3, 0.08 + (wave - 7) * 0.025)],
     ];
     const sum = weights.reduce((s, w) => s + w[1], 0), list = [];
     for (let i = 0; i < total; i++) {
@@ -227,19 +234,25 @@
     /* A fixed taste of each new enemy, so no wave is all luck. */
     if (wave === 1) list[list.length - 1] = 'drone';
     if (wave === 3) { list[1] = 'brute'; list[2] = 'runner'; }
+    if (late && wave === 4) { list[1] = 'spitter'; list[4] = 'spitter'; }
+    if (late && wave === 6) { list[1] = 'leaper'; list[4] = 'leaper'; }
+    if (late && wave === 7) { list[1] = 'riot'; list[4] = 'riot'; }
     if (boss) list.splice(2, 0, 'boss');
     return list;
   };
 
   CS.Game = class Game {
-    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2 } = {}) {
+    /* twist: what an event does to the game: 'boss' brings more big ones, 'moon' makes everybody light. */
+    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2, twist = '' } = {}) {
       const map = CS.MAPS[world];
       this.world = world;
       this.mode = mode;
       this.level = level;
       this.half = map.half;
       this.start = map.start;
-      this.pull = map.pull || 1;
+      this.twist = twist;
+      this.late = true;
+      this.pull = twist.includes('moon') ? Math.min(map.pull || 1, 0.5) : map.pull || 1;
       this.rand = CS.random(seed);
       this.time = 0;
       this.wave = 0;
@@ -271,10 +284,74 @@
       this.left = 0;
       this.props = map.props;
       this.solids = CS.makeSolids(map.props);
+      this.zips = map.props.filter((p) => p.to).map((p) => ({ prop: p, a: [p.x, p.y || 0, p.z], b: p.to, len: Math.hypot(p.to[0] - p.x, p.to[1] - (p.y || 0), p.to[2] - p.z) }));
       this.grid = new Grid(Math.max(map.half, 16) + 1, this.solids);
       this.hears = [];
       this.way = { x: 0, z: 0 };
+      /* On a map that somebody made there can be corners nobody gets out of: nothing comes from there. */
+      this.reach = map.made ? this.grid.flood(map.start.x, map.start.z, new Uint16Array(this.grid.n * this.grid.n)) : null;
       if (mode === 'team') this.setTeams({ kind, size });
+      if (mode === 'range') this.setRange(map.targets || []);
+    }
+
+    /* ---------- lifts and doors ----------
+       Every phone works these out by itself from where everybody is, so nothing has to be sent. */
+    stepMovers(dt) {
+      let who = null;
+      const near = () => { if (!who) { who = this.players.filter((p) => p.alive).map((p) => ({ x: p.x, z: p.z, y: p.y || 0 })); for (const f of this.foes) if (!f.dead && f.kind === 'human') who.push({ x: f.x, z: f.z, y: f.up }); } return who; };
+      for (const s of this.solids) {
+        if (s.lift) this.stepLift(s, s.lift, near().some((p) => covers(s, p.x, p.z, 0.05) && p.y > s.y1 - 0.45 && p.y < s.lift.hi + 0.5), dt);
+        if (s.door) this.stepDoor(s, s.door, near().some((p) => Math.abs(p.y - s.door.y0) < 1.6 && Math.hypot(p.x - s.x, p.z - s.z) < 1.75), dt);
+      }
+    }
+    /* It waits below until somebody steps on it, stays at the top for a moment, and comes down again. */
+    stepLift(s, q, used, dt) {
+      const was = s.y1, { speed, rest } = CS.LIFT;
+      q.t += dt;
+      if (q.go === 'low') { if (!used) q.t = Math.min(q.t, 0); if (used && q.t > 0.5) this.sendLift(s, 'up'); }
+      else if (q.go === 'up') { s.y1 = Math.min(q.hi, s.y1 + speed * dt); if (s.y1 >= q.hi) this.sendLift(s, 'high'); }
+      else if (q.go === 'high') { if (q.t > (used ? rest : 1.4)) this.sendLift(s, 'down'); }
+      else { s.y1 = Math.max(q.lo, s.y1 - speed * dt); if (s.y1 <= q.lo) { this.sendLift(s, 'low'); q.t = -1.8; } }
+      s.y0 = s.y1 - q.thick;
+      if (s.y1 === was) return;
+      const me = this.me;
+      if (me && me.alive && me.grounded && me.on === s) { me.y = s.y1; me.eye += s.y1 - was; }
+    }
+    sendLift(s, go) { s.lift.go = go; s.lift.t = 0; this.emit('lift', { solid: s, go }); }
+    /* A door opens for people. Enemies have to beat on it for a while. */
+    stepDoor(s, q, used, dt) {
+      q.hold -= dt;
+      if (used) q.hold = Math.max(q.hold, 0.8);
+      if (q.shut > 0.6 && q.hold <= 0) {
+        const n = this.foes.filter((f) => { const def = CS.ENEMIES[f.kind]; return !f.dead && f.kind !== 'human' && !def.flies && f.state !== 'rise' && !(f.ice > 0) && Math.abs(f.up - q.y0) < 1.5 && Math.hypot(f.x - s.x, f.z - s.z) < 1 + def.size; }).length;
+        if (n) { const was = Math.floor(q.bash / 0.7); q.bash += dt * Math.min(2, 0.7 + n * 0.3); if (Math.floor(q.bash / 0.7) > was) this.emit('thud', { solid: s }); } else q.bash = Math.max(0, q.bash - dt * 0.5);
+        if (q.bash > 2.4) { q.bash = 0; q.hold = 7; this.emit('broken', { solid: s }); }
+      }
+      const open = q.hold > 0;
+      if (open !== q.open) { q.open = open; this.emit('door', { solid: s, open }); }
+      q.shut = clamp(q.shut + (open ? -dt : dt) / 0.32, 0, 1);
+      s.y0 = q.y0 + (1 - q.shut) * (q.y1 - q.y0 - 0.12);
+    }
+
+    /* ---------- the practice range ---------- */
+    setRange(targets) {
+      this.phase = 'fight';
+      this.clock = 0;
+      this.targets = targets.map((q) => ({ ...q, back: 0, f: null }));
+    }
+    stepRange(dt) {
+      for (const q of this.targets) {
+        if (q.f && !q.f.dead) {
+          const f = q.f;
+          /* One of them goes from side to side. */
+          if (q.go) { const k = Math.sin(this.time * q.pace); f.x = q.x + q.go * k; f.speed = Math.abs(q.go * q.pace * Math.cos(this.time * q.pace)); }
+          f.hp = Math.min(f.max, f.hp + ((f.rest = (f.rest || 0) + dt) > 2.5 ? 400 * dt : 0));
+          continue;
+        }
+        if ((q.back -= dt) > 0) continue;
+        q.back = 1.4;
+        q.f = this.spawn(q.kind || 'dummy', { x: q.x, z: q.z }, { up: q.y || 0, yaw: q.yaw || 0, look: q.far || 0, target: true });
+      }
     }
 
     on(fn) { this.hears.push(fn); return this; }
@@ -439,7 +516,7 @@
       this.wave++;
       this.phase = 'fight';
       this.hold = false;
-      this.queue = CS.waveList(this.wave, this.players.length || 1, this.level, this.rand);
+      this.queue = CS.waveList(this.wave, this.players.length || 1, this.level, this.rand, this.late, this.twist.includes('boss'));
       this.spawnIn = 0;
       this.spawned = 0;
       this.left = this.queue.length;
@@ -456,6 +533,7 @@
 
     stepPhase(dt) {
       if (this.mode === 'team') { this.stepTeam(dt); return; }
+      if (this.mode === 'range') { this.stepRange(dt); return; }
       if (this.phase === 'over') return;
       if (this.mode !== 'survival') { this.stepDuel(dt); return; }
       if (this.players.length && !this.players.some((p) => p.alive)) {
@@ -546,6 +624,7 @@
         const x = p.x - Math.sin(a) * far, z = p.z - Math.cos(a) * far;
         if (this.half && (Math.abs(x) > this.half - 1.2 || Math.abs(z) > this.half - 1.2)) continue;
         if (near.some((q) => Math.hypot(q.x - x, q.z - z) < 7)) continue;
+        if (this.reach && !def.flies && this.grid.inside(this.grid.at(x), this.grid.at(z)) && this.reach[this.grid.at(z) * this.grid.n + this.grid.at(x)] === 65535) continue;
         if (!def.flies && this.grid.inside(this.grid.at(x), this.grid.at(z)) && !this.grid.open(x, z)) continue;
         return { x, z };
       }
@@ -583,6 +662,7 @@
 
     step(dt) {
       this.time += dt;
+      this.stepMovers(dt);
       this.stepPhase(dt);
       if (this.mode !== 'team' && (this.floodIn -= dt) <= 0) {
         this.floodIn = 0.25;
@@ -635,7 +715,7 @@
       } else if (this.host && !f.remote) {
         this.think(f, def, dt);
         /* Busy with something else, such as a swing or a stagger: no climbing, but the ground still counts. */
-        if (!def.flies && f.kind !== 'human' && f.state !== 'move' && !this.airborne(f)) this.footing(f, def, dt, null);
+        if (!def.flies && f.kind !== 'human' && f.state !== 'move' && !this.airborne(f) && !(f.kind === 'leaper' && f.hop)) this.footing(f, def, dt, null);
       }
       else this.follow(f, dt);
       this.setHeight(f);
@@ -674,6 +754,7 @@
     }
 
     think(f, def, dt) {
+      if (f.target) return;
       if (f.kind === 'human') return f.seat === undefined ? this.thinkBot(f, def, dt) : this.thinkSeat(f, def, dt);
       if (f.state === 'stun') { if (f.t >= 0.5) this.setState(f, 'move'); return; }
       const p = this.target(f);
@@ -684,6 +765,12 @@
       if (f.state === 'attack') {
         if (f.t < def.windup * 0.6) this.face(f, aim, 3, dt);
         if (f.t >= def.swing) this.setState(f, 'move');
+        return;
+      }
+      if (f.kind === 'leaper' && (f.state === 'charge' || f.state === 'throw')) { this.pounce(f, def, p, dist, aim, dt); return; }
+      if (f.state === 'charge') {
+        this.face(f, aim, 5, dt);
+        if (f.t >= def.charge) { this.spit(f, def, p, dist); f.next = def.pause * (0.8 + this.rand() * 0.6); this.setState(f, 'move'); }
         return;
       }
       if (f.state === 'throw') {
@@ -703,6 +790,16 @@
         if (f.n % 3 === 0) { this.setState(f, 'roar'); return; }
         if (dist > 5 || p.y > 3) { this.setState(f, 'throw'); return; }
       }
+      let sight = false;
+      if (def.spits || def.leaps) {
+        f.next -= dt;
+        /* Looking takes time, so not every frame. */
+        if (((f.peek = (f.peek || this.rand() * 0.2) - dt)) <= 0) { f.peek = 0.2; f.sees = dist < 14 && this.clear(f.x, f.up + def.height * 0.9, f.z, p.x, p.y + 1.2, p.z); }
+        sight = f.sees;
+      }
+      if (def.spits && f.next <= 0 && sight && dist < def.spits) { f.n = (f.n + 1) % 100; this.setState(f, 'charge'); return; }
+      /* It jumps to get up to you, and now and then just to get there faster. */
+      if (def.leaps && f.next <= 0 && dist < def.leaps && dist > (p.y > f.up + 0.8 ? 1.2 : 3) && (p.y > f.up + 0.8 || sight)) { f.n = (f.n + 1) % 100; this.setState(f, 'charge'); return; }
       /* Walk straight at you if the way is open, otherwise around the cover. */
       const way = this.way, high = p.y > 0.5 && (f.up > 0.4 || (p.flow && p.flow[this.grid.nearestOpen(f.x, f.z)] <= 45));
       /* You are up on something and it is right below: come straight at you, and climb. */
@@ -710,6 +807,8 @@
       let sway = 0;
       if (f.kind === 'runner' && dist > 3) sway = Math.sin(this.time * 3 + f.look) * 0.55;
       if (f.kind === 'zombie') sway = Math.sin(this.time * 1.1 + f.look) * 0.18;
+      /* The one that spits likes to keep its distance. */
+      if (def.spits && sight && dist < 7.5) { const back = dist < 5 ? -0.8 : 0, side = Math.sin(this.time * 0.8 + f.look) * 0.8; const x = way.x, z = way.z; way.x = x * back + z * side; way.z = z * back - x * side; }
       const wx = way.x + way.z * sway, wz = way.z - way.x * sway, wl = Math.hypot(wx, wz) || 1;
       f.vx = damp(f.vx, (wx / wl) * speed, 5, dt);
       f.vz = damp(f.vz, (wz / wl) * speed, 5, dt);
@@ -717,7 +816,38 @@
       f.z += f.vz * dt;
       this.slide(f, def.size * 0.95, f.up);
       this.footing(f, def, dt, p);
-      this.face(f, Math.atan2(f.vx, f.vz), def.slam ? 2.2 : 5, dt);
+      /* Behind a plate it always turns to you, but slowly: that is your chance. */
+      this.face(f, def.plate || (def.spits && sight) ? aim : Math.atan2(f.vx, f.vz), def.plate ? 1.35 : def.slam ? 2.2 : 5, dt);
+    }
+
+    /* A green blob in a bow, at where you will be. */
+    spit(f, def, p, dist) {
+      const T = clamp(dist / 10.5, 0.35, 1), y = f.up + 1.5, x0 = f.x + Math.sin(f.yaw) * 0.45, z0 = f.z + Math.cos(f.yaw) * 0.45, x = p.x + (p.vx || 0) * T * 0.6, z = p.z + (p.vz || 0) * T * 0.6;
+      this.addBolt({ id: this.nextId++, kind: 'spit', x: x0, y, z: z0, vx: (x - x0) / T, vy: (p.y + 0.7 - y + 0.5 * GRAVITY * T * T) / T, vz: (z - z0) / T, dmg: def.dmg }, true);
+    }
+    /* Down low for a moment, then a jump that ends where you are, on a roof if need be. */
+    pounce(f, def, p, dist, aim, dt) {
+      if (f.state === 'charge') {
+        this.face(f, aim, 9, dt);
+        if (f.t < def.charge) return;
+        const g = FALL * this.pull, rise = p.y - f.up, top = Math.max(rise, 0) + 0.9, T = Math.sqrt((2 * top) / g) + Math.sqrt((2 * (top - rise)) / g), far = Math.max(0.2, dist - 0.7), v = Math.min(far / T, 13);
+        f.hop = { vx: ((p.x - f.x) / dist) * v, vz: ((p.z - f.z) / dist) * v };
+        f.vy = Math.sqrt(2 * g * top);
+        this.setState(f, 'throw');
+        this.emit('leap', { foe: f });
+        return;
+      }
+      const h = f.hop || { vx: 0, vz: 0 };
+      f.x += h.vx * dt; f.z += h.vz * dt;
+      this.slide(f, def.size * 0.95, f.up);
+      f.vy -= FALL * this.pull * dt;
+      f.up += f.vy * dt;
+      const floor = this.floorAt(f.x, f.z, f.up, def.size * 0.9);
+      if ((f.vy > 0 || f.up > floor) && f.t < 3) return;
+      f.up = Math.max(floor, 0); f.vy = f.vx = f.vz = 0; f.hop = null;
+      f.next = def.pause * (0.7 + this.rand() * 0.6);
+      this.emit('pounced', { foe: f });
+      this.setState(f, dist < def.reach + 0.4 && this.touches(f, def, p) ? 'attack' : 'move');
     }
 
     /* Drones circle just out of reach, light up, then fire a slow bolt you can dodge. */
@@ -936,13 +1066,13 @@
       const me = this.me;
       for (const b of this.bolts) {
         const o = [b.x, b.y, b.z];
-        const heavy = b.kind === 'rock' || b.kind === 'snow';
+        const heavy = b.kind === 'rock' || b.kind === 'snow' || b.kind === 'spit';
         if (heavy) b.vy -= GRAVITY * dt;
         const v = [b.vx * dt, b.vy * dt, b.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len];
         const wall = this.rayWorld(o, d, len), end = wall ? wall.t : len;
         b.x += d[0] * end; b.y += d[1] * end; b.z += d[2] * end;
         b.life -= dt;
-        if (!heavy && me && me.alive && hitRod(o, d, [me.x, me.y + 0.3, me.z], [me.x, me.y + 1.55 * me.tall, me.z], b.kind === 'laser' ? 0.32 : 0.42) <= end) {
+        if ((!heavy || b.kind === 'spit') && me && me.alive && hitRod(o, d, [me.x, me.y + 0.3, me.z], [me.x, me.y + 1.55 * me.tall, me.z], b.kind === 'laser' ? 0.32 : 0.42) <= end) {
           b.life = -1;
           me.hurt(b.dmg, b.x - b.vx, b.z - b.vz);
         }
@@ -950,6 +1080,7 @@
           b.life = -1;
           if (heavy && me && me.alive) {
             const dist = Math.hypot(me.x - b.x, Math.max(0, Math.abs(me.y - b.y) - 0.6), me.z - b.z);
+            if (dist < 1.3 && b.kind === 'spit' && end > 0) me.hurt(b.dmg * 0.6, b.x, b.z);
             if (dist < 2.7 && b.kind === 'rock') me.hurt(b.dmg * (1 - dist / 4), b.x, b.z);
             if (dist < 2.1 && b.kind === 'snow') { me.hurt(b.dmg * (1 - dist / 4), b.x, b.z); if (!(me.chill > 0)) this.emit('chilled', {}); me.chill = 2.4; }
           }
@@ -1105,7 +1236,7 @@
       let spot = { x: p.x, z: p.z };
       for (let go = 0; go < 80; go++) {
         const a = this.rand() * Math.PI * 2, far = (this.half ? 6 : 2.4) + this.rand() * (this.half ? 6 : 1.6), x = p.x + Math.sin(a) * far, z = p.z + Math.cos(a) * far;
-        if (Math.max(Math.abs(x), Math.abs(z)) > room || !g.inside(g.at(x), g.at(z)) || !g.open(x, z) || flow[g.at(z) * g.n + g.at(x)] === 65535) continue;
+        if (Math.max(Math.abs(x), Math.abs(z)) > room || !g.inside(g.at(x), g.at(z)) || !g.open(x, z) || flow[g.at(z) * g.n + g.at(x)] === 65535 || this.solids.some((s) => (s.lift || s.door) && covers(s, x, z, 0.6))) continue;
         /* The middle of the square, so it never sits half inside something. */
         spot = { x: g.mid(g.at(x)), z: g.mid(g.at(z)) };
         break;
@@ -1164,6 +1295,7 @@
       dmg = Math.max(1, Math.round(dmg));
       const def = CS.ENEMIES[f.kind];
       f.flash = 0.1;
+      f.rest = 0;
       this.emit('hurt', { foe: f, dmg, info });
       if (!this.host || f.remote) this.emit('claim', { foe: f, dmg, info });
       if (f.remote) return false;
@@ -1229,7 +1361,7 @@
       for (const f of this.foes) { if (f.state !== 'rise') this.setState(f, 'move'); f.vx = f.vz = 0; f.next = f.next || 2; f.gait = f.gait || 1; }
       if (this.mode === 'survival' && this.phase === 'fight') {
         const missing = Math.max(0, this.left - this.foes.length);
-        this.queue = CS.waveList(this.wave, this.players.length || 1, this.level, this.rand).filter((k) => k !== 'boss').slice(0, missing);
+        this.queue = CS.waveList(this.wave, this.players.length || 1, this.level, this.rand, this.late).filter((k) => k !== 'boss').slice(0, missing);
         while (this.queue.length < missing) this.queue.push('zombie');
       }
       this.nextId += 5000;
@@ -1257,6 +1389,9 @@
       this.skidDir = { x: 0, z: 1, v: SKID.walk };
       /* Jumps in mid air since you last stood on something. */
       this.hopped = 0;
+      /* What you stand on, the zip line you hang from, and how long a booster still carries you. */
+      this.on = this.zip = null;
+      this.flung = 0;
       this.yaw = this.pitch = 0;
       this.eye = 1.45;
       this.hp = this.maxHp = 100;
@@ -1300,6 +1435,29 @@
     own(id) { const def = this.parts[id] ? CS.tuned(id, this.parts[id], this.game.mode !== 'survival') : CS.WEAPONS[id]; this.bag[id] = { id, def, mag: def.mag || 0, spare: this.room({ def }) }; }
     /* Hard to hear. */
     get hush() { return Boolean(this.gun.def.quiet); }
+    /* This one weapon and nothing else, with all the bullets you want: Gun game and Infection. */
+    hold(id) {
+      if (this.only === id && this.guns.length === 1) return;
+      this.only = id;
+      this.bag = { [id]: { id, def: CS.WEAPONS[id], mag: 0, spare: 0 } };
+      const g = this.bag[id];
+      g.mag = this.magSize(g); g.spare = g.def.mag ? 999 : 0;
+      this.guns = [g];
+      this.kit.count = 0;
+      this.slot = 0; this.last = undefined;
+      this.reloading = 0; this.wants = this.scoped = false; this.queued = this.volley = null; this.spun = this.spinFor = 0;
+      this.cool = Math.max(this.cool, 0.35);
+      this.game.emit('equip', { weapon: id });
+    }
+    /* An emote lasts until it is over, or until you do something else. */
+    show(id) {
+      if (!this.alive || !this.grounded || this.skidding > 0 || !CS.EMOTES.some((e) => e.id === id)) return false;
+      this.aim(false);
+      this.act = { id, at: this.game.time };
+      this.game.emit('emote', { by: this.id, id });
+      return true;
+    }
+    calm() { if (!this.act) return; this.act = null; this.game.emit('emote', { by: this.id, id: '' }); }
     /* How many spare bullets you carry for this weapon. */
     room(g) { return Math.round((g.def.spare || 0) * this.pouch); }
     /* Something you aim and throw, rather than use on the spot. */
@@ -1320,6 +1478,7 @@
     /* ---------- moving ---------- */
     /* ctl: { x, y, run } is the stick (right, ahead) and whether you want to sprint. */
     step(dt, ctl) {
+      if (this.act && (Math.hypot(ctl.x, ctl.y) > 0.25 || !this.alive || !this.grounded || this.skidding > 0 || this.game.time - this.act.at > CS.EMOTES.find((e) => e.id === this.act.id).time)) this.calm();
       this.cool -= dt;
       this.kitCool -= dt;
       this.bloom = Math.max(0, this.bloom - dt * 0.09);
@@ -1328,11 +1487,12 @@
       this.skidRest -= dt;
       this.skidWish -= dt;
       this.scoped = this.wants && this.canAim;
-      if (!this.alive) { this.running = false; this.skidding = 0; this.low = damp(this.low, 0, 9, dt); this.leap(dt); return; }
+      if (!this.alive) { this.running = false; this.skidding = 0; this.zip = null; this.low = damp(this.low, 0, 9, dt); this.leap(dt); return; }
+      this.flung = Math.max(0, this.flung - dt);
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw), push = Math.min(1, Math.hypot(ctl.x, ctl.y)), len = Math.hypot(ctl.x, ctl.y) || 1;
       this.running = Boolean(ctl.run && ctl.y > 0.35 && !this.scoped);
       /* In the air you keep most of the speed you jumped with. */
-      const speed = 3.5 * this.mods.speed * push * (this.chill > 0 ? 0.55 : 1) * (this.load ? CS.TEAM.load : 1) * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass && !this.gun.def.fitted ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : 4;
+      const speed = 3.5 * this.mods.speed * push * (this.chill > 0 ? 0.55 : 1) * (this.load ? CS.TEAM.load : 1) * (this.gun.def.swift || 1) * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass && !this.gun.def.fitted ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : this.flung > 0 ? 0.35 : 4;
       if (this.skidWish > 0 && this.grounded && this.canSkid) this.startSkid(s, c);
       if (this.skidding > 0) {
         const d = this.skidDir, v = (SKID.end + (d.v - SKID.end) * (this.skidding / SKID.time)) * this.mods.speed * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1);
@@ -1350,19 +1510,20 @@
         mx -= s * go;
         mz -= c * go;
       }
+      if (this.zip) mx = mz = 0;
       const far = Math.hypot(mx, mz), cuts = Math.max(1, Math.ceil(far / 0.2)), x0 = this.x, z0 = this.z;
-      for (let i = 0; i < cuts; i++) { this.x += mx / cuts; this.z += mz / cuts; this.game.slide(this, 0.36, this.y); }
+      for (let i = 0; i < cuts && !this.zip; i++) { this.x += mx / cuts; this.z += mz / cuts; this.game.slide(this, 0.36, this.y); }
       /* It ends when the time is up, against a wall, and off an edge. */
       if (this.skidding > 0 && ((this.skidding -= dt) <= 0 || Math.hypot(this.x - x0, this.z - z0) < far * 0.35 || (!this.grounded && this.off > 0.1))) this.endSkid();
       this.low = damp(this.low, this.skidding > 0 ? 1 : 0, this.skidding > 0 ? 17 : 9, dt);
       for (const f of this.game.foes) {
         const e = CS.ENEMIES[f.kind], dx = this.x - f.x, dz = this.z - f.z, d = Math.hypot(dx, dz), room = e.size + 0.34;
-        if (f.dead || e.flies || d >= room || f.y - this.y > 1.5 || this.y - f.y > e.height * 0.8) continue;
+        if (this.zip || f.dead || e.flies || d >= room || f.y - this.y > 1.5 || this.y - f.y > e.height * 0.8) continue;
         const k = ((room - d) * Math.min(1, dt * 14)) / (d || 1);
         this.x += (dx || 0.01) * k; this.z += dz * k;
         this.game.slide(this, 0.36, this.y);
       }
-      this.leap(dt);
+      if (this.zip) this.glide(dt); else this.leap(dt);
       const { spin } = this.gun.def, was = this.spun;
       this.spinFor -= dt;
       this.spun = spin ? clamp(this.spun + (this.spinFor > 0 && this.reloading <= 0 ? dt / spin : -dt / 0.9), 0, 1) : 0;
@@ -1380,7 +1541,44 @@
     /* How many times you can jump again in mid air: the daggers do that, whatever you hold in your hands. */
     get hops() { return (this.guns[2] && this.guns[2].def.hops) || 0; }
     /* Ask for a jump. It counts for a moment, so pressing just before you land still works. */
-    jump() { if (this.alive) this.wish = 0.16; }
+    jump() {
+      if (!this.alive) return;
+      if (this.zip) { this.letGo(LEAP * 0.75); return; }
+      const line = this.nearZip();
+      if (line) this.grab(line); else this.wish = 0.16;
+    }
+    /* The end of a zip line you can reach from here, if there is one. It only goes down, or level both ways. */
+    nearZip() {
+      if (this.zip || !this.alive) return null;
+      for (const z of this.game.zips) for (const [from, to] of [[z.a, z.b], [z.b, z.a]]) if (to[1] <= from[1] + 0.3 && Math.hypot(this.x - from[0], this.z - from[2]) < CS.ZIP.grab && Math.abs(this.y - from[1]) < 1.1) return { from, to, len: z.len };
+      return null;
+    }
+    grab(line) {
+      this.zip = { ...line, d: 0.5, v: Math.max(3.5, Math.hypot(this.vx, this.vz)) };
+      this.grounded = false; this.on = null; this.wish = 0; this.vy = 0;
+      if (this.skidding > 0) this.endSkid();
+      this.game.emit('zip', { by: this.id, on: true });
+    }
+    letGo(vy = 1) {
+      const q = this.zip, k = q.v / q.len;
+      this.zip = null;
+      this.vx = (q.to[0] - q.from[0]) * k * 0.7; this.vz = (q.to[2] - q.from[2]) * k * 0.7; this.vy = vy;
+      this.off = 1; this.hopped = 0;
+      this.game.emit('zip', { by: this.id, on: false });
+    }
+    /* Hanging from the wire, all the way to the other end. */
+    glide(dt) {
+      const q = this.zip, { from, to, len } = q;
+      q.v = Math.min(CS.ZIP.speed, q.v + 9 * dt);
+      q.d += q.v * dt;
+      const k = Math.min(1, q.d / len), sag = Math.sin(k * Math.PI) * Math.min(0.5, len * 0.03);
+      this.x = lerp(from[0], to[0], k); this.z = lerp(from[2], to[2], k);
+      this.y = Math.max(0, lerp(from[1], to[1], k) + 0.45 * Math.min(1, (1 - k) * 8, k * 8) - sag);
+      this.vx = ((to[0] - from[0]) / len) * q.v; this.vz = ((to[2] - from[2]) / len) * q.v;
+      this.grounded = false;
+      this.eye = 1.45 + this.y - SKID.drop * this.low;
+      if (q.d >= len - 0.5) this.letGo();
+    }
 
     /* Ask for a slide. Pressed in the air, it starts as you land. */
     skid() { if (this.alive) this.skidWish = this.grounded ? 0.12 : 0.3; }
@@ -1424,25 +1622,39 @@
         this.vy = 0;
         this.grounded = true;
         this.hopped = 0;
+        this.on = on;
+        if (on && on.fling && this.alive) this.boost(on, floor);
       } else {
         this.grounded = false;
+        this.on = null;
         this.vy -= FALL * game.pull * dt;
         this.y += this.vy * dt;
         if (this.vy <= 0 && this.y <= floor) {
           this.y = Math.max(this.y, floor - STEP);
           this.hopped = 0;
           if (on && on.bounce && this.alive) { this.vy = on.bounce; this.y = floor; this.off = 1; game.emit('spring', { solid: on }); }
-          else { this.vy = 0; this.grounded = true; if (this.y > floor - 0.2) this.y = floor; if (fast < -2.5) game.emit('landed', { fast: -fast }); }
+          else if (on && on.fling && this.alive) this.boost(on, floor);
+          else { this.vy = 0; this.grounded = true; this.on = on; if (this.y > floor - 0.2) this.y = floor; if (fast < -2.5) game.emit('landed', { fast: -fast }); }
         }
       }
       this.eye = 1.45 + this.y - SKID.drop * this.low;
     }
 
+    /* Off you go, the way the arrow points. */
+    boost(on, floor) {
+      const { v, x, z } = on.fling;
+      if (this.skidding > 0) this.endSkid();
+      this.vy = v * Math.sqrt(this.game.pull);
+      this.vx = x * 8.4; this.vz = z * 8.4;
+      this.y = Math.max(this.y, floor); this.grounded = false; this.on = null; this.off = 1; this.flung = 1.1;
+      this.game.emit('spring', { solid: on });
+    }
+
     /* A new round: back to your corner as good as new. */
     refill(spot) {
-      Object.assign(this, { x: spot.x, z: spot.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: spot.yaw, pitch: 0, eye: 1.45, grounded: true, wish: 0, owed: 0, skidding: 0, skidRest: 0, skidWish: 0, low: 0, hp: this.maxHp, alive: true, reloading: 0, bloom: 0, wants: false, scoped: false, queued: null, cool: 0.3, kitCool: 0, guard: null, volley: null, spun: 0, spinFor: 0 });
-      for (const id in this.bag) { const g = this.bag[id]; g.mag = this.magSize(g); g.spare = this.room(g); }
-      this.kit.count = 2;
+      Object.assign(this, { x: spot.x, z: spot.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: spot.yaw, pitch: 0, eye: 1.45, grounded: true, wish: 0, owed: 0, skidding: 0, skidRest: 0, skidWish: 0, low: 0, hp: this.maxHp, alive: true, reloading: 0, bloom: 0, wants: false, scoped: false, queued: null, cool: 0.3, kitCool: 0, guard: null, volley: null, spun: 0, spinFor: 0, zip: null, on: null, flung: 0 });
+      for (const id in this.bag) { const g = this.bag[id]; g.mag = this.magSize(g); g.spare = this.only && g.def.mag ? 999 : this.room(g); }
+      this.kit.count = this.only ? 0 : 2;
     }
 
     stride(metres) { this.steps++; this.owed = Math.min(2.4, this.owed + metres); }
@@ -1451,13 +1663,14 @@
 
     /* ray: { o:[x,y,z], d:[x,y,z] }. slack scales aim help (touch 1, mouse less). */
     fire(ray, slack = 1) {
+      this.calm();
       const g = this.gun, def = g.def, game = this.game;
       if (!this.alive || game.phase === 'over' || (game.mode !== 'survival' && game.phase !== 'fight')) return false;
       if (this.cool > 0) { if (this.cool < 0.16) this.queued = { ray, slack, until: game.time + 0.2 }; return false; }
       if (def.reach) return this.slash(ray, def);
       if (g.mag <= 0 && this.reloading > 0) return false;
       if (g.mag <= 0) {
-        if (!this.reload()) { const next = this.guns[1]; game.emit('empty', {}); if (this.slot === 0 && next.mag + next.spare > 0) this.equip(1); else this.swap('pistol'); }
+        if (!this.reload()) { const next = this.guns[1]; game.emit('empty', {}); if (this.slot === 0 && next && next.mag + next.spare > 0) this.equip(1); else this.swap('pistol'); }
         this.cool = 0.2;
         return false;
       }
@@ -1492,6 +1705,8 @@
         for (const h of hit.hits) {
           const t = tally.get(h.foe) || { dmg: 0, best: h };
           const head = h.part === 'head' || h.part === 'eye';
+          /* What goes through several of them goes through a plate as well. */
+          if (h.part === 'plate' && def.pierce > 1) h.mul = 0.6;
           let dmg = def.dmg * h.mul * (head ? this.mods.head : 1) * this.mods.dmg;
           if (def.fall) dmg *= CS.lerp(1, def.fall[2], clamp((h.t - def.fall[0]) / (def.fall[1] - def.fall[0]), 0, 1));
           t.dmg += dmg;
@@ -1504,7 +1719,7 @@
       this.bloom = Math.min(0.04, this.bloom + def.bloom);
       game.emit('shot', { weapon: g.id, ray, lines, by: this.id });
       if (tally.size) this.hits++;
-      for (const [foe, t] of tally) game.hurtFoe(foe, t.dmg, { part: t.best.part, at: t.best.at, dir: ray.d, by: this.id, weapon: g.id });
+      for (const [foe, t] of tally) if (t.best.mul <= 0) game.emit('plated', { foe, at: t.best.at, by: this.id }); else game.hurtFoe(foe, t.dmg, { part: t.best.part, at: t.best.at, dir: ray.d, by: this.id, weapon: g.id });
       if (g.mag <= 0) this.reload();
     }
 
@@ -1612,6 +1827,7 @@
     /* Aim down the sights: closer, steadier and slower on your feet. After a reload you go back to it by yourself. */
     get canAim() { return this.alive && Boolean(this.gun.def.zoom) && this.reloading <= 0; }
     aim(on) {
+      if (on) this.calm();
       this.wants = Boolean(on && this.gun.def.zoom);
       this.scoped = this.wants && this.canAim;
       return this.scoped;
@@ -1658,6 +1874,7 @@
     }
 
     useKit(ray) {
+      this.calm();
       const k = this.kit, game = this.game;
       if (!this.alive || this.kitCool > 0 || game.phase === 'over' || (game.mode !== 'survival' && game.phase !== 'fight')) return false;
       if (k.count <= 0) { game.emit('nokit', { id: k.id }); return false; }
@@ -1700,7 +1917,8 @@
     heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
     /* by: who did it, for the score of a team battle. */
     hurt(dmg, x, z, by) {
-      if (!this.alive || this.safe > 0 || this.game.phase === 'over' || (this.game.mode !== 'survival' && this.game.phase !== 'fight')) return;
+      if (!this.alive || this.safe > 0 || this.game.phase === 'over' || this.game.mode === 'range' || (this.game.mode !== 'survival' && this.game.phase !== 'fight')) return;
+      this.calm();
       dmg = Math.max(1, Math.round(dmg * (this.game.mode === 'survival' ? CS.LEVELS[this.game.level].dmg : 1)));
       if (this.guard) {
         const n = Math.min(this.guard.hp, dmg);

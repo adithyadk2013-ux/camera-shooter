@@ -185,7 +185,7 @@
   }
 
   const METAL = new Set(['bus', 'car', 'van', 'barrel', 'wagon', 'container', 'lamp', 'bar', 'kiosk', 'vending', 'dumpster', 'holo', 'streetlight', 'pad', 'hab', 'lander', 'rover', 'solar', 'tank', 'case', 'plate', 'mast', 'torch']), DUSTY = new Set(['house', 'adobe', 'well', 'blocks', 'pillar', 'sandbags']);
-  const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02] };
+  const GOO = { zombie: [0.13, 0.2, 0.03], runner: [0.2, 0.16, 0.04], brute: [0.2, 0.07, 0.2], boss: [0.5, 0.17, 0.02], spitter: [0.16, 0.3, 0.02], riot: [0.13, 0.2, 0.03], leaper: [0.22, 0.12, 0.2] };
   /* What comes off the big one of each map. */
   const OOZE = { station: [0.45, 0.6, 0.75], desert: [0.42, 0.36, 0.22], neon: [0.1, 0.12, 0.16], moon: [0.3, 0.1, 0.4], jungle: [0.3, 0.29, 0.24] };
 
@@ -290,13 +290,14 @@
       const [x, y, z] = at, back = [-dir[0], 0.25, -dir[2]];
       if (foe.kind === 'drone') { this.spark(x, y, z, back, heavy ? 16 : 9, [1.4, 2.4, 3.2], 6); this.glow(x, y, z, 0.6, [0.8, 1.6, 2.2], 0.8); return; }
       if (foe.kind === 'human') { this.spark(x, y, z, back, 7, [2.6, 2.2, 1.4], 4); this.puff(x, y, z, back, 2, [0.42, 0.4, 0.36], 0.14, 0.35); return; }
-      const c = (foe.kind === 'boss' && this.world && OOZE[this.world.kind]) || GOO[foe.kind];
+      if (foe.kind === 'dummy') { this.puff(x, y, z, back, 2, [0.62, 0.5, 0.28], 0.13, 0.4); return; }
+      const c = (foe.kind === 'boss' && this.world && OOZE[this.world.base]) || GOO[foe.kind] || GOO.zombie;
       this.puff(x, y, z, back, heavy ? 4 : 2, c.map((v) => v * 1.5), heavy ? 0.26 : 0.17, 0.5);
       for (let i = 0; i < (heavy ? 9 : 5) * this.many; i++) this.dull.add({ x, y, z, vx: back[0] * rand(0.5, 2.4) + rand(-1.2, 1.2), vy: rand(0.4, 2.6), vz: back[2] * rand(0.5, 2.4) + rand(-1.2, 1.2), life: rand(0.35, 0.7), size: rand(0.025, 0.065), r: c[0], g: c[1], b: c[2], a: 0.95, fall: 9, cell: CELL.blob, fade: 0.4 });
       if (foe.kind === 'boss') this.spark(x, y, z, back, 6, [3, 1.4, 0.4], 5);
     }
     splatter(foe) {
-      const c = (foe.kind === 'boss' && this.world && OOZE[this.world.kind]) || GOO[foe.kind];
+      const c = (foe.kind === 'boss' && this.world && OOZE[this.world.base]) || GOO[foe.kind];
       if (!c || (this.world && this.world.real)) return;
       if ((foe.y || 0) > 0.3) return;
       this.splats.add(foe.x, 0.004, foe.z, [0, 1, 0], foe.kind === 'boss' ? 4.4 : foe.kind === 'brute' ? 2.2 : rand(1, 1.5), this.tone.setRGB(c[0] * 0.55, c[1] * 0.55, c[2] * 0.55));
@@ -464,6 +465,11 @@
           continue;
         }
         if (b.kind === 'rock') { const m = this.thing(b, 'rock'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 5; m.rotation.y += dt * 3; if (Math.random() < 0.5) this.puff(b.x, b.y, b.z, [0, 0, 0], 1, [0.2, 0.17, 0.14], 0.2, 0.25); continue; }
+        if (b.kind === 'spit') {
+          this.glow(b.x, b.y, b.z, 0.62, [0.5, 1.2, 0.08], 0.75); this.glow(b.x, b.y, b.z, 0.26, [2.1, 3, 0.7], 1);
+          if (Math.random() < 0.8) this.lit.add({ x: b.x, y: b.y, z: b.z, vx: rand(-0.3, 0.3), vy: rand(-0.6, 0.1), vz: rand(-0.3, 0.3), life: 0.4, size: 0.12, r: 0.7, g: 1.4, b: 0.15, a: 0.7 });
+          continue;
+        }
         this.glow(b.x, b.y, b.z, 0.85, [0.25, 1.1, 1.7], 0.9);
         this.glow(b.x, b.y, b.z, 0.26, [2, 2.6, 2.8], 1);
         if (Math.random() < 0.8) this.lit.add({ x: b.x, y: b.y, z: b.z, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.3), vz: rand(-0.3, 0.3), life: 0.3, size: 0.16, r: 0.2, g: 0.9, b: 1.4, a: 0.6 });

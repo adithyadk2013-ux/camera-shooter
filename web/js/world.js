@@ -481,7 +481,8 @@
       this.renderer = renderer;
       this.kind = kind;
       this.real = kind === 'camera';
-      this.look = LOOKS[kind] || LOOKS.arena;
+      this.base = CS.theme = CS.baseOf(kind);
+      this.look = LOOKS[this.base] || LOOKS.arena;
       this.map = CS.MAPS[kind];
       this.moods = this.look.moods;
       this.soil = this.look.soil;
@@ -529,6 +530,7 @@
       const props = new T.Mesh(near.geometry(), this.stuff);
       props.castShadow = props.receiveShadow = true;
       this.group.add(props);
+      this.movers = new CS.Movers(this, game);
 
       if (this.real) {
         /* Only shadows are drawn on the real floor. */

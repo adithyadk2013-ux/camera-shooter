@@ -83,11 +83,14 @@
         const fresh = this.kind === 'new', bad = await acc.enter(fresh, $('user').value.trim(), pass.value);
         go.disabled = false;
         if (bad) { $('entrynote').textContent = bad; return; }
+        const word = pass.value;
         pass.value = ''; $('showpass').checked = false; pass.type = 'password';
         store.set('cs2had', '1');
         this.toast(fresh ? `Welcome, ${acc.name}. The name is yours.` : `Welcome back, ${acc.name}`);
         if (this.at === 'account') this.back();
+        this.offerRescue(word);
       });
+      this.rescueStart();
       click('banlogout', async () => { const bad = await acc.leave(); if (bad) this.toast(bad); else { this.kind = 'old'; $('user').value = ''; this.show('home'); } });
       click('logout', async () => { const bad = await acc.leave(); if (bad) this.toast(bad); else { this.kind = 'old'; $('user').value = ''; this.toast('Logged out'); this.entry(); } });
 
@@ -99,18 +102,19 @@
 
       /* Choices with one answer. */
       for (const box of document.querySelectorAll('.places')) box.prepend(...CS.PLACES.map((id) => { const b = make('button', { textContent: CS.MAPS[id].name }); b.dataset.v = id; b.setAttribute('role', 'radio'); return b; }));
-      const pickPlace = (v) => { if (v !== 'camera') set.map = v; app.save(); document.querySelectorAll('.places').forEach((q) => q.redraw()); app.showPlace(); };
+      const pickPlace = (v) => this.choosePlace(v);
       /* The maps, each with its picture. Your own room is one of them where there is a camera. */
       const maps = $('maplist');
       for (const id of [...CS.PLACES, 'camera']) {
         const m = CS.MAPS[id] || { name: 'Your room', line: 'They come at you through the camera.' }, b = make('button', {}, id === 'camera' ? make('i', {}, icon(CAMERA)) : make('img', { src: `maps/${id}.jpg`, alt: '', loading: 'lazy' }), make('b', { textContent: m.name }), make('span', { textContent: m.line }));
         b.dataset.v = id; b.setAttribute('role', 'radio'); maps.append(b);
       }
+      this.makerStart();
       this.choice(maps, () => app.spot, (v) => { set.world = v; pickPlace(v); this.back(); });
       for (const box of document.querySelectorAll('.places')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }
       for (const k of CS.TEAM.kinds) { const b = make('button', { textContent: CS.TEAM.names[k] }); b.dataset.v = k; b.setAttribute('role', 'radio'); $('teamkind').append(b); }
-      for (const n of CS.TEAM.sizes) { const b = make('button', { textContent: `${n} against ${n}` }); b.dataset.v = n; b.setAttribute('role', 'radio'); $('teamsize').append(b); }
+      for (const n of CS.TEAM.sizes) { const b = make('button'); b.dataset.v = n; b.setAttribute('role', 'radio'); $('teamsize').append(b); }
       this.choice($('teamkind'), () => set.team, (v) => { set.team = v; app.save(); this.teams(); });
       this.choice($('teamsize'), () => String(set.size), (v) => { set.size = +v; app.save(); this.teams(); });
       this.choice($('s-quality'), () => set.quality, (v) => { set.quality = v; app.save(); app.requality(); });
@@ -129,7 +133,7 @@
       this.staff = new CS.Staff(app);
       this.job = 'today';
       this.tabs($('jobtabs'), [['today', 'Today'], ['unlock', 'New guns'], ...CS.GROUPS, ['awards', 'Awards']], () => this.job, (v) => { this.job = v; this.awards(); });
-      this.kindOf = 'gun';
+      this.kindOf = 'today';
       this.bench = '';
       this.tabs($('shoptabs'), CS.KINDS, () => this.kindOf, (v) => { this.kindOf = v; this.shop(); });
       this.jackets();
@@ -252,6 +256,8 @@
       addEventListener('resize', () => { if (editing()) setTimeout(() => { chosen = ''; mark(); aside(); }, 60); });
       this.placing = (on) => {
         document.body.classList.toggle('placing', on);
+        for (const id of ['slots', 'kit', 'change']) $(id).hidden = false;
+        if (!on && app.me) app.hands();
         if (!on) { chosen = ''; held = null; mark(); return; }
         $('hud').hidden = false;
         app.input.touchy(true);
@@ -270,6 +276,28 @@
     }
     tap() { this.app.sound.play('tap', { vol: 0.5 }); }
 
+    /* Where you play: one of our maps, or one that a super admin made. */
+    choosePlace(v) {
+      const { app } = this, { set } = app;
+      app.made = CS.isMade(v) && CS.MAPS[v] ? v : '';
+      if (!app.made && v !== 'camera') set.map = CS.PLACES.includes(v) ? v : 'arena';
+      app.save();
+      this.placeChips();
+      app.showPlace();
+    }
+    /* After our own maps in every row: the made one you chose, and the way to more of them. */
+    placeChips() {
+      const { app } = this;
+      for (const box of document.querySelectorAll('.places')) {
+        if (box.redraw) box.redraw();
+        box.querySelectorAll('.chip').forEach((b) => b.remove());
+        if (!app.account.on) continue;
+        if (app.made) { const b = make('button', { className: 'chip', textContent: CS.MAPS[app.made].name }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'true'); box.append(b); }
+        const more = make('button', { className: 'chip', textContent: 'More maps' });
+        more.addEventListener('click', () => { app.sound.wake(); this.tap(); this.open('maps'); });
+        box.append(more);
+      }
+    }
     choice(box, get, put) {
       const all = [...box.querySelectorAll('[role=radio]')];
       box.redraw = () => all.forEach((b) => b.setAttribute('aria-checked', b.dataset.v === get()));
@@ -287,8 +315,12 @@
       if (id === 'arms') this.rack();
       if (id === 'awards') this.awards();
       if (id === 'shop') this.shop();
-      if (id === 'maps') { $('maplist').lastElementChild.hidden = !CS.device.can('camera'); $('maplist').redraw(); }
-      if (id === 'friends') this.people();
+      if (id === 'maps') { $('maplist').lastElementChild.hidden = !CS.device.can('camera'); $('maplist').redraw(); this.madeMaps(); }
+      if (id === 'friends') { this.people(); this.app.pals.note(''); this.app.pals.draw(); this.app.pals.tick(true); }
+      if (id === 'rescue') this.rescue();
+      if (id === 'maker') this.maker.open();
+      if (['friends', 'teams', 'duel'].includes(id)) this.placeChips();
+      if (id === 'lost') $('lostnote').textContent = '';
       if (id === 'duel') this.duelNote('');
       if (id === 'teams') this.teams();
       if (id === 'account') this.entry();
@@ -311,19 +343,21 @@
       if (pics) for (const s of CS.SLOTS) bag.append(make('img', { src: pics[set.loadout[s.id]], alt: CS.WEAPONS[set.loadout[s.id]].name }));
       bag.append(make('span', { textContent: 'Change weapons' }));
       this.record();
+      $('toshop').classList.toggle('ready', CS.giftNow(set.gift).ready);
       const { spot } = this.app, go = $('mapnow');
       go.textContent = '';
-      go.append(spot === 'camera' ? make('i', {}, icon(CAMERA)) : make('img', { src: `maps/${spot}.jpg`, alt: '' }), make('b', { textContent: spot === 'camera' ? 'Your room' : CS.MAPS[spot].name }), make('span', { textContent: 'Change map' }));
+      go.append(spot === 'camera' ? make('i', {}, icon(CAMERA)) : make('img', { src: CS.mapPic(spot), alt: '' }), make('b', { textContent: spot === 'camera' ? 'Your room' : CS.MAPS[spot].name }), make('span', { textContent: 'Change map' }));
       $('purse').replaceChildren(cash(this.app.coins));
       /* A dot for each mission of today. */
       const day = CS.dayFor(set.daily), done = CS.dailies(day.d).map((m, i) => day.p[i] >= m.n);
       $('daydots').replaceChildren(...done.map((d) => make('i', { className: d ? 'on' : '' })));
       $('daydots').setAttribute('aria-label', `${done.filter(Boolean).length} of 3 missions of today done`);
     }
-    record() { const { best } = this.app.set; $('record').textContent = best.wave ? `Best run: wave ${best.wave}, ${best.score.toLocaleString('en')} points.` : CS.MAPS[this.app.place].line; }
+    record() { const { best } = this.app.set, now = this.app.eventLine; $('record').classList.toggle('event', Boolean(now)); if (now) { $('record').textContent = now; return; } $('record').textContent = best.wave ? `Best run: wave ${best.wave}, ${best.score.toLocaleString('en')} points.` : CS.MAPS[this.app.place].line; }
 
     rack() {
       const { set, pics } = this.app, box = $('rack'), bench = $('tobench');
+      $('torange').onclick = () => { this.app.sound.wake(); this.tap(); this.app.practise(); };
       bench.onclick = () => { this.app.sound.wake(); this.tap(); this.kindOf = 'part'; this.bench = set.loadout.primary; this.asking = null; this.open('shop'); };
       const save = this.app.progress(), mine = CS.openGuns(save);
       this.jackets();
@@ -380,6 +414,7 @@
     picture(g) {
       const { app } = this, { pics } = app;
       if (pics[g.id]) return pics[g.id];
+      if (g.kind === 'emote') this.emotePics([g]);
       if (g.kind === 'paint') for (const p of CS.GOODS.filter((q) => q.kind === 'paint')) pics[p.id] = CS.takePictures(app.renderer, ['rifle'], p.id).rifle;
       if (g.kind === 'jacket') { const all = CS.GOODS.filter((q) => q.kind === 'jacket'), shots = CS.takeLooks(app.renderer, all.map((q) => q.look)); for (const j of all) pics[j.id] = shots[j.look]; }
       app.fit();
@@ -389,29 +424,38 @@
       const { app } = this, { set } = app, box = $('goods'), coins = app.coins;
       $('shoptabs').redraw();
       $('shopcoins').replaceChildren(cash(coins));
-      $('shopnote').textContent = { gun: 'A gun you buy is yours in every game mode.', blade: 'A blade you buy is yours in every game mode.', gadget: 'Gadgets work in waves. Duels always use grenades.', gear: 'Gear is always on once you own it. It works in waves, never in duels.', paint: 'One paint covers every gun you carry.', jacket: 'Everybody you play with sees your jacket.', part: 'Choose a gun, then what goes on it. Extra damage counts in waves only, so duels and team battles stay fair.' }[this.kindOf];
+      $('shopnote').textContent = { gun: 'A gun you buy is yours in every game mode.', blade: 'A blade you buy is yours in every game mode.', gadget: 'Gadgets work in waves. Duels always use grenades.', gear: 'Gear is always on once you own it. It works in waves, never in duels.', paint: 'One paint covers every gun you carry.', jacket: 'Everybody you play with sees your jacket.', emote: `Tap a picture to see it move. ${app.input && !app.input.isTouch ? `Press ${app.input.label('emote')}` : 'Tap the smile'} while you play to show one.`, part: 'Choose a gun, then what goes on it. Extra damage counts in waves only, so duels and team battles stay fair.' }[this.kindOf];
       box.textContent = '';
       $('bench').hidden = this.kindOf !== 'part';
       if (this.kindOf === 'part') { this.parts(box, coins); return; }
-      for (const g of CS.GOODS.filter((q) => q.kind === this.kindOf)) {
-        const w = CS.WEAPONS[g.id], own = set.own.includes(g.id) || set.given.includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : true, short = g.price - coins;
-        const go = make('button', { className: own ? '' : short > 0 ? 'short' : 'main' });
-        if (own) { go.textContent = g.kind === 'gear' ? 'Yours, always on' : on ? (g.kind === 'paint' ? 'Take off' : w ? 'You carry it' : 'Wearing it') : w ? 'Use it' : 'Put it on'; go.disabled = g.kind === 'gear' || (on && g.kind !== 'paint'); }
-        else if (this.asking === g.id) go.append(short > 0 ? `You need ${short.toLocaleString('en')} more` : 'Tap again to buy');
-        else go.append('Buy', cash(g.price));
-        if (!own) go.setAttribute('aria-label', `Buy ${CS.goodName(g)} for ${g.price} coins`);
-        go.addEventListener('click', () => {
-          app.sound.wake(); this.tap();
-          if (own) app.wear(g.id);
-          else if (this.asking !== g.id) { this.asking = g.id; clearTimeout(this.askT); this.askT = setTimeout(() => { this.asking = null; if (this.at === 'shop') this.shop(); }, 4000); }
-          else if (app.buy(g.id)) { this.asking = null; this.toast(`${CS.goodName(g)} is yours`); }
-          this.shop();
-          const again = $('good-' + g.id); if (again) again.querySelector('button').focus({ preventScroll: true });
-        });
-        const art = w || g.kind === 'paint' || g.kind === 'jacket' ? make('img', { src: this.picture(g), alt: '' }) : make('i', {}, icon(GEAR[g.id]));
-        const card = make('li', { id: 'good-' + g.id, className: own ? 'own' : '' }, art, make('b', { textContent: CS.goodName(g) }), make('span', { textContent: w ? w.blurb : g.text || '' }), go);
-        box.append(card);
-      }
+      if (this.kindOf === 'today') { $('shopnote').textContent = this.today(box, cash); return; }
+      if (this.kindOf === 'emote') { this.emotes(box); return; }
+      /* Some paints and jackets are only for sale on some days. */
+      for (const g of CS.GOODS.filter((q) => q.kind === this.kindOf && (set.own.includes(q.id) || CS.offerOf(q).open))) box.append(this.card(g));
+    }
+    /* One thing in the shop. */
+    card(g, day = CS.today()) {
+      const { app } = this, { set } = app, coins = app.coins, { cut, price } = CS.offerOf(g, day), tier = CS.TIERS[g.tier], emote = g.kind === 'emote';
+      const w = CS.WEAPONS[g.id], own = set.own.includes(g.id) || set.given.includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : true, short = price - coins;
+      const go = make('button', { className: own ? '' : short > 0 ? 'short' : 'main' });
+      if (own) { go.textContent = emote ? 'Yours' : g.kind === 'gear' ? 'Yours, always on' : on ? (g.kind === 'paint' ? 'Take off' : w ? 'You carry it' : 'Wearing it') : w ? 'Use it' : 'Put it on'; go.disabled = emote || g.kind === 'gear' || (on && g.kind !== 'paint'); }
+      else if (this.asking === g.id) go.append(short > 0 ? `You need ${short.toLocaleString('en')} more` : 'Tap again to buy');
+      else go.append('Buy', cash(price));
+      if (!own) go.setAttribute('aria-label', `Buy ${CS.goodName(g)} for ${price} coins${cut ? `, instead of ${g.price}` : ''}`);
+      go.addEventListener('click', () => {
+        app.sound.wake(); this.tap();
+        if (own) app.wear(g.id);
+        else if (this.asking !== g.id) { this.asking = g.id; clearTimeout(this.askT); this.askT = setTimeout(() => { this.asking = null; if (this.at === 'shop') this.shop(); }, 4000); }
+        else if (app.buy(g.id, price)) { this.asking = null; this.toast(`${CS.goodName(g)} is yours`); }
+        this.shop();
+        const again = $('good-' + g.id); if (again) again.lastElementChild.focus({ preventScroll: true });
+      });
+      const art = emote ? this.emoteArt(g) : w || g.kind === 'paint' || g.kind === 'jacket' ? make('img', { src: this.picture(g), alt: '' }) : make('i', {}, icon(GEAR[g.id]));
+      const card = make('li', { id: 'good-' + g.id, className: (own ? 'own' : '') + (tier ? ' tiered' : '') }, art, make('b', { textContent: CS.goodName(g) }), make('span', { textContent: w ? w.blurb : tier ? `${tier.name} emote` : g.text || '' }, ...(cut && !own ? [make('s', { textContent: `Usually ${g.price.toLocaleString('en')}` })] : [])), go);
+      if (w && !own) { const t = make('button', { className: 'try', textContent: 'Try it' }); t.setAttribute('aria-label', `Try the ${w.name} at the practice range`); t.addEventListener('click', () => { app.sound.wake(); this.tap(); app.practise(g.id); }); card.insertBefore(t, go); }
+      if (tier) card.style.setProperty('--tier', tier.color);
+      if (cut && !own) card.prepend(make('strong', { textContent: `${CS.CUTS[cut]}% off` }));
+      return card;
     }
 
     /* Upgrades: your guns in a row, the one you chose, and the four things that can go on it. */
@@ -513,7 +557,8 @@
       $('entrykind').redraw();
       $('entrygo').textContent = fresh ? 'Create account' : 'Log in';
       $('pass').autocomplete = fresh ? 'new-password' : 'current-password';
-      $('entryhelp').textContent = fresh ? 'No email needed. Write your password down: nobody can look it up or reset it for you. Do not use one you use somewhere else.' : 'You can log in on as many phones and computers as you like.';
+      $('forgot').hidden = fresh;
+      $('entryhelp').textContent = fresh ? 'No email needed. Do not use a password you use somewhere else. You get a rescue code afterwards, in case you forget it.' : 'You can log in on as many phones and computers as you like.';
       const typed = store.get('nm', '').trim();
       if (fresh && !$('user').value && !CS.nameFault(typed)) $('user').value = typed;
       $('myname').textContent = a.name;
@@ -554,7 +599,7 @@
       this.perkAt = performance.now();
     }
 
-    result({ head, line, facts, canShare, again, sides }) {
+    result({ head, line, facts, canShare, again, sides, lists }) {
       $('overhead').textContent = head;
       $('overline').textContent = line;
       $('again').textContent = again || 'Play again';
@@ -563,9 +608,11 @@
       dl.textContent = '';
       for (const [k, v] of facts) dl.append(this.fact(k, v));
       const box = $('sides');
-      box.hidden = !sides;
+      if (sides) lists = sides.map((list, k) => ({ name: k ? 'The others' : 'Your team', kind: k ? 'red' : 'blue', list: list.sort((a, b) => b.kills - a.kills) }));
+      box.hidden = !lists;
       box.textContent = '';
-      if (sides) sides.forEach((list, k) => box.append(make('div', { className: k ? 'red' : 'blue' }, make('b', { textContent: k ? 'The others' : 'Your team' }), ...list.sort((a, b) => b.kills - a.kills).map((q) => make('p', { className: q.me ? 'me' : '' }, make('span', { textContent: q.me ? q.name + ' (you)' : q.name }), make('i', { textContent: q.kills }))))));
+      box.classList.toggle('one', Boolean(lists && lists.length === 1));
+      if (lists) lists.forEach(({ name, kind, list }) => box.append(make('div', { className: kind }, make('b', { textContent: name }), ...list.map((q) => make('p', { className: q.me ? 'me' : '' }, make('span', { textContent: q.me ? q.name + ' (you)' : q.name }), make('i', { textContent: q.kills }))))));
       this.next();
       this.show('over');
     }
@@ -587,14 +634,19 @@
     /* ---------- team battles ---------- */
     teams() {
       const { app } = this, { set, net } = app, goal = CS.TEAM.goal[set.team][set.size], b = net.ready ? net.battle() : null;
-      $('teamnote').textContent = set.team === 'fight' ? `Whenever somebody goes down, the other team gets a point. The first team to ${goal} wins.` : `Take the red flag and bring it to your blue one. The first team to do that ${goal} times wins.`;
-      $('battlenote').textContent = `Your team is always blue. ${net.ready ? 'Friends in your room can join at any time. Bots take the empty places.' : 'Bots take all the other places. To play with people, open Friends or tap Quick match.'} Everyone has 100 health and grenades, so it is fair.`;
+      const alone = CS.TEAM.party(set.team);
+      for (const q of $('teamsize').children) q.textContent = alone ? `${q.dataset.v * 2} players` : `${q.dataset.v} against ${q.dataset.v}`;
+      $('teamnote').textContent = { fight: `Whenever somebody goes down, the other team gets a point. The first team to ${goal} wins.`, flag: `Take the red flag and bring it to your blue one. The first team to do that ${goal} times wins.`, guns: `Everybody for themselves, and everybody starts with the same gun. Each time you beat somebody you get the next one. The first to finish all ${goal} guns wins.`, infect: 'One of you turns into a zombie. Whoever gets caught is a zombie too. Stay a person until the time is up, or be the last one left.' }[set.team];
+      $('battlenote').textContent = `${alone ? '' : 'Your team is always blue. '}${net.ready ? 'Friends in your room can join at any time. Bots take the empty places.' : 'Bots take all the other places. To play with people, open Friends or tap Quick match.'} ${alone ? 'Everyone has the same weapons, so it is fair.' : 'Everyone has 100 health and grenades, so it is fair.'}`;
       $('battleon').hidden = !b;
       $('battle').textContent = b ? 'Start another battle' : 'Start battle';
       $('battle').classList.toggle('main', !b);
       if (!b) return;
       const mine = this.hostSide(), free = (k) => b.seats.slice(k * b.size, (k + 1) * b.size).filter((n) => !n).length;
-      $('battleline').textContent = `${b.host.name} is in a battle ${CS.MAPS[b.world].where}: ${CS.TEAM.names[b.kind]}, ${b.points[mine]} to ${b.points[1 - mine]}.`;
+      const solo = CS.TEAM.party(b.kind);
+      $('battleline').textContent = solo ? `${b.host.name} is playing ${CS.TEAM.names[b.kind]} ${CS.MAPS[b.world].where}. ${b.full ? 'Every place is taken.' : 'You can join in.'}` : `${b.host.name} is in a battle ${CS.MAPS[b.world].where}: ${CS.TEAM.names[b.kind]}, ${b.points[mine]} to ${b.points[1 - mine]}.`;
+      $('joinrival').hidden = solo;
+      if (solo) { $('joinfriend').textContent = b.full ? 'Join (full)' : `Join ${b.host.name}`; $('joinfriend').disabled = b.full; return; }
       for (const [id, k, text] of [['joinfriend', mine, `Join ${b.host.name}'s team`], ['joinrival', 1 - mine, `Play against ${b.host.name}`]]) { $(id).textContent = free(k) ? text : text + ' (full)'; $(id).disabled = !free(k); }
     }
     /* Which side the one who opened the battle is on. */
@@ -621,9 +673,9 @@
       $('together').textContent = host ? `Join ${host.name} ${CS.MAPS[CS.placeOf(host.raw.o)].where}, wave ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
       $('where').hidden = Boolean(host);
       const fight = net.battle();
-      $('tobattle').textContent = fight ? `Join ${fight.host.name}'s team battle` : 'Team battle';
+      $('tobattle').textContent = fight ? (CS.TEAM.party(fight.kind) ? `Join ${fight.host.name}: ${CS.TEAM.names[fight.kind]}` : `Join ${fight.host.name}'s team battle`) : 'Team battles and more';
       for (const p of net.people.values()) {
-        const what = p.raw.s === 'coop' ? 'fighting waves' : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a team battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, make('b', { textContent: p.name }), make('span', { textContent: what }));
+        const what = p.raw.s === 'coop' ? 'fighting waves' : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, make('b', { textContent: p.name }), make('span', { textContent: what }));
         if (!['duel', 'team'].includes(p.raw.s)) { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }
         box.append(li);
       }

@@ -155,5 +155,46 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     for (const p of ['staff/chiefs', 'staff/admins', 'gifts', 'bans']) await no(max, 'GET', p);
     await no(max, 'PUT', 'bans/ben', true); await no(max, 'PUT', 'staff/on', false); await no(max, 'PUT', 'gifts/ben/arx', gift('max'));
   });
+  /* ---------- version 2.7 ---------- */
+  await t.test('events: a super admin starts them, everybody sees them', async () => {
+    const ev = (by, u = Date.now() + 36e5) => ({ u, by, t: NOW });
+    for (const [who, n] of [[ann, 'ann_7'], [ben, 'ben'], [guest, 'guest'], [null, 'x'], [max, 'max']]) await no(who, 'PUT', 'events/coins', ev(n));
+    await yes(zoe, 'PUT', 'events/coins', ev('zoe')); await yes(null, 'GET', 'events'); await yes(guest, 'GET', 'events');
+    await no(zoe, 'PUT', 'events/coins', ev('ben')); await no(zoe, 'PUT', 'events/coins', ev('zoe', Date.now() - 5000)); await no(zoe, 'PUT', 'events/coins', ev('zoe', Date.now() + 864e5 * 30)); await no(zoe, 'PUT', 'events/other', ev('zoe')); await no(zoe, 'PUT', 'events/moon', { ...ev('zoe'), x: 1 });
+    await yes(zoe, 'PUT', 'staff/chiefs/max', true); await yes(max, 'PUT', 'events/boss', ev('max')); await yes(max, 'DELETE', 'events/coins'); await no(ann, 'DELETE', 'events/boss');
+  });
+  await t.test('maps: only super admins make them, everybody can play them', async () => {
+    const both = (id, by, v = 1, d = '{}') => ({ ['maps/' + id]: { n: 'My town', by, b: 'arena', v, t: NOW }, ['mapdata/' + id]: d }), gone = (id) => ({ ['maps/' + id]: null, ['mapdata/' + id]: null });
+    for (const [who, n] of [[ann, 'ann_7'], [ben, 'ben'], [guest, 'guest'], [null, 'x']]) await no(who, 'PATCH', '', both('ABCDEF', n));
+    await yes(max, 'PATCH', '', both('ABCDEF', 'max')); await yes(null, 'GET', 'maps'); await yes(guest, 'GET', 'mapdata/ABCDEF'); await no(ann, 'GET', 'mapdata');
+    await no(max, 'PATCH', '', both('ABCDEF', 'max')); await yes(max, 'PATCH', '', both('ABCDEF', 'max', 2));
+    for (const bad of [both('ABCDE', 'max'), both('ABCDE1', 'max'), both('GHJKLM', 'zoe'), both('GHJKLM', 'max', 1, 'x'.repeat(8001)), both('GHJKLM', 'max', 1, 5), { 'maps/GHJKLM': both('GHJKLM', 'max')['maps/GHJKLM'] }, { 'mapdata/GHJKLM': '{}' }]) await no(max, 'PATCH', '', bad);
+    await yes(zoe, 'PATCH', '', both('GHJKLM', 'zoe'));
+    await no(max, 'PATCH', '', both('GHJKLM', 'max', 2)); await no(max, 'PATCH', '', gone('GHJKLM')); await no(max, 'PUT', 'mapdata/GHJKLM', '[]'); await no(ann, 'PATCH', '', gone('ABCDEF'));
+    await yes(zoe, 'PATCH', '', both('ABCDEF', 'max', 3)); await yes(max, 'PATCH', '', gone('ABCDEF')); await yes(zoe, 'PATCH', '', gone('GHJKLM'));
+  });
+  await t.test('friends: both have to want it, and only friends see you and can invite you', async () => {
+    const f = (n) => ({ n, t: NOW }), inv = (n, c = 'ABC234') => ({ n, c, t: NOW });
+    await yes(ann, 'PUT', 'people/ann_7', { n: 'Ann_7', t: NOW }); await yes(ann, 'PUT', 'online/ann_7', { s: 1, t: NOW }); await yes(ben, 'PUT', 'online/ben', { s: 0, t: NOW });
+    await no(ben, 'PUT', 'online/ann_7', { s: 1, t: NOW }); await no(guest, 'PUT', 'online/guest', { s: 1, t: NOW }); await no(ann, 'PUT', 'online/ann_7', { s: 1, t: 5 }); await no(ann, 'PUT', 'online/ann_7', { s: 'ABC234', t: NOW });
+    await no(ann, 'GET', 'online/ben'); await no(ann, 'GET', 'online');
+    await no(ann, 'PUT', 'mail/ben/i/ann_7', inv('Ann_7'));
+    await yes(ann, 'PATCH', '', { 'friends/ann_7/ben': f('Ben'), 'mail/ben/a/ann_7': f('Ann_7') });
+    await no(ann, 'PUT', 'mail/ben/i/ann_7', inv('Ann_7')); await no(ann, 'GET', 'online/ben');
+    await no(max, 'PUT', 'mail/ben/a/ann_7', f('Ann_7')); await no(max, 'PUT', 'mail/ben/a/max', f('Ben')); await no(guest, 'PUT', 'mail/ben/a/guest', f('guest')); await no(ann, 'PUT', 'mail/nobody/a/ann_7', f('Ann_7')); await no(ann, 'PUT', 'mail/ann_7/a/ann_7', f('Ann_7'));
+    await no(ann, 'PUT', 'friends/ben/ann_7', f('Ann_7')); await no(ann, 'GET', 'friends/ben'); await no(ann, 'GET', 'mail/ben'); await yes(ben, 'GET', 'mail/ben');
+    await yes(ben, 'PATCH', '', { 'friends/ben/ann_7': f('Ann_7'), 'mail/ben/a/ann_7': null });
+    await yes(ann, 'GET', 'online/ben'); await yes(ben, 'GET', 'online/ann_7'); await no(max, 'GET', 'online/ben'); await yes(ann, 'GET', 'friends/ben/ann_7');
+    await yes(ann, 'PUT', 'mail/ben/i/ann_7', inv('Ann_7')); await no(ann, 'PUT', 'mail/ben/i/ann_7', inv('Ann_7', 'nope')); await no(max, 'PUT', 'mail/ben/i/max', inv('max')); await yes(ben, 'DELETE', 'mail/ben/i/ann_7');
+    await yes(ben, 'DELETE', 'friends/ben/ann_7'); await no(ann, 'GET', 'online/ben'); await no(ann, 'PUT', 'mail/ben/i/ann_7', inv('Ann_7'));
+    await yes(zoe, 'PUT', 'bans/ann_7', true); await no(ann, 'PUT', 'mail/ben/a/ann_7', f('Ann_7')); await yes(zoe, 'DELETE', 'bans/ann_7');
+  });
+  await t.test('a rescue code: the account writes it, and only who knows it can read it', async () => {
+    const k = 'a'.repeat(64), k2 = 'b'.repeat(64), box = { c: 'x'.repeat(60), t: NOW };
+    await yes(ann, 'PUT', 'rescue/ann_7', { [k]: box }); await yes(null, 'GET', 'rescue/ann_7/' + k); await yes(ann, 'GET', 'rescue/ann_7');
+    for (const who of [ben, guest, null, max, zoe]) { await no(who, 'GET', 'rescue/ann_7'); await no(who, 'GET', 'rescue'); await no(who, 'PUT', 'rescue/ann_7', { [k2]: box }); await no(who, 'DELETE', 'rescue/ann_7'); }
+    await yes(ann, 'PUT', 'rescue/ann_7', { [k2]: box }); assert.equal(await (await fetch(`http://${HOST}/rescue/ann_7/${k}.json?ns=${DB}`)).json(), null);
+    await no(ann, 'PUT', 'rescue/ann_7', { short: box }); await no(ann, 'PUT', 'rescue/ann_7', { [k]: { c: 'y'.repeat(700), t: NOW } });
+  });
   await t.test('nothing else opened up', async () => { for (const who of [ann, zoe]) { await no(who, 'GET', ''); await no(who, 'GET', 'saves'); await no(who, 'GET', 'saves/u-ben'); await no(who, 'PUT', 'board/ben', row('Ben', 900)); } });
 });

@@ -269,7 +269,11 @@
   /* ---------- a person with a gun: friends, rivals and bots ---------- */
   CS.JACKETS = ['#c9762b', '#3f7d86', '#8c9a3c', '#8a4a6b', '#4c6fa5', '#b9b2a0', '#a23b32', '#5a5f66',
     /* From the shop: camouflage, ice, fire, neon, a space suit and gold. */
-    '#6b7046', '#a9d3e6', '#8f2a14', '#1d1a2b', '#dfe2e4', '#d9a021'];
+    '#6b7046', '#a9d3e6', '#8f2a14', '#1d1a2b', '#dfe2e4', '#d9a021',
+    /* What you look like once you are a zombie yourself. Never for sale. */
+    '#7f9a3c',
+    /* From the shop of the day: tiger, galaxy and rainbow. */
+    '#dd8424', '#2c2358', '#cf4f98'];
   const camo = (a, b, c) => (x, y, z) => { const n = Math.sin(x * 31 + y * 9) * Math.sin(y * 23 + 1.7) + Math.sin(z * 27 + y * 14); return { color: n > 0.45 ? a : n < -0.5 ? b : c }; };
   const STYLE = {
     8: { cloth: { paint: camo('#4a5530', '#2d3322', '#7d7a4e') }, legs: '#4f5636', cap: '#4a5233' },
@@ -278,8 +282,12 @@
     11: { cloth: { rough: 0.4 }, trim: '#ff2fa8', trim2: '#24d8ff', legs: '#16141f', cap: '#17151f' },
     12: { cloth: { rough: 0.55 }, legs: '#d5d8da', cap: '#e9ebec', suit: true, trim: '#ff9a3c' },
     13: { cloth: { rough: 0.24, metal: 0.95 }, legs: '#b9851a', cap: '#d9a021', shine: { rough: 0.24, metal: 0.95 } },
+    15: { cloth: { paint: (x, y, z) => ({ color: Math.sin(y * 74 + Math.sin(x * 19 + z * 11) * 1.7) > 0.35 ? '#17120e' : '#e2872a' }) }, legs: '#2b2119', cap: '#c97320', trim: '#ffd23c' },
+    16: { cloth: { rough: 0.35, paint: (x, y, z) => { const n = Math.sin(x * 17 + y * 13) + Math.sin(z * 21 - y * 9 + 1.3); return n > 0.75 ? { color: '#c04fd8', glow: 0.5 } : n < -0.8 ? { color: '#2f6fe0', glow: 0.35 } : { color: '#231a4a' }; } }, legs: '#171230', cap: '#2a1f5c', trim: '#a06bff', trim2: '#5ad8ff' },
+    17: { cloth: { paint: (x, y) => ({ color: ['#e23b3b', '#f08a24', '#f2d02c', '#45b04a', '#2f7fe0', '#7a45cf'][Math.min(5, Math.max(0, Math.floor((0.46 - y) / 0.09)))] }) }, legs: '#3a3550', cap: '#d9438c', trim: '#ffffff' },
   };
-  function human(look) {
+  /* bare: nothing in the hands, for emotes. */
+  function human(look, bare = false) {
     const k = new CS.Sculpt(), rig = 'person', coat = CS.JACKETS[look % CS.JACKETS.length], st = STYLE[look % CS.JACKETS.length] || {}, cloth = { color: coat, rough: 0.85, ...st.cloth }, legs = { color: st.legs || '#3b3a32', rough: 0.9, ...st.shine }, eye = st.trim2 || st.trim || coat;
     const band = (list, o) => { if (st.trim) k.loft(list, { seg: 16, open: true, color: st.trim, glow: st.suit ? 0.5 : 2.2, ...o }); };
     const kit = { color: '#2a2d2b', rough: 0.75 }, gun = { color: '#191b1c', rough: 0.42, metal: 0.7 };
@@ -315,7 +323,7 @@
       });
     }
     /* The rifle rides on the right forearm, pointing where the forearm points. */
-    on(k, rig, 'foreR', () => k.place({ at: [0.02, -0.29, 0.02], rot: [Math.PI / 2, 0, 0] }, () => {
+    if (!bare) on(k, rig, 'foreR', () => k.place({ at: [0.02, -0.29, 0.02], rot: [Math.PI / 2, 0, 0] }, () => {
       k.box(0.045, 0.075, 0.26, { at: [0, 0.03, 0.02], ...gun });
       k.box(0.04, 0.05, 0.2, { at: [0, 0.035, 0.24], ...gun, dim: 1.6 });
       k.can(0.012, 0.012, 0.18, { at: [0, 0.04, 0.42], rot: [Math.PI / 2, 0, 0], ...gun, seg: 8 });
@@ -326,6 +334,9 @@
     return k;
   }
 
+  /* For the ones in crew.js. */
+  CS.flesh = { head, hand, legs, torn, SKINS, GOO, BONE };
+
   /* ================= putting a character on screen ================= */
 
   /* The light of each big one, for the glow around it. */
@@ -334,16 +345,19 @@
     neon: { eyes: [1.4, 0.2, 0.9], core: [0.12, 0.8, 1.1] }, moon: { eyes: [0.9, 1, 0.2], core: [0.8, 0.25, 1.3] }, jungle: { eyes: [0.8, 0.62, 0.12], core: [0.8, 0.62, 0.12] },
   };
   const MAKE = {
-    zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: (n) => (n ? CS.BIG[CS.PLACES[n]]() : heavy(0, true)), drone: (n) => drone(n % 3), human: (n) => human(n % CS.JACKETS.length),
+    zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: (n) => (n ? CS.BIG[CS.PLACES[n]]() : heavy(0, true)), drone: (n) => drone(n % 3), human: (n) => (n % CS.BARE === CS.TEAM.zed ? CS.CREW.caught() : human(n % CS.BARE, n >= CS.BARE)),
+    spitter: (n) => CS.CREW.spitter(n), riot: (n) => CS.CREW.riot(n), leaper: (n) => CS.CREW.leaper(n), dummy: () => CS.CREW.dummy(),
   };
-  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 6, drone: 3, human: CS.JACKETS.length };
-  const RIG = { zombie: 'person', runner: 'person', brute: 'heavy', boss: 'heavy', drone: 'drone', human: 'person' };
-  const RIM = { zombie: '#39422c', runner: '#523422', brute: '#4a3036', boss: '#5c3a1e', drone: '#2c4650', human: '#404640' };
-  const SCALE = { zombie: 2.4, runner: 2.6, brute: 1.5, boss: 1.1, drone: 2.6, human: 2.4 };
+  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 6, drone: 3, human: CS.JACKETS.length, spitter: 3, riot: 3, leaper: 3, dummy: 1 };
+  const RIG = { zombie: 'person', runner: 'person', brute: 'heavy', boss: 'heavy', drone: 'drone', human: 'person', spitter: 'person', riot: 'person', leaper: 'person', dummy: 'person' };
+  const RIM = { zombie: '#39422c', runner: '#523422', brute: '#4a3036', boss: '#5c3a1e', drone: '#2c4650', human: '#404640', spitter: '#3f5420', riot: '#333c46', leaper: '#4a3a5a', dummy: '#40403a' };
+  const SCALE = { zombie: 2.4, runner: 2.6, brute: 1.5, boss: 1.1, drone: 2.6, human: 2.4, spitter: 2.4, riot: 2.4, leaper: 2.6, dummy: 2.4 };
   const cache = {};
+  /* Add this to the look of a person and they put the gun away. */
+  CS.BARE = 64;
 
   CS.buildModel = function (kind, look) {
-    const n = look % LOOKS[kind], key = kind + n;
+    const n = kind === 'human' ? (look % CS.BARE) % LOOKS.human + (look >= CS.BARE ? CS.BARE : 0) : look % LOOKS[kind], key = kind + n;
     if (!cache[key]) { cache[key] = MAKE[kind](n).geometry(); cache[key].computeBoundingSphere(); }
     return cache[key];
   };
@@ -400,7 +414,14 @@
       body.own.uGlow.value = 1 + charge * 3.5 + (charge ? Math.sin(t * 50) * 0.6 : 0);
       return;
     }
-    const def = CS.ENEMIES[f.kind], big = f.kind === 'brute' || f.kind === 'boss', run = f.kind === 'runner', man = f.kind === 'human';
+    if (f.kind === 'dummy') {
+      /* A target on a stick: it rocks when you hit it. */
+      const hit = f.flash > 0 ? 1 : 0, k = (body.rock = (body.rock || 0) * 0.9 + hit * 0.02);
+      for (const n in b) b[n].rotation.set(0, 0, 0);
+      m.rotation.x = -k * Math.sin(t * 22); m.position.y = 0; body.own.uGlow.value = 1;
+      return;
+    }
+    const def = CS.ENEMIES[f.kind], zed = f.kind === 'human' && f.look === CS.TEAM.zed, crawl = f.kind === 'leaper', big = f.kind === 'brute' || f.kind === 'boss', run = f.kind === 'runner' || crawl, man = f.kind === 'human';
     const step = big ? 1.5 * body.size : run ? 1.9 : man ? 1.7 : 1.15, ph = (f.pace / step) * Math.PI * 2 + seed, go = clamp((f.speed || 0) / (big ? 0.5 : run ? 1.6 : man ? 1.2 : 0.7), 0, 1);
     const swing = Math.sin(ph), lift = Math.cos(ph), idle = Math.sin(t * 1.4 + seed);
     const stride = (big ? 0.42 : run ? 0.85 : man ? 0.6 : 0.42) * go;
@@ -410,6 +431,7 @@
     set(b.legR, swing * stride - (run ? 0.55 : 0.04), 0, big ? -0.05 : 0);
     b.shinL.rotation.x = Math.max(0, lift) * stride * 1.5 + (run ? 0.75 : 0.08);
     b.shinR.rotation.x = Math.max(0, -lift) * stride * (f.kind === 'zombie' ? 0.8 : 1.5) + (run ? 0.75 : 0.08);
+    if (crawl) { b.legL.rotation.x -= 0.5; b.legR.rotation.x -= 0.5; b.shinL.rotation.x += 0.8; b.shinR.rotation.x += 0.8; b.legL.rotation.z = 0.22; b.legR.rotation.z = -0.22; }
     /* Sliding: one leg out in front, the other folded under, leaning back. */
     const low = man ? f.low || 0 : 0;
     if (low) {
@@ -422,11 +444,18 @@
     let nod = -bend * 0.75 + idle * 0.05, look = Math.sin(t * 0.8 + seed * 3) * 0.12;
     let aL, aR, fL, fR, oL = 0.08, oR = -0.08, jaw = 0.1 + Math.max(0, Math.sin(t * 2.2 + seed * 5)) * 0.15;
     if (big) { aL = swing * 0.45 * go - 0.12; aR = -swing * 0.45 * go - 0.12; fL = fR = -0.42; oL = 0.2; oR = -0.2; }
+    else if (crawl) { bend = 0.96; nod = -0.62 + idle * 0.05; aL = swing * 0.5 * go - bend - 0.12; aR = -swing * 0.5 * go - bend - 0.12; fL = fR = -0.12; oL = 0.2; oR = -0.2; }
+    else if (f.kind === 'spitter') { bend = 0.2; nod = -0.05 + idle * 0.05; aL = swing * 0.3 * go - 0.3; aR = -swing * 0.3 * go - 0.3; fL = fR = -0.25; oL = 0.24; oR = -0.24; }
+    /* The left arm holds the plate, the right one a stick. */
+    else if (f.kind === 'riot') { bend = 0.18; nod = -0.1 + idle * 0.03; aL = -0.85; fL = -0.5; oL = 0.1; aR = -0.55 - swing * 0.15 * go; fR = -0.85; oR = -0.12; }
     else if (run) { aL = swing * 0.8 * go - 0.95; aR = -swing * 0.8 * go - 0.95; fL = fR = -0.55; oL = 0.18; oR = -0.18; }
     else if (man) {
-      /* Holding the rifle at the shoulder. */
-      const up = -(f.pitch || 0);
-      aR = -0.62 - bend + up; fR = -0.92; oR = 0.16; aL = -1.16 - bend + up; fL = -0.42; oL = -0.42; nod = -bend + up; look = 0; jaw = 0;
+      /* Holding the rifle at the shoulder. Zombies reach out for you. */
+      const up = -(f.pitch || 0), cut = f.swipe >= 0 && f.swipe < 0.36 ? f.swipe / 0.36 : -1;
+      if (zed) { aL = -1.3 - bend * 0.5 + Math.sin(t * 1.9 + seed) * 0.12; aR = -1.2 - bend * 0.5 + Math.sin(t * 1.6 + seed + 2) * 0.12; fL = -0.3; fR = -0.35; oL = 0.04; oR = -0.04; nod = up - bend * 0.6; look = 0; jaw = 0.35; } else {
+      aR = -0.62 - bend + up; fR = -0.92; oR = 0.16; aL = -1.16 - bend + up; fL = -0.42; oL = -0.42; nod = -bend + up; look = 0; jaw = 0; }
+      /* A blade or claws: up over the shoulder and down. */
+      if (cut >= 0) { const u = ease(clamp(cut / 0.35, 0, 1)) * (1 - ease(clamp((cut - 0.35) / 0.3, 0, 1))), d = ease(clamp((cut - 0.35) / 0.3, 0, 1)) * (1 - ease(clamp((cut - 0.7) / 0.3, 0, 1))); aR = lerp(aR, -2.5, u) + (-0.8 - aR) * d; fR = lerp(fR, -0.5, u + d); twist += (u - d) * 0.45; bend += 0.25 * d; if (zed) aL = lerp(aL, -2.1, u) + (-0.9 - aL) * d; }
       /* Won the round: arms up. */
       if (f.cheer !== undefined) { aL = -2.75 + Math.sin(t * 9) * 0.22; aR = -2.6 + Math.sin(t * 9 + 1) * 0.2; fL = fR = -0.35; oL = 0.35; oR = -0.35; nod = -0.25; }
     } else {
@@ -443,7 +472,12 @@
       jaw = 0.55;
     }
     if (f.state === 'stun') { const k = Math.sin(clamp(f.t / 0.5, 0, 1) * Math.PI); bend -= 0.55 * k; twist += 0.35 * k; nod -= 0.3 * k; aL += 0.5 * k; aR += 0.7 * k; }
-    if (f.state === 'throw' && ['curse', 'laser', 'leap', 'quake'].includes(f.trick)) {
+    /* It draws back, the belly glows, and out it comes. */
+    if (f.kind === 'spitter' && f.state === 'charge') { const k = ease(clamp(f.t / def.charge, 0, 1)); bend -= 0.5 * k; nod -= 0.35 * k; aL += 0.7 * k; aR += 0.7 * k; oL += 0.3 * k; oR -= 0.3 * k; jaw = 0.3 + 0.6 * k; }
+    if (f.kind === 'spitter' && f.state === 'move' && f.next > def.pause * 0.92) { const k = clamp((f.next / def.pause - 0.92) / 0.4, 0, 1); bend += 0.4 * k; jaw = 0.9; }
+    if (crawl && f.state === 'charge') { const k = ease(clamp(f.t / def.charge, 0, 1)); aL += 1.1 * k; aR += 1.1 * k; b.legL.rotation.x -= 0.45 * k; b.legR.rotation.x -= 0.45 * k; b.shinL.rotation.x += 0.65 * k; b.shinR.rotation.x += 0.65 * k; nod -= 0.3 * k; jaw = 0.6 * k; }
+    if (crawl && f.state === 'throw') { bend = 0.7; nod = -0.55; aL = -2.3; aR = -2.45; fL = fR = -0.15; oL = 0.25; oR = -0.25; jaw = 0.8; set(b.legL, 0.35, 0, 0.12); set(b.legR, 0.1, 0, -0.12); b.shinL.rotation.x = 0.5; b.shinR.rotation.x = 0.9; }
+    else if (f.state === 'throw' && ['curse', 'laser', 'leap', 'quake'].includes(f.trick)) {
       const q = CS.TRICKS[f.trick], a = ease(clamp(f.t / q.at, 0, 1)), h = clamp((f.t - q.at) / 0.14, 0, 1), off = ease(clamp((f.t - (q.till || q.at) - 0.35) / Math.max(0.1, q.takes - (q.till || q.at) - 0.35), 0, 1)), on = 1 - off;
       /* Both hands out, palms up. */
       if (f.trick === 'curse') { aL = lerp(aL, -1.5 - h * 0.25, a * on); aR = lerp(aR, -1.5 - h * 0.25, a * on); fL = fR = -0.2; oL = 0.08 + 0.55 * a * on; oR = -oL; bend -= 0.25 * a * on; jaw = 0.7 * a * on; }
@@ -463,7 +497,7 @@
     /* Keep the lower foot on the ground. This also gives the walk its bob. */
     const thigh = big ? 0.48 : 0.44, calf = big ? 0.5 : 0.465, toe = big ? 0.24 : 0.15, joint = big ? 0.02 : 0.03;
     const foot = (leg, shin) => { const a = leg.rotation.x + shin.rotation.x; return -joint - thigh * Math.cos(leg.rotation.x) - calf * Math.cos(a) - (Math.sin(a) > 0 ? toe : -0.05) * Math.sin(a); };
-    b.hips.position.y = -Math.min(foot(b.legL, b.shinL), foot(b.legR, b.shinR));
+    b.hips.position.y = crawl && f.state === 'throw' ? 0.62 : -Math.min(foot(b.legL, b.shinL), foot(b.legR, b.shinR));
     if (low) b.hips.position.y = lerp(b.hips.position.y, 0.2, low);
     /* The legs go where you are going, the arms where you aim. */
     const lean = low ? low * (f.lean || 0) : 0;
@@ -474,11 +508,12 @@
     set(b.jaw, jaw);
     set(b.armL, aL, 0, oL);
     set(b.armR, aR, 0, oR);
-    b.foreL.rotation.x = fL;
-    b.foreR.rotation.x = fR;
-    body.own.uGlow.value = f.kind === 'boss' ? 1 + Math.sin(t * 4) * 0.35 + (f.state === 'move' ? 0 : 1) : 1;
-    m.rotation.x = 0;
-    m.position.y = 0;
+    set(b.foreL, fL);
+    set(b.foreR, fR);
+    body.own.uGlow.value = f.kind === 'spitter' && f.state === 'charge' ? 1 + 0.9 * clamp(f.t / def.charge, 0, 1) : f.kind === 'boss' ? 1 + Math.sin(t * 4) * 0.35 + (f.state === 'move' ? 0 : 1) : 1;
+    m.rotation.set(0, 0, 0);
+    m.position.set(0, 0, 0);
+    if (f.act) CS.applyAct(body, f.act);
   };
 
   /* Falling: away from the shot, then turning to ash that blows off in the wind.

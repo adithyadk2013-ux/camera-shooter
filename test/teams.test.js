@@ -123,6 +123,67 @@ test('nothing of a team battle leaks into duels and waves', () => {
   assert.equal(g.seats, undefined); assert.equal(g.mySeat, undefined); assert.equal(g.phase === 'fight' || g.phase === 'over', true);
 });
 
+/* ---------- without teams: Gun game and Infection ---------- */
+
+test('gun game: everybody alone, a new gun for every takedown, and the last gun wins', () => {
+  for (const size of [2, 3]) for (const world of ['arena', 'moon']) {
+    const b = battle({ kind: 'guns', size, world, seed: size }), { g, me } = b;
+    assert.equal(g.seats.length, size * 2); assert.equal(new Set(g.seats.map((s) => s.side)).size, size * 2);
+    assert.equal(me.gun.id, 'pistol'); assert.equal(me.guns.length, 1); assert.equal(me.kit.count, 0);
+    b.run(1);
+    assert.equal(g.foes.length, size * 2 - 1, 'they are all against you'); assert.equal(g.players.length, 1);
+    for (const f of g.foes) for (const e of g.foes) assert.ok(f === e || Math.hypot(f.x - e.x, f.z - e.z) > 3);
+    for (let i = 0; i < 110 && g.phase !== 'over'; i++) b.run(5);
+    assert.equal(g.phase, 'over'); assert.equal(b.count('teamover'), 1);
+    const end = b.log.find((e) => e[0] === 'teamover')[1], top = Math.max(...g.seats.map((s) => s.kills));
+    if (end.winner) assert.equal(end.winner.kills, top); else assert.ok(end.draw === false || end.draw === true);
+    assert.ok(top === g.goal || g.timeLeft === 0, `${top} of ${g.goal}`);
+  }
+});
+test('gun game: your own way up the ladder, and the same gun after you went down', () => {
+  const b = calm(battle({ kind: 'guns', size: 2 })), { g, me } = b, want = CS.ladder(2);
+  assert.equal(want.length, T.goal.guns[2]); assert.equal(CS.ladder(3).length, T.goal.guns[3]);
+  b.run(6);
+  for (let n = 0; n < want.length; n++) {
+    assert.equal(me.gun.id, want[n], 'step ' + n);
+    if (n === 3) { me.safe = 0; const f = g.foes.find((q) => !q.dead); me.hurt(500, f.x, f.z, f.id); b.run(T.back + 0.2); assert.ok(me.alive); assert.equal(me.gun.id, want[3]); assert.ok(me.gun.spare > 500); }
+    b.run(5.5);
+    const f = g.foes.find((q) => !q.dead && !(q.safe > 0));
+    g.hurtFoe(f, 500, { by: me.id, weapon: me.gun.id });
+  }
+  b.run(0.1);
+  assert.equal(g.phase, 'over'); assert.ok(b.log.find((e) => e[0] === 'teamover')[1].won);
+  assert.equal(b.count('level'), want.length - 1);
+});
+test('infection: one starts, everybody caught changes sides, and it ends', () => {
+  const ends = [];
+  for (let seed = 1; seed <= 6; seed++) {
+    const b = battle({ kind: 'infect', size: seed % 2 ? 2 : 3, seed, seat: 1 }), { g } = b;
+    b.run(1); assert.ok(g.seats.every((s) => s.side === 0)); assert.equal(g.foes.length, 0, 'friends until it starts');
+    b.run(4); assert.equal(g.seats.filter((s) => s.side).length >= 1, true); assert.ok(g.first >= 0);
+    let was = 1;
+    for (let i = 0; i < 40 && g.phase !== 'over'; i++) { b.run(5); const now = g.seats.filter((s) => s.side).length; assert.ok(now >= was); was = now; }
+    assert.equal(g.phase, 'over');
+    const end = b.log.find((e) => e[0] === 'teamover')[1];
+    assert.ok(g.timeLeft === 0 ? end.left > 0 : end.left === 0 && end.winner === g.seats[g.lastLeft]);
+    ends.push(end.left);
+    for (const s of g.seats) if (s.f && !s.f.dead) assert.equal(s.f.look, s.side ? T.zed : g.side ? T.theirs : T.ours);
+  }
+});
+test('infection: when you are caught you get up right there, with claws, and hunt the others', () => {
+  const b = calm(battle({ kind: 'infect', size: 2, seat: 0 })), { g, me } = b;
+  g.rand = () => 0.9; b.run(5);
+  assert.equal(g.first, 3); assert.equal(g.foes.length, 1); assert.equal(g.players.length, 3);
+  me.x = 3; me.z = 2; me.safe = 0; b.run(2);
+  const z = g.foes[0]; me.hurt(500, z.x, z.z, z.id); b.run(0.1);
+  assert.equal(g.side, 1); assert.equal(g.foes.length, 2, 'the two who are left are your prey now'); assert.equal(g.players.length, 2, 'you and the other zombie');
+  assert.ok(g.foes.every((f) => f.look === T.theirs) && g.players[1].look === T.zed);
+  b.run(3); assert.ok(me.alive); assert.equal(me.gun.id, 'claws'); assert.ok(Math.hypot(me.x - 3, me.z - 2) < 0.5);
+  for (const n of [1, 2]) { b.run(2); const f = g.foes.find((q) => q.seat === n); f.x = me.x; f.z = me.z - 1.6; me.yaw = 0; me.cool = 0; f.safe = 0; for (let i = 0; i < 3; i++) { me.cool = 0; me.fire({ o: [me.x, me.eye, me.z], d: [0, 0, -1] }); } b.run(0.1); }
+  assert.equal(g.phase, 'over'); const end = b.log.find((e) => e[0] === 'teamover')[1];
+  assert.equal(end.left, 0); assert.equal(end.winner, g.seats[2]); assert.equal(end.won, false, 'you were caught first');
+});
+
 /* ================= several phones ================= */
 
 /* A room where everything arrives a little later. */
@@ -298,4 +359,47 @@ test('nonsense from another phone does not break a battle', () => {
   }
   for (const v of [a.me.x, a.me.z, a.me.hp, a.g.timeLeft, ...a.g.points, ...a.g.flags.flatMap((q) => [q.x, q.z])]) assert.ok(Number.isFinite(v));
   for (const s of a.g.seats) if (s.f) assert.ok(Number.isFinite(s.f.x + s.f.z + s.f.hp));
+});
+
+test('gun game on three phones: the same steps for everybody, and one winner', () => {
+  const r = room(), a = r.phone('Ada'), b = r.phone('Bob'), c = r.phone('Cat');
+  r.run(0.3); a.app.open({ kind: 'guns' }); r.run(0.5);
+  const info = b.app.net.battle(); assert.equal(info.kind, 'guns'); assert.equal(a.app.net.describe().s, 'party', 'older apps do not know this word');
+  b.app.joinBattle(); r.run(0.5); c.app.joinBattle(); r.run(1); still(a); r.run(6);
+  assert.equal(new Set([a, b, c].map((p) => p.g.mySeat.n)).size, 3);
+  for (const p of [a, b, c]) { assert.equal(p.g.foes.length, 3); assert.equal(p.g.phase, 'fight'); assert.equal(p.me.gun.id, 'pistol'); }
+  const bot = a.g.seats.find((s) => s.who === 'bot');
+  for (let i = 0; i < T.goal.guns[2]; i++) {
+    r.run(T.back + 2.5);
+    /* Bob beats the bot, which lives on Ada's phone, and once Cat, on a phone of her own. */
+    const n = i === 4 ? c.g.mySeat.n : bot.n;
+    b.g.hurtFoe(b.seat(n).f, 60, { by: 'Bob' }); r.run(0.2); b.g.hurtFoe(b.seat(n).f, 60, { by: 'Bob' }); r.run(0.8);
+    assert.equal(b.g.mySeat.kills, i + 1); assert.equal(a.g.seatOf('Bob').kills, i + 1); assert.equal(c.g.seatOf('Bob').kills, i + 1);
+    if (i < T.goal.guns[2] - 1) { assert.equal(b.me.gun.id, CS.ladder(2)[i + 1]); assert.equal(c.g.seatOf('Bob').f.gun, CS.ladder(2)[i + 1]); }
+  }
+  assert.deepEqual([a, b, c].map((p) => p.app.ended && p.app.ended.won), [false, true, false]);
+  for (const p of [a, c]) assert.equal(p.app.ended.winner.who, 'Bob');
+});
+
+test('infection on three phones: everybody sees who is a zombie', () => {
+  for (const first of [0.05, 0.3, 0.8]) {
+    const r = room(), a = r.phone('Ada'), b = r.phone('Bob'), c = r.phone('Cat'), all = [a, b, c];
+    r.run(0.3); a.app.open({ kind: 'infect' }); r.run(0.5); b.app.joinBattle(); r.run(0.5); c.app.joinBattle(); r.run(0.8); still(a);
+    const rand = a.g.rand; a.g.rand = () => first; r.run(6); a.g.rand = rand;
+    const sides = () => all.map((p) => p.g.seats.map((s) => s.side).join('')), n = Math.floor(first * 4);
+    assert.equal(new Set(sides()).size, 1); assert.equal(a.g.seats[n].side, 1); for (const p of all) { assert.equal(p.g.first, n); assert.equal(p.g.side, p.g.mySeat.side); }
+    r.run(2);
+    /* The zombie catches one after the other. */
+    const who = (k) => all.find((p) => p.g.mySeat.n === k);
+    for (let k = 0, by = n; k < 4; k++) {
+      if (k === n) continue;
+      const v = who(k), z = v ? v.seat(by).f : null;
+      if (v) { v.me.safe = 0; v.me.hurt(500, z ? z.x : 0, z ? z.z : 0, by === v.g.mySeat.n ? null : v.g.seats[by].who === 'bot' ? 'seat' + by : v.g.seats[by].who); }
+      else { a.g.seats[k].f.safe = 0; a.g.hurtFoe(a.g.seats[k].f, 500, { by: a.g.seats[by].who === 'bot' ? 'seat' + by : a.g.seats[by].who }); if (!a.g.side) { a.g.kill(a.g.seats[k].f, { by: a.g.seats[by].who }); } }
+      r.run(1); assert.equal(new Set(sides()).size, 1, sides().join(' ')); assert.equal(a.g.seats[k].side, 1);
+      if (k < (n === 3 ? 2 : 3)) { r.run(3); for (const p of all) { assert.ok(p.me.alive); for (const s of p.g.seats) if (s !== p.g.mySeat) { assert.ok(s.f && !s.f.dead, 'seat ' + s.n); assert.equal(s.f.ours, s.side === p.g.side); assert.equal(p.g.foes.includes(s.f), !s.f.ours); assert.equal(p.g.players.includes(s.body), s.f.ours); } } }
+    }
+    const last = n === 3 ? 2 : 3;
+    for (const p of all) { assert.ok(p.app.ended, 'over'); assert.equal(p.app.ended.left, 0); assert.equal(p.app.ended.winner.n, last); assert.equal(p.app.ended.won, p.g.mySeat.n === last || p.g.mySeat.n === n); }
+  }
 });

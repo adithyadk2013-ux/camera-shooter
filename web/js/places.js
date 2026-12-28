@@ -662,12 +662,12 @@
     /* A globe of light turning above the plinth. */
     const spot = w.map.props.find((p) => p.kind === 'holo'), wire = new T.LineSegments(new T.WireframeGeometry(new T.IcosahedronGeometry(0.62, 2)), new T.LineBasicMaterial({ color: new T.Color().setRGB(0.35, 1.3, 1.9), transparent: true, opacity: 0.42, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
     const ring = new T.Mesh(new T.TorusGeometry(0.92, 0.012, 5, 48), new T.MeshBasicMaterial({ color: new T.Color().setRGB(1.9, 0.35, 1.2), transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
-    wire.position.set(spot.x, 1.72, spot.z); ring.position.copy(wire.position); ring.rotation.x = 1.3;
-    w.group.add(wire, ring);
+    /* A map that somebody made has no plinth. */
+    if (spot) { wire.position.set(spot.x, 1.72, spot.z); ring.position.copy(wire.position); ring.rotation.x = 1.3; w.group.add(wire, ring); }
     w.glowLamps([
       ...w.map.props.filter((p) => p.kind === 'streetlight').map((p) => [...world(p, 0, 4.15, -0.9), 3, NEON[p.color]]),
       ...w.map.props.filter((p) => p.kind === 'bar').map((p) => [...world(p, 1.4, 1.9, 2.6), 3.4, NEON[SHADE[p.look][2]]]),
-      [spot.x, 1.7, spot.z, 2.6, '#3aa8ff'],
+      ...(spot ? [[spot.x, 1.7, spot.z, 2.6, '#3aa8ff']] : []),
     ]);
     /* Traffic in the air. */
     const cars = Array.from({ length: 12 }, (_, i) => { const s = new T.Sprite(new T.SpriteMaterial({ map: w.haloTex, color: i % 2 ? '#ff4a3a' : '#dff0ff', blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); s.scale.setScalar(0.9 + (i % 3) * 0.3); w.group.add(s); return { s, v: 7 + (i % 5) * 2.2, y: 15 + ((i * 7) % 5) * 2.7, z: -26 - ((i * 5) % 7) * 6, off: i * 17.3, way: i % 2 ? 1 : -1 }; });
@@ -745,7 +745,7 @@
     moon: {
       moods: SPACE, soil: [0.24, 0.235, 0.23], steps: ['sand1', 'sand2'], grass: 0, falls: ['motes'], bare: () => true, edge: moonEdge, outside: outsideMoon, space: EARTH,
       level: (x) => 1.4 + 0.8 * Math.sin(x * 0.13), mist: 0,
-      ground: (map, q) => { const l = map.props.find((p) => p.kind === 'lander'); return moonGround(spots(map, q, [...map.props.filter((p) => p.kind === 'mast' && !p.look).map((p) => [p.x, p.z + 0.8, '#bcd8ff', 1.2]), ...map.props.filter((p) => p.kind === 'hab').map((p) => { const [x, , z] = world(p, 0, 0, 4.2); return [x, z, '#ffb060', 1.2]; }), ...map.props.filter((p) => p.kind === 'pad').map((p) => [p.x, p.z, '#3dffa2', 0.35])]), [l.x, l.z]); },
+      ground: (map, q) => { const l = map.props.find((p) => p.kind === 'lander'); return moonGround(spots(map, q, [...map.props.filter((p) => p.kind === 'mast' && !p.look).map((p) => [p.x, p.z + 0.8, '#bcd8ff', 1.2]), ...map.props.filter((p) => p.kind === 'hab').map((p) => { const [x, , z] = world(p, 0, 0, 4.2); return [x, z, '#ffb060', 1.2]; }), ...map.props.filter((p) => p.kind === 'pad').map((p) => [p.x, p.z, '#3dffa2', 0.35])]), l ? [l.x, l.z] : [40, 40]); },
       bulbs: (map) => map.props.filter((p) => p.kind === 'mast' && !p.look).slice(0, 2).map((p) => ({ at: [p.x, 4.4, p.z + 0.4], color: '#cfe2ff', power: 26, far: 14 })),
     },
     jungle: {

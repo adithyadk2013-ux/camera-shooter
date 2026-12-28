@@ -115,6 +115,94 @@
         "t": { ".validate": "newData.val() === now" },
         "$other": { ".validate": false }
       }
+    },
+    "events": {
+      ".read": true,
+      "$kind": {
+        ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
+        ".validate": "$kind.matches(/^(coins|boss|moon)$/) && newData.hasChildren(['u', 'by', 't'])",
+        "u": { ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 1210000000" },
+        "by": { ".validate": "newData.isString() && auth.token.email === newData.val() + '@camera-shooter.example.com'" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "maps": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || (((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true) && (!data.exists() || auth.token.email === data.child('by').val() + '@camera-shooter.example.com')))",
+        ".validate": "$id.matches(/^[A-HJ-NP-Z2-9]{6}$/) && newData.hasChildren(['n', 'by', 'b', 'v', 't']) && newData.parent().parent().child('mapdata').child($id).exists()",
+        "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20" },
+        "by": { ".validate": "newData.isString() && (newData.val() === data.val() || auth.token.email === newData.val() + '@camera-shooter.example.com')" },
+        "b": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{3,10}$/)" },
+        "v": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && (!data.exists() || newData.val() > data.val())" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "mapdata": {
+      "$id": { ".read": true, ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || (((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true) && (!root.child('maps').child($id).exists() || auth.token.email === root.child('maps').child($id).child('by').val() + '@camera-shooter.example.com')))", ".validate": "$id.matches(/^[A-HJ-NP-Z2-9]{6}$/) && newData.isString() && newData.val().length <= 8000 && newData.parent().parent().child('maps').child($id).exists()" }
+    },
+    "friends": {
+      "$me": {
+        ".read": "auth != null && auth.token.email === $me + '@camera-shooter.example.com'",
+        "$other": {
+          ".read": "auth != null && auth.token.email === $other + '@camera-shooter.example.com'",
+          ".write": "auth != null && auth.token.email === $me + '@camera-shooter.example.com'",
+          ".validate": "$me !== $other && $me.matches(/^[a-z0-9_]{3,12}$/) && $other.matches(/^[a-z0-9_]{3,12}$/) && newData.hasChildren(['n', 't'])",
+          "n": { ".validate": "newData.isString() && newData.val().toLowerCase() === $other" },
+          "t": { ".validate": "newData.val() === now" },
+          "$rest": { ".validate": false }
+        }
+      }
+    },
+    "mail": {
+      "$to": {
+        ".read": "auth != null && auth.token.email === $to + '@camera-shooter.example.com'",
+        "a": {
+          "$from": {
+            ".write": "auth != null && ((auth.token.email === $to + '@camera-shooter.example.com' && !newData.exists()) || (auth.token.email === $from + '@camera-shooter.example.com' && (!newData.exists() || (!root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && root.child('people').child($to).exists()))))",
+            ".validate": "$to !== $from && newData.hasChildren(['n', 't'])",
+            "n": { ".validate": "newData.isString() && newData.val().toLowerCase() === $from" },
+            "t": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+        "i": {
+          "$from": {
+            ".write": "auth != null && ((auth.token.email === $to + '@camera-shooter.example.com' && !newData.exists()) || (auth.token.email === $from + '@camera-shooter.example.com' && (!newData.exists() || (!root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists() && root.child('friends').child($to).child($from).exists()))))",
+            ".validate": "$to !== $from && newData.hasChildren(['n', 'c', 't'])",
+            "n": { ".validate": "newData.isString() && newData.val().toLowerCase() === $from" },
+            "c": { ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{6}$/)" },
+            "t": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "online": {
+      "$name": {
+        ".read": "auth != null && (auth.token.email === $name + '@camera-shooter.example.com' || root.child('friends').child($name).child(auth.token.email.replace('@camera-shooter.example.com', '')).exists())",
+        ".write": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
+        ".validate": "newData.hasChildren(['t', 's'])",
+        "t": { ".validate": "newData.val() === now" },
+        "s": { ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9" },
+        "$other": { ".validate": false }
+      }
+    },
+    "rescue": {
+      "$name": {
+        ".read": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
+        ".write": "auth != null && newData.exists() && auth.token.email === $name + '@camera-shooter.example.com'",
+        "$key": {
+          ".read": true,
+          ".validate": "$key.matches(/^[0-9a-f]{64}$/) && newData.hasChildren(['c', 't'])",
+          "c": { ".validate": "newData.isString() && newData.val().length >= 20 && newData.val().length <= 600" },
+          "t": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
     }
   }
 }
