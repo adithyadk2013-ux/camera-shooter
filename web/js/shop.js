@@ -6,12 +6,13 @@
   const LOOP = 'M8 5.500v13l10.500-6.500z';
 
   /* Somebody doing an emote, as a row of small pictures: times is a list of seconds. draw(canvas, i) gets each one. */
-  CS.takeMoves = function (renderer, id, look, times, draw) {
+  CS.takeMoves = function (renderer, id, look, times, draw, hat = '') {
     const T = window.THREE, W = 300, H = 230, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.1, 40), b = new CS.Body('human', look % CS.BARE + CS.BARE);
     const key = new T.DirectionalLight('#fff4e2', 3.2), back = new T.DirectionalLight('#cfe2ea', 1.6);
     key.position.set(-2, 3, 3); back.position.set(2.5, 2, -3);
     scene.add(key, back, new T.HemisphereLight('#f4f6f2', '#8b8f88', 1.8), b.root);
     cam.position.set(0, 1.7, 8.1); cam.lookAt(0, 1.24, 0);
+    b.wear(hat, look);
     renderer.setPixelRatio(1);
     renderer.setSize(W, H, false);
     times.forEach((t, i) => {
@@ -69,14 +70,14 @@
     },
     emotePics(list) {
       const { app } = this, { pics } = app, paper = document.createElement('canvas'), g = paper.getContext('2d');
-      for (const q of list) CS.takeMoves(app.renderer, q.emote, app.set.look, [BEST[q.emote] || 1], (from, i, w, h) => { paper.width = w; paper.height = h; g.drawImage(from, 0, 0); pics[q.id] = paper.toDataURL('image/png'); });
+      for (const q of list) CS.takeMoves(app.renderer, q.emote, app.set.look, [BEST[q.emote] || 1], (from, i, w, h) => { paper.width = w; paper.height = h; g.drawImage(from, 0, 0); pics[q.id] = paper.toDataURL('image/png'); }, app.set.hat);
     },
     /* Tap the picture and it moves: worked out in one go, then shown like a film, twice. */
     moving(q, art) {
       const { app } = this, all = q.win ? LASTS : CS.actTime(q.emote), rate = q.win ? 15 : 11, n = Math.min(44, Math.round(all * rate)), film = [], show = make('canvas', { width: 300, height: 230 }), g = show.getContext('2d'), times = Array.from({ length: n }, (_, i) => i / rate);
       const keep = (from, w, h) => { const c = make('canvas', { width: w, height: h }); c.getContext('2d').drawImage(from, 0, 0); film.push(c); };
       if (q.win) CS.takeWins(app.renderer, [q.win], [times], (from, id, i, w, h) => keep(from, w, h));
-      else CS.takeMoves(app.renderer, q.emote, app.set.look, times, (from, i, w, h) => keep(from, w, h));
+      else CS.takeMoves(app.renderer, q.emote, app.set.look, times, (from, i, w, h) => keep(from, w, h), app.set.hat);
       app.fit();
       const img = art.querySelector('img');
       img.replaceWith(show);

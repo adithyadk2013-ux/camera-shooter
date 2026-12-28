@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 require('../web/js/data.js');
+require('../web/js/lands.js');
 require('../web/js/progress.js');
 require('../web/js/rules.js');
 require('../web/js/teams.js');
@@ -337,7 +338,10 @@ test('tyres throw you onto a roof', () => {
 
 /* What can be reached by jumping from thing to thing, starting on the ground. */
 for (const world of CS.PLACES) test(world + ': there is a way up onto every roof', () => {
-  const g = new CS.Game({ world }), tops = g.solids.filter((s) => !s.tall && !s.blast), up = new Map();
+  const g = new CS.Game({ world }), up = new Map();
+  /* You step off a lift where it stops. */
+  for (const s of g.solids) if (s.lift) { s.y0 += s.lift.hi - s.y1; s.y1 = s.lift.hi; up.set(s, 'a lift'); }
+  const tops = g.solids.filter((s) => !s.tall && !s.blast);
   const gap = (a, b) => { let low = 99; for (let i = 0; i < 24; i++) for (const k of [0, 0.5, 1]) { const t = i * 0.2618, x = a.x + Math.sin(t) * a.hw * k, z = a.z + Math.cos(t) * a.hd * k, dx = x - b.x, dz = z - b.z, u = Math.max(0, Math.abs(dx * b.c - dz * b.s) - b.hw), v = Math.max(0, Math.abs(dx * b.s + dz * b.c) - b.hd); low = Math.min(low, Math.hypot(u, v)); } return low; };
   for (const s of tops) if (s.y0 < 0.2 && s.y1 <= 1.6) up.set(s, 'the ground');
   for (let more = true; more; ) {
@@ -764,15 +768,20 @@ test('parts: paid for step by step, and only what fits', () => {
   assert.deepEqual(odd.parts, { rifle: { power: 3 } });
 });
 
+const OLD_DAYS = ['kills25,high25,blast4', 'boxes6,far15,wave6', 'heads10,shotgun40,duels2'];
+
 test('the missions of the day: the same for everybody, three different ones, and they can all be done', () => {
-  const known = new Set([...CS.MORE, ...CS.LATER, ...CS.TALLY, 'kills', 'duels', 'games', 'wave']), seen = new Set(), day = CS.today();
+  const known = new Set([...CS.MORE, ...CS.LATER, ...CS.TALLY, ...CS.FRESH, 'kills', 'duels', 'games', 'wave']), seen = new Set(), day = CS.NEW_DAYS - 200, young = CS.PLACES.slice(CS.OLD_PLACES).map((id) => 'on' + id);
   for (let d = day; d < day + 400; d++) {
     const list = CS.dailies(d);
     assert.equal(new Set(list.map((m) => m.k)).size, 3, 'day ' + d);
-    for (const m of list) { assert.ok(known.has(m.k), m.k); assert.ok(m.n > 0 && m.coins > 0 && m.text); assert.ok(!CS.WEAPONS[m.k] || !CS.locked(m.k), m.k + ' is not everybody\'s'); seen.add(m.text); }
+    for (const m of list) { assert.ok(known.has(m.k), m.k); assert.ok(m.n > 0 && m.coins > 0 && m.text); assert.ok(!CS.WEAPONS[m.k] || !CS.locked(m.k), m.k + ' is not everybody\'s'); seen.add(m.text); assert.ok(d >= CS.NEW_DAYS || !young.includes(m.k), 'a map that was not there yet'); }
     assert.notDeepEqual(list, CS.dailies(d + 1));
   }
   assert.ok(seen.size > 35, seen.size + ' different ones');
+  for (const id of CS.PLACES) assert.ok([...seen].some((t) => t.includes(CS.MAPS[id].where)), id);
+  /* What version 3.0 gave on these days. Somebody may have done them, so they must never change. */
+  assert.deepEqual([20815, 20816, 20817].map((d) => CS.dailies(d).map((m) => m.k + m.n).join()), OLD_DAYS);
 });
 
 test('the missions of the day: they pay once, a new day starts at nothing and keeps the coins', () => {
@@ -1110,6 +1119,83 @@ test('the Moon Beast leaps at you, and running away saves you', () => {
   t.run(0.7);
   t.run(1.2, { x: 0, y: 1, run: true });
   assert.equal(t.hurt(), 0);
+});
+
+test('Captain Bones throws three bombs: one at you, one on each side', () => {
+  const s = bossOn('ship');
+  s.run(3);
+  assert.deepEqual(s.has('bolt').map((e) => e.bolt.kind), ['bomb', 'bomb', 'bomb']);
+  assert.equal(s.count('boltend'), 3);
+  assert.ok(s.hurt() > 10 && s.hurt() < 60, 'hurt ' + s.hurt());
+  /* Walk away as soon as you see them and nothing happens. */
+  const t = bossOn('ship');
+  t.p.yaw = Math.PI;
+  t.run(1);
+  t.run(2, { x: 0, y: 1, run: true });
+  assert.equal(t.hurt(), 0);
+});
+
+test('Giggles throws five pies, and one in the face covers your screen', () => {
+  const s = bossOn('park');
+  s.run(3);
+  assert.deepEqual(s.has('bolt').map((e) => e.bolt.kind), Array(5).fill('pie'));
+  assert.ok(s.count('creamed') >= 1, 'cream');
+  assert.ok(s.hurt() >= 5 && s.hurt() <= 30, 'hurt ' + s.hurt());
+});
+
+test('the Lava Lord lets it rain rocks, and running gets you out from under them', () => {
+  const s = bossOn('volcano');
+  s.run(4.5);
+  assert.ok(s.has('bolt').length >= 6 && s.has('bolt').every((e) => e.bolt.kind === 'meteor'), s.has('bolt').length + ' rocks');
+  assert.ok(s.hurt() > 20, 'hurt ' + s.hurt());
+  assert.equal(s.count('bolt'), s.count('boltend'));
+});
+
+test('the Dark Knight charges: step aside, and a wall leaves him dizzy', () => {
+  const s = bossOn('castle');
+  s.run(2.4);
+  assert.equal(s.hurt(), Math.max(1, Math.round(CS.TRICKS.charge.dmg * CS.LEVELS[1].dmg)), 'once, not every step');
+  const t = bossOn('castle');
+  t.run(1.02);
+  t.p.x = 3.4;
+  t.run(0.9);
+  assert.equal(t.hurt(), 0, 'he runs straight past');
+  assert.equal(t.count('charge'), 1);
+  const u = bossOn('castle');
+  u.g.solids = CS.makeSolids([{ kind: 'container', x: 0, z: -2.5, rot: Math.PI / 2 }]);
+  u.run(1.9);
+  assert.equal(u.count('crash'), 1);
+  assert.equal(u.boss.state, 'stun');
+  assert.equal(u.hurt(), 0);
+});
+
+test('the Gummy King rolls five balls that hop: jump over them or stand between them', () => {
+  const s = bossOn('candy');
+  s.run(4.5);
+  assert.deepEqual(s.has('bolt').map((e) => e.bolt.kind), Array(5).fill('gum'));
+  assert.ok(s.count('gumhop') >= 5, s.count('gumhop') + ' hops');
+  assert.ok(s.hurt() > 10 && s.hurt() < 40, 'hurt ' + s.hurt());
+  const t = bossOn('candy');
+  t.run(1.1);
+  t.p.x += 1;
+  t.run(3.4);
+  assert.equal(t.hurt(), 0, 'between two of them you are safe');
+});
+
+test('lava burns while you stand in it, not in the air above it, and nobody hides in it', () => {
+  const s = setup({ mode: 'survival', world: 'volcano' }), [x, z, r] = CS.MAPS.volcano.burns[0];
+  s.g.hold = true; s.g.clock = 1e9;
+  s.p.hp = s.p.maxHp = 1e4;
+  Object.assign(s.p, { x, z, y: 0 });
+  s.run(2.05);
+  const lost = 1e4 - s.p.hp;
+  assert.ok(lost >= 14 && lost <= 40, 'lost ' + lost);
+  assert.ok(s.log.some((e) => e[0] === 'scorched'));
+  Object.assign(s.p, { x: x + r + 1, z });
+  const hp = s.p.hp;
+  s.run(1);
+  assert.ok(s.p.hp >= hp, 'beside it you are fine');
+  for (const id of CS.PLACES) for (const [bx, bz, br] of CS.MAPS[id].burns || []) assert.ok(Math.hypot(bx - CS.MAPS[id].start.x, bz - CS.MAPS[id].start.z) > br + 2, 'not where you start');
 });
 
 test('the Stone Guardian shakes the ground: jump over the ring', () => {

@@ -13,6 +13,11 @@
     neon: { wall: '#2a2c38', rib: '#363a4a', roof: '#1f212b', door: '#3b4054', lamp: '#24d8ff', metal: 0.4, wear: 0.3 },
     moon: { wall: '#c9ced2', rib: '#a5abb0', roof: '#dfe3e6', door: '#e08a3a', lamp: '#6fdcff', metal: 0.3, wear: 0.15 },
     jungle: { wall: '#6f6245', rib: '#574c36', roof: '#5d6b3a', door: '#7d6a45', lamp: '#ffd36a', metal: 0, wear: 0.1 },
+    ship: { wall: '#6b4a2c', rib: '#4f3620', roof: '#7a5533', door: '#7a2a22', lamp: '#ffb45e', metal: 0, wear: 0.15 },
+    park: { wall: '#a83a44', rib: '#efe6cf', roof: '#7a2a3a', door: '#2c74a8', lamp: '#ffd23a', metal: 0, wear: 0.1 },
+    volcano: { wall: '#5d5f63', rib: '#3a3b3f', roof: '#77797c', door: '#d2691e', lamp: '#ff8a2e', metal: 0.4, wear: 0.4 },
+    castle: { wall: '#5f5f68', rib: '#46464f', roof: '#3f3a4a', door: '#5a3f28', lamp: '#b06aff', metal: 0, wear: 0.1 },
+    candy: { wall: '#b0713a', rib: '#fff0f4', roof: '#ff9ac0', door: '#6a3a22', lamp: '#ff6aa8', metal: 0, wear: 0 },
   };
   const now = () => STYLE[CS.theme] || STYLE.arena;
 

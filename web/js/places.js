@@ -731,6 +731,8 @@
   /* ================= all together ================= */
 
   const spots = (map, q, list) => (q.shadow < 1024 ? list.slice(0, 9) : list);
+  /* For the places in places2.js. */
+  Object.assign(CS.yard, { NEON, light, world, pools, mirrors, NOISE, glsl, sides, turned, leaves, boulder, stones, vine, spots, C });
   Object.assign(CS.looks, {
     neon: {
       moods: CITY, soil: [0.1, 0.1, 0.13], steps: ['step1', 'step2'], grass: 0, falls: ['rain'], level: () => 0, bare: () => true, edge: cityEdge, outside: outsideCity,

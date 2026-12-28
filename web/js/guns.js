@@ -7,6 +7,9 @@
   const GLOVE = { color: '#3a382f', rough: 0.85 }, PAD = { color: '#6d654e', rough: 0.9 };
   /* What paint sticks to. A wear of 2 or more tells the surface so: see PAINTS in arsenal.js. */
   const COATED = [GUNMETAL, POLY, WOOD], PLAIN = COATED.map((l) => l.wear);
+  /* What paint for blades sticks to: spread it last. It is empty as long as there is no paint. */
+  const KEEN = {};
+  const keen = (edge, fn) => { const e = CS.EDGES[edge]; if (e) { KEEN.wear = 2; CS.forge.tone = '#' + new T.Color(...e.shine).getHexString(); } try { return fn(); } finally { delete KEEN.wear; CS.forge.tone = ''; } };
   const coat = (on, fn) => { COATED.forEach((l) => { if (on) l.wear = 2; }); try { return fn(); } finally { COATED.forEach((l, i) => { l.wear = PLAIN[i] || 0; }); } };
   let sleeve = '#c9762b', bare = false;
 
@@ -183,7 +186,7 @@
     katana() {
       const body = new CS.Sculpt(), n = 13, curve = (t) => t * t * 0.055, back = [], edge = [];
       for (let i = 0; i <= n; i++) { const t = i / n; back.push([0.011 + curve(t), 0.075 + t * 0.7]); edge.push([-0.014 + curve(t) + (t > 0.92 ? (t - 0.92) * 0.3 : 0), 0.075 + t * 0.69]); }
-      body.slab([...back, ...edge.reverse()], 0.0062, { rot: [0, -Math.PI / 2, 0], bevel: 0.0024, color: '#c6cdd0', rough: 0.14, metal: 0.98, paint: (x) => ({ dim: x < -0.004 ? 1.35 : 0.85 }) });
+      body.slab([...back, ...edge.reverse()], 0.0062, { rot: [0, -Math.PI / 2, 0], bevel: 0.0024, color: '#c6cdd0', rough: 0.14, metal: 0.98, paint: (x) => ({ dim: x < -0.004 ? 1.35 : 0.85 }), ...KEEN });
       body.can(0.034, 0.034, 0.007, { at: [0, 0.068, 0], seg: 16, color: '#3a3126', rough: 0.4, metal: 0.8, wear: 0.3 });
       body.can(0.018, 0.017, 0.014, { at: [0, 0.079, 0], seg: 10, ...BRASS });
       body.loft([[-0.17, 0.0125, 0.0165], [0.062, 0.0125, 0.0165]], { seg: 12, color: '#1a1716', rough: 0.9 });
@@ -196,7 +199,7 @@
 
     knife() {
       const body = new CS.Sculpt();
-      body.slab([[0.013, 0.05], [0.013, 0.17], [0.006, 0.2], [-0.002, 0.222], [-0.012, 0.196], [-0.0165, 0.15], [-0.0165, 0.05]], 0.0055, { rot: [0, -Math.PI / 2, 0], bevel: 0.0024, color: '#aeb5b8', rough: 0.2, metal: 0.95, wear: 0.08, paint: (x) => ({ dim: x < -0.006 ? 1.3 : 0.7 }) });
+      body.slab([[0.013, 0.05], [0.013, 0.17], [0.006, 0.2], [-0.002, 0.222], [-0.012, 0.196], [-0.0165, 0.15], [-0.0165, 0.05]], 0.0055, { rot: [0, -Math.PI / 2, 0], bevel: 0.0024, color: '#aeb5b8', rough: 0.2, metal: 0.95, wear: 0.08, paint: (x) => ({ dim: x < -0.006 ? 1.3 : 0.7 }), ...KEEN });
       for (let i = 0; i < 5; i++) body.box(0.0065, 0.008, 0.006, { at: [0, 0.066 + i * 0.013, 0.0125], rot: [0.78, 0, 0], bevel: 0.001, color: '#2b2e30', metal: 0.8, rough: 0.5 });
       body.box(0.016, 0.009, 0.056, { at: [0, 0.047, 0], bevel: 0.003, ...GUNMETAL });
       body.loft([[-0.07, 0.013, 0.0155], [-0.03, 0.0125, 0.017], [0.01, 0.0125, 0.0155], [0.045, 0.0125, 0.016]], { seg: 12, color: '#3b2a1c', rough: 0.85 });
@@ -454,11 +457,11 @@
 
   /* How long one swing takes. */
   const TIME = { katana: 0.46, knife: 0.3 };
-  CS.forge = { BUILD, KIT, SWINGS, TIME, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER };
+  CS.forge = { KEEN, BUILD, KIT, SWINGS, TIME, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER };
 
   /* A picture of each weapon for the menus, taken with the real models. */
-  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS.filter((id) => !CS.WEAPONS[id].hidden), paint = '', parts = {}) {
-    const W = 520, H = 230, out = {}, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.05, 30), stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c', ground: CS.PAINTS[paint] || '' });
+  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS.filter((id) => !CS.WEAPONS[id].hidden), paint = '', parts = {}, edge = '') {
+    const W = 520, H = 230, out = {}, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.05, 30), stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c', ground: edge ? (CS.EDGES[edge] || {}).look || '' : CS.PAINTS[paint] || '' });
     const key = new T.DirectionalLight('#fff4e2', 3.4), back = new T.DirectionalLight('#cfe2ea', 1.7), paper = document.createElement('canvas'), g = paper.getContext('2d');
     key.position.set(-2, 3, 2.4); back.position.set(2.5, 1, -3);
     scene.add(key, back, new T.HemisphereLight('#f4f6f2', '#8b8f88', 1.9));
@@ -467,7 +470,7 @@
     renderer.setSize(W, H, false);
     for (const id of ids) {
       bare = true;
-      const kit = KIT[id], b = coat(paint, kit || BUILD[id]), root = new T.Group(), more = kit || !parts[id] ? null : addParts(id, b, parts[id]);
+      const kit = KIT[id], b = edge ? keen(edge, kit || BUILD[id]) : coat(paint, kit || BUILD[id]), root = new T.Group(), more = kit || !parts[id] ? null : addParts(id, b, parts[id]);
       bare = false;
       if (more) root.add(new T.Mesh(more.geometry(), stuff));
       for (const part of kit ? ['item'] : ['body', 'mag', 'slide']) if (b[part] && b[part].geometry) { const m = new T.Mesh(b[part].geometry(), stuff); if (part === 'mag' && parts[id] && parts[id].mag && LONGER.includes(id)) m.scale.y = 1 + 0.24 * parts[id].mag; if (part === 'slide' && b.drum) m.position.set(...b.drum); root.add(m); }
@@ -475,7 +478,7 @@
       if (b.pair) { const m = new T.Mesh(b.body.geometry(), stuff); m.position.set(0.075, -0.055, -0.02); m.rotation.z = -0.34; root.add(m); }
       const turn = new T.Group();
       turn.add(root);
-      root.rotation.y = kit ? 0.5 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : 0.2);
+      root.rotation.y = kit ? 0.5 : edge ? { katana: 1.2, knife: 1.1, axe: 1.1, daggers: 1.1 }[id] || 0.3 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : 0.2);
       if (id === 'crossbow') root.rotation.x = 0.35;
       turn.rotation.z = kit ? (/medkit|shield/.test(id) ? -0.9 : -0.2) : b.melee ? 1.4 : 0.06;
       scene.add(turn);
@@ -498,10 +501,11 @@
 
   CS.Arms = class Arms {
     /* parts: what is on each gun, such as { rifle: { scope: 1, mag: 2 } }. */
-    constructor(color, paint = '', parts = {}) {
+    constructor(color, paint = '', parts = {}, edge = '') {
       sleeve = color || sleeve;
       this.parts = parts;
       this.paint = CS.PAINTS[paint] ? paint : '';
+      this.edge = CS.EDGES[edge] ? edge : '';
       this.scene = new T.Scene();
       this.camera = new T.PerspectiveCamera(54, 1, 0.01, 6);
       this.hemi = new T.HemisphereLight('#ffffff', '#888888', 1);
@@ -511,6 +515,7 @@
       this.root = new T.Group();
       this.scene.add(this.root);
       this.stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f', ground: CS.PAINTS[this.paint] || '' });
+      this.keen = this.edge ? CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f', ground: CS.EDGES[this.edge].look }) : this.stuff;
       this.guns = {};
       this.flashTex = CS.drawTexture(128, 128, (g) => {
         const r = CS.random(4), q = g.createRadialGradient(64, 64, 0, 64, 64, 50);
@@ -544,8 +549,9 @@
 
     gun(id) {
       if (this.guns[id]) return this.guns[id];
-      const b = coat(this.paint, BUILD[id]), g = { id, spec: b, root: new T.Group(), parts: {} };
-      for (const part of ['body', 'mag', 'slide', 'left']) if (b[part]) { const m = new T.Mesh(b[part].geometry(), this.stuff); m.frustumCulled = false; g.root.add(m); g.parts[part] = m; }
+      const melee = CS.WEAPONS[id].slot === 'melee', b = melee ? keen(this.edge, BUILD[id]) : coat(this.paint, BUILD[id]), g = { id, spec: b, root: new T.Group(), parts: {} };
+      if (melee && this.edge) b.shine = CS.EDGES[this.edge].shine;
+      for (const part of ['body', 'mag', 'slide', 'left']) if (b[part]) { const m = new T.Mesh(b[part].geometry(), melee ? this.keen : this.stuff); m.frustumCulled = false; g.root.add(m); g.parts[part] = m; }
       if (b.drum) g.parts.slide.position.set(...b.drum);
       const on = this.parts[id], more = on && addParts(id, b, on);
       if (more) { const m = new T.Mesh(more.geometry(), this.stuff); m.frustumCulled = false; g.root.add(m); g.parts.more = m; }
@@ -880,6 +886,6 @@
       if (fx && fx.boom > 0) { this.hemi.intensity += fx.boom * 1.5 * k; }
     }
 
-    dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.stuff.dispose(); this.flashTex.dispose(); }
+    dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.stuff.dispose(); this.keen.dispose(); this.flashTex.dispose(); }
   };
 })();

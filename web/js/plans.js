@@ -66,7 +66,7 @@
   /* A place to play, like the ones in data.js. */
   CS.planMap = (name, by, { base, items }) => {
     const from = CS.MAPS[base];
-    return { ...from, name, where: `on the map ${name}`, load: 'Putting up the walls', line: `Made by ${by}.`, base, half: HALF, start: { x: 0, z: 3.5 }, walk: [], props: items.map(CS.planProp), made: true, by };
+    return { ...from, name, where: `on the map ${name}`, load: 'Putting up the walls', line: `Made by ${by}.`, base, half: HALF, start: { x: 0, z: 3.5 }, walk: [], burns: [], props: items.map(CS.planProp), made: true, by };
   };
   /* What is wrong with it, or ''. */
   CS.planFault = ({ base, items }) => {

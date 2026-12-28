@@ -1,7 +1,7 @@
 /* Camera Shooter - the weapons from the shop and the ARX, and the paint you can put on any of them.
    Built with the tools from guns.js: -z is where the barrel points, y is up, x is right, 0 is the trigger. */
 (function () {
-  const CS = window.CS, { BUILD, KIT, SWINGS, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER } = CS.forge;
+  const CS = window.CS, { KEEN, BUILD, KIT, SWINGS, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER } = CS.forge;
   const four = () => [new CS.Sculpt(), new CS.Sculpt(), new CS.Sculpt(), new CS.Sculpt()];
   const lay = (y, z, x = 0) => ({ at: [x, y, z], rot: [-Math.PI / 2, 0, 0] });
   const twoHands = (left) => { left.place({ at: [-0.012, -0.062, 0.012], rot: [-0.3, -0.35, 0] }, () => fist(left, -1, { thick: 0.028 })); arm(left, [-0.045, -0.078, 0.04], [-0.2, -0.24, 0.32]); };
@@ -192,7 +192,7 @@
 
   BUILD.bat = () => {
     const body = new CS.Sculpt();
-    body.loft([[-0.19, 0.019, 0.019], [-0.182, 0.021, 0.021], [-0.17, 0.0135, 0.0135], [0.06, 0.0135, 0.0135], [0.24, 0.02, 0.02], [0.42, 0.0305, 0.0305], [0.6, 0.0335, 0.0335], [0.655, 0.031, 0.031], [0.675, 0.018, 0.018]], { seg: 16, color: '#b98a52', rough: 0.45, paint: (x, y) => ({ dim: 0.9 + 0.1 * Math.sin(y * 60) }) });
+    body.loft([[-0.19, 0.019, 0.019], [-0.182, 0.021, 0.021], [-0.17, 0.0135, 0.0135], [0.06, 0.0135, 0.0135], [0.24, 0.02, 0.02], [0.42, 0.0305, 0.0305], [0.6, 0.0335, 0.0335], [0.655, 0.031, 0.031], [0.675, 0.018, 0.018]], { seg: 16, color: '#b98a52', rough: 0.45, paint: (x, y) => ({ dim: 0.9 + 0.1 * Math.sin(y * 60) }), ...KEEN });
     for (let i = 0; i < 9; i++) body.loft([[0, 0.0152, 0.0152], [0.014, 0.0152, 0.0152]], { at: [0, -0.16 + i * 0.022, 0], seg: 12, ...BLACK, rough: 0.95 });
     body.loft([[0.3, 0.0252, 0.0252], [0.32, 0.0265, 0.0265]], { seg: 16, color: '#8f221a', rough: 0.5, open: true });
     body.place({ at: [0, 0.0, 0] }, () => fist(body, 1, { thick: 0.016 }));
@@ -201,11 +201,11 @@
   };
 
   BUILD.axe = () => {
-    const body = new CS.Sculpt(), RED = { color: '#a8241a', rough: 0.42, metal: 0.2, wear: 0.08 };
+    const body = new CS.Sculpt(), RED = { color: '#a8241a', rough: 0.42, metal: 0.2, wear: 0.08, ...KEEN };
     body.loft([[-0.2, 0.017, 0.024, 0, 0.012], [-0.16, 0.0135, 0.019, 0, 0.004], [0.05, 0.013, 0.018], [0.3, 0.013, 0.018, 0, -0.004], [0.54, 0.0135, 0.02]], { seg: 12, color: '#a9793f', rough: 0.55 });
     /* The head: a wide edge in front, a spike behind. */
     body.slab([[0.03, 0.55], [-0.03, 0.55], [-0.075, 0.575], [-0.125, 0.6], [-0.14, 0.5], [-0.125, 0.4], [-0.075, 0.44], [-0.03, 0.46], [0.03, 0.46]], 0.026, { rot: [0, -Math.PI / 2, 0], bevel: 0.01, ...RED });
-    body.slab([[-0.11, 0.592], [-0.145, 0.612], [-0.158, 0.5], [-0.145, 0.388], [-0.11, 0.408], [-0.122, 0.5]], 0.012, { rot: [0, -Math.PI / 2, 0], bevel: 0.0045, ...SILVER });
+    body.slab([[-0.11, 0.592], [-0.145, 0.612], [-0.158, 0.5], [-0.145, 0.388], [-0.11, 0.408], [-0.122, 0.5]], 0.012, { rot: [0, -Math.PI / 2, 0], bevel: 0.0045, ...SILVER, ...KEEN });
     body.slab([[0.03, 0.535], [0.1, 0.505], [0.108, 0.488], [0.03, 0.475]], 0.02, { rot: [0, -Math.PI / 2, 0], bevel: 0.006, ...RED });
     for (let i = 0; i < 5; i++) body.loft([[0, 0.0158, 0.0215], [0.02, 0.0158, 0.0215]], { at: [0, -0.02 + i * 0.024, 0], seg: 12, ...BLACK, rough: 0.95 });
     body.place({ at: [0, 0.09, 0] }, () => fist(body, 1, { thick: 0.017 }));
@@ -214,12 +214,12 @@
   };
 
   BUILD.hammer = () => {
-    const body = new CS.Sculpt(), STONE = { color: '#6d7376', rough: 0.5, metal: 0.75, wear: 0.3 };
+    const body = new CS.Sculpt(), STONE = { color: '#6d7376', rough: 0.5, metal: 0.75, wear: 0.3, ...KEEN };
     body.loft([[-0.24, 0.015, 0.015], [0.62, 0.016, 0.016]], { seg: 12, color: '#4a3220', rough: 0.7 });
     body.can(0.021, 0.021, 0.03, { at: [0, -0.24, 0], seg: 12, ...BRASS });
     for (let i = 0; i < 8; i++) body.loft([[0, 0.0178, 0.0178], [0.012, 0.0178, 0.0178]], { at: [0, -0.18 + i * 0.045, 0], seg: 12, color: '#2b1c12', rough: 0.95 });
     body.box(0.105, 0.115, 0.14, { at: [0, 0.6, 0], bevel: 0.016, ...STONE });
-    for (const s of [1, -1]) { body.box(0.125, 0.135, 0.05, { at: [0, 0.6, s * 0.1], bevel: 0.018, ...STONE, dim: 0.9 }); body.box(0.108, 0.118, 0.014, { at: [0, 0.6, s * 0.129], bevel: 0.006, ...SILVER, dim: 0.8 }); body.box(0.004, 0.05, 0.05, { at: [s * 0.0535, 0.6, 0], rot: [0.785, 0, 0], bevel: 0.0015, color: '#ffb347', glow: 1.6, rough: 0.5 }); }
+    for (const s of [1, -1]) { body.box(0.125, 0.135, 0.05, { at: [0, 0.6, s * 0.1], bevel: 0.018, ...STONE, dim: 0.9 }); body.box(0.108, 0.118, 0.014, { at: [0, 0.6, s * 0.129], bevel: 0.006, ...SILVER, ...KEEN, dim: 0.8 }); body.box(0.004, 0.05, 0.05, { at: [s * 0.0535, 0.6, 0], rot: [0.785, 0, 0], bevel: 0.0015, color: '#ffb347', glow: 1.6, rough: 0.5 }); }
     body.box(0.112, 0.022, 0.06, { at: [0, 0.667, 0], bevel: 0.006, ...BRASS });
     body.box(0.112, 0.022, 0.06, { at: [0, 0.533, 0], bevel: 0.006, ...BRASS });
     body.place({ at: [0, 0.12, 0] }, () => fist(body, 1, { thick: 0.018 }));
@@ -229,7 +229,7 @@
 
   /* A short blade in each hand. The left one moves by itself: see poseMelee. */
   BUILD.daggers = () => {
-    const body = new CS.Sculpt(), left = new CS.Sculpt(), DARK = { color: '#59646b', rough: 0.2, metal: 0.95, wear: 0.1 }, EDGE = { color: '#dfe7ea', rough: 0.1, metal: 0.98 }, TEAL = { color: '#38d6c0', glow: 1.5, rough: 0.3 };
+    const body = new CS.Sculpt(), left = new CS.Sculpt(), DARK = { color: '#59646b', rough: 0.2, metal: 0.95, wear: 0.1, ...KEEN }, EDGE = { color: '#dfe7ea', rough: 0.1, metal: 0.98, ...KEEN }, TEAL = { color: '#38d6c0', glow: 1.5, rough: 0.3 };
     const one = (k, side) => {
       /* The blade: a dark middle with two bright edges, and a line of light in it. */
       k.slab([[0.0165, 0.052], [0.0125, 0.075], [0.0165, 0.12], [0.0125, 0.2], [0, 0.262], [-0.0125, 0.2], [-0.0165, 0.12], [-0.0125, 0.075], [-0.0165, 0.052]], 0.0045, { rot: [0, -Math.PI / 2, 0], bevel: 0.002, ...EDGE });
@@ -249,8 +249,8 @@
 
   const VIOLET = '#5affc8';
   BUILD.saber = () => {
-    const body = new CS.Sculpt();
-    body.loft([[0.09, 0.0125, 0.0125], [0.7, 0.0125, 0.0125], [0.725, 0.008, 0.008], [0.735, 0.002, 0.002]], { seg: 14, color: VIOLET, glow: 2.4, rough: 0.3 });
+    const body = new CS.Sculpt(), beam = CS.forge.tone || VIOLET;
+    body.loft([[0.09, 0.0125, 0.0125], [0.7, 0.0125, 0.0125], [0.725, 0.008, 0.008], [0.735, 0.002, 0.002]], { seg: 14, color: beam, glow: KEEN.wear ? 0.5 : 2.4, rough: 0.3, ...KEEN });
     body.loft([[0.09, 0.006, 0.006], [0.72, 0.006, 0.006]], { seg: 10, color: '#ffffff', glow: 4, rough: 0.3 });
     body.loft([[-0.13, 0.016, 0.016], [0.07, 0.016, 0.016], [0.078, 0.021, 0.021], [0.095, 0.021, 0.021]], { seg: 16, crisp: true, ...SILVER });
     for (let i = 0; i < 6; i++) body.loft([[0, 0.0185, 0.0185], [0.011, 0.0185, 0.0185]], { at: [0, -0.115 + i * 0.019, 0], seg: 16, ...BLACK });

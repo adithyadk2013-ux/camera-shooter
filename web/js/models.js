@@ -343,13 +343,14 @@
   CS.GLOWS = {
     arena: { eyes: [1.7, 0.4, 0.12], core: [1.7, 0.6, 0.12] }, station: { eyes: [0.15, 0.45, 0.7], core: [0.12, 0.42, 0.75] }, desert: { eyes: [0.18, 0.7, 0.16], core: [0.18, 0.7, 0.14] },
     neon: { eyes: [1.4, 0.2, 0.9], core: [0.12, 0.8, 1.1] }, moon: { eyes: [0.9, 1, 0.2], core: [0.8, 0.25, 1.3] }, jungle: { eyes: [0.8, 0.62, 0.12], core: [0.8, 0.62, 0.12] },
+    ship: { eyes: [0.2, 0.9, 0.25], core: [0.2, 0.85, 0.24] }, park: { eyes: [1, 0.8, 0.15], core: [1.3, 0.25, 0.9] }, volcano: { eyes: [1.7, 0.7, 0.1], core: [1.9, 0.6, 0.06] }, castle: { eyes: [0.7, 0.3, 1.4], core: [0.7, 0.25, 1.4] }, candy: { eyes: [0.9, 0.8, 0.4], core: [1.2, 0.95, 0.15] },
   };
   const MAKE = {
     zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: (n) => (n ? CS.BIG[CS.PLACES[n]]() : heavy(0, true)), drone: (n) => drone(n % 3), human: (n) => (n % CS.BARE === CS.TEAM.zed ? CS.CREW.caught() : human(n % CS.BARE, n >= CS.BARE)),
     spitter: (n) => CS.CREW.spitter(n), riot: (n) => CS.CREW.riot(n), leaper: (n) => CS.CREW.leaper(n), dummy: () => CS.CREW.dummy(),
     exploder: (n) => CS.CREW.exploder(n), ghost: (n) => CS.CREW.ghost(n), medic: (n) => CS.CREW.medic(n), splitter: (n) => CS.CREW.splitter(n), mini: (n) => CS.CREW.mini(n),
   };
-  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: 6, drone: 3, human: CS.JACKETS.length, spitter: 3, riot: 3, leaper: 3, dummy: 1, exploder: 3, ghost: 3, medic: 3, splitter: 3, mini: 3 };
+  const LOOKS = { zombie: 8, runner: 3, brute: 4, boss: CS.PLACES.length, drone: 3, human: CS.JACKETS.length, spitter: 3, riot: 3, leaper: 3, dummy: 1, exploder: 3, ghost: 3, medic: 3, splitter: 3, mini: 3 };
   const RIG = { zombie: 'person', runner: 'person', brute: 'heavy', boss: 'heavy', drone: 'drone', human: 'person', spitter: 'person', riot: 'person', leaper: 'person', dummy: 'person', exploder: 'person', ghost: 'person', medic: 'person', splitter: 'person', mini: 'person' };
   const RIM = { zombie: '#39422c', runner: '#523422', brute: '#4a3036', boss: '#5c3a1e', drone: '#2c4650', human: '#404640', spitter: '#3f5420', riot: '#333c46', leaper: '#4a3a5a', dummy: '#40403a', exploder: '#6a3014', ghost: '#5f93b8', medic: '#3c5c4a', splitter: '#6a7a72', mini: '#6a7a72' };
   const SCALE = { zombie: 2.4, runner: 2.6, brute: 1.5, boss: 1.1, drone: 2.6, human: 2.4, spitter: 2.4, riot: 2.4, leaper: 2.6, dummy: 2.4, exploder: 2.4, ghost: 2, medic: 2.4, splitter: 1.2, mini: 1.2 };
@@ -480,13 +481,17 @@
     if (f.kind === 'spitter' && f.state === 'move' && f.next > def.pause * 0.92) { const k = clamp((f.next / def.pause - 0.92) / 0.4, 0, 1); bend += 0.4 * k; jaw = 0.9; }
     if (crawl && f.state === 'charge') { const k = ease(clamp(f.t / def.charge, 0, 1)); aL += 1.1 * k; aR += 1.1 * k; b.legL.rotation.x -= 0.45 * k; b.legR.rotation.x -= 0.45 * k; b.shinL.rotation.x += 0.65 * k; b.shinR.rotation.x += 0.65 * k; nod -= 0.3 * k; jaw = 0.6 * k; }
     if (crawl && f.state === 'throw') { bend = 0.7; nod = -0.55; aL = -2.3; aR = -2.45; fL = fR = -0.15; oL = 0.25; oR = -0.25; jaw = 0.8; set(b.legL, 0.35, 0, 0.12); set(b.legR, 0.1, 0, -0.12); b.shinL.rotation.x = 0.5; b.shinR.rotation.x = 0.9; }
-    else if (f.state === 'throw' && ['curse', 'laser', 'leap', 'quake'].includes(f.trick)) {
+    else if (f.state === 'throw' && ['curse', 'laser', 'leap', 'quake', 'meteor', 'charge'].includes(f.trick)) {
       const q = CS.TRICKS[f.trick], a = ease(clamp(f.t / q.at, 0, 1)), h = clamp((f.t - q.at) / 0.14, 0, 1), off = ease(clamp((f.t - (q.till || q.at) - 0.35) / Math.max(0.1, q.takes - (q.till || q.at) - 0.35), 0, 1)), on = 1 - off;
       /* Both hands out, palms up. */
       if (f.trick === 'curse') { aL = lerp(aL, -1.5 - h * 0.25, a * on); aR = lerp(aR, -1.5 - h * 0.25, a * on); fL = fR = -0.2; oL = 0.08 + 0.55 * a * on; oR = -oL; bend -= 0.25 * a * on; jaw = 0.7 * a * on; }
       /* Planted, fists down, looking right at you. */
       if (f.trick === 'laser') { aL = lerp(aL, 0.35, a * on); aR = lerp(aR, 0.35, a * on); fL = fR = -1.2; bend = lerp(bend, 0.32, a * on); nod = lerp(nod, -0.3 + Math.sin(t * 60) * 0.015 * h * on, a * on); }
       if (f.trick === 'quake') { const up = a * (1 - h), down = h * on; aL = aR = lerp(aL, -2.95, up) + (-0.75 - aL) * down; fL = fR = -0.25; bend += -0.4 * up + 1.0 * down; nod -= 0.4 * down; b.legL.rotation.x -= down * 0.6; b.legR.rotation.x -= down * 0.6; b.shinL.rotation.x += down * 1.1; b.shinR.rotation.x += down * 1.1; }
+      /* Both arms to the sky, until the last one has come down. */
+      if (f.trick === 'meteor') { aL = lerp(aL, -2.85 + Math.sin(t * 9) * 0.1, a * on); aR = lerp(aR, -2.85 - Math.sin(t * 9) * 0.1, a * on); fL = fR = -0.15; oL = 0.35 * a * on; oR = -oL; bend -= 0.3 * a * on; nod -= 0.35 * a * on; jaw = 0.8 * a * on; }
+      /* Head down, one foot scraping, and off. */
+      if (f.trick === 'charge') { const wait = f.t < q.at ? a : 0, run2 = f.t >= q.at && f.t < q.till ? 1 : 0; bend += 0.45 * wait + 0.62 * run2; nod -= 0.4 * wait + 0.45 * run2; aL = lerp(aL, 0.5, wait); aR = lerp(aR, 0.5, wait); if (wait) { b.legR.rotation.x += Math.sin(t * 9) * 0.4 * wait; b.shinR.rotation.x += 0.4 * wait; } if (run2) { aL = -1.15; aR = -1.15; fL = fR = -1.1; } }
       if (f.trick === 'leap') {
         const air = clamp((f.t - q.at) / (q.till - q.at), 0, 1), crouch = f.t < q.at ? a : 0, land = f.t >= q.till ? Math.exp(-(f.t - q.till) * 4) : 0, low2 = Math.max(crouch, land), fly = air > 0 && air < 1 ? Math.sin(air * Math.PI) : 0;
         aL = lerp(aL, 0.7, crouch); aR = lerp(aR, 0.7, crouch); aL = aR = lerp(aL, -2.7, fly); aL = aR = lerp(aL, -0.7, land); fL = fR = -0.5; bend += 0.55 * low2 - 0.1 * fly; nod -= 0.5 * low2; jaw = 0.7 * Math.max(fly, land);

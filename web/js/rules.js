@@ -12,8 +12,19 @@
   /* Jumping: how fast you leave the ground, how fast you come down, how high a ledge feet find by themselves. */
   const LEAP = 6, FALL = 14, STEP = 0.35, HEAD = 1.5;
   /* What a boss does from afar: at is the moment it lets go, takes is the whole move. */
-  const TRICKS = { rocks: { at: 0.95, takes: 1.7 }, snow: { at: 0.95, takes: 1.8 }, curse: { at: 0.95, takes: 1.9 }, laser: { at: 1.05, till: 2.05, takes: 2.6 }, leap: { at: 0.75, till: 1.6, takes: 2.6, slam: 4.4, dmg: 34 }, quake: { at: 0.95, takes: 1.9, dmg: 24, far: 15, fast: 9 } };
+  const TRICKS = { rocks: { at: 0.95, takes: 1.7 }, snow: { at: 0.95, takes: 1.8 }, curse: { at: 0.95, takes: 1.9 }, laser: { at: 1.05, till: 2.05, takes: 2.6 }, leap: { at: 0.75, till: 1.6, takes: 2.6, slam: 4.4, dmg: 34 }, quake: { at: 0.95, takes: 1.9, dmg: 24, far: 15, fast: 9 },
+    bombs: { at: 0.95, takes: 1.9 }, pies: { at: 0.95, takes: 1.8 }, meteor: { at: 0.9, till: 2.3, takes: 3 }, charge: { at: 1, till: 2.2, takes: 3, fast: 10, dmg: 32, reach: 1.05 }, roll: { at: 0.95, takes: 1.9 } };
   CS.TRICKS = TRICKS;
+  /* How things fly. g: how heavy, hits: it hurts whoever it touches on the way, burst: how close you have to be
+     when it comes down, share: how much of the damage that does, low: how far its underside is below its middle,
+     hop: it bounces off the ground.                                                                           */
+  const FLY = {
+    rock: { g: 1, burst: 2.7 }, snow: { g: 1, burst: 2.1 }, spit: { g: 1, hits: 0.42, burst: 1.3, share: 0.6 }, orb: { hits: 0.42 }, plasma: { hits: 0.42 }, laser: { hits: 0.32 },
+    bomb: { g: 1, burst: 3.2, low: 0.2 }, pie: { g: 0.7, hits: 0.5, burst: 1.1, share: 0.7 }, meteor: { burst: 2.5 }, gum: { g: 1.1, hits: 0.62, low: 0.42, hop: 0.55 },
+  };
+  CS.FLY = FLY;
+  /* Hot ground: how much it hurts, and how often. */
+  const BURN = { dmg: 7, every: 0.5 };
   /* Sliding: how long it lasts, how long until the next one, how fast it starts from a sprint, from a walk, and ends, and how far your eyes go down. */
   const SKID = { time: 0.8, rest: 0.4, run: 9, walk: 7.6, end: 3.8, drop: 0.7 };
   const CLIMB = { zombie: 1.15, runner: 2.6, brute: 0.9, exploder: 1.5, medic: 1.1, splitter: 0.9, mini: 2.4 };
@@ -274,6 +285,7 @@
       this.level = level;
       this.half = map.half;
       this.start = map.start;
+      this.burns = map.burns || [];
       this.twist = twist;
       this.era = CS.ERA;
       this.play = play;
@@ -829,7 +841,7 @@
         return;
       }
       if (f.state === 'roar') {
-        if (!f.done && f.t >= 0.8) { f.done = true; const { minions } = CS.BOSSES[f.base], more = Math.min(3, Math.floor(this.wave / 5)); for (let i = 0; i < (minions === 'brute' ? 1 + (more > 1 ? 1 : 0) : minions === 'drone' ? 1 + more : 2 + more); i++) this.queue.unshift(minions); this.spawnIn = 0; }
+        if (!f.done && f.t >= 0.8) { f.done = true; const { minions } = CS.BOSSES[f.base], more = Math.min(3, Math.floor(this.wave / 5)); for (let i = 0; i < (minions === 'brute' || minions === 'riot' ? 1 + (more > 1 ? 1 : 0) : minions === 'drone' || minions === 'exploder' ? 1 + more : 2 + more); i++) this.queue.unshift(minions); this.spawnIn = 0; }
         if (f.t >= 1.6) this.setState(f, 'move');
         return;
       }
@@ -967,8 +979,8 @@
     }
 
     lob(f, p, dist, { kind = 'rock', dmg = 30, x = p.x, z = p.z } = {}) {
-      const T = clamp(dist / 9, 0.7, 1.5), y = 3.4;
-      this.addBolt({ id: this.nextId++, kind, x: f.x, y, z: f.z, vx: (x - f.x) / T, vy: (p.y + 0.3 - y + 0.5 * GRAVITY * T * T) / T, vz: (z - f.z) / T, dmg }, true);
+      const T = clamp(dist / 9, 0.7, 1.5), y = 3.4, g = GRAVITY * (FLY[kind].g || 1);
+      this.addBolt({ id: this.nextId++, kind, x: f.x, y, z: f.z, vx: (x - f.x) / T, vy: (p.y + 0.3 - y + 0.5 * g * T * T) / T, vz: (z - f.z) / T, dmg }, true);
     }
 
     /* ---------- what a boss does from afar ----------
@@ -984,7 +996,7 @@
     /* Only on the phone that runs the enemies. */
     trick(f, def, p, dist, aim, dt) {
       const kind = this.trickOf(f), q = TRICKS[kind], now = !f.done && f.t >= q.at;
-      if (!(kind === 'leap' && f.t > q.at) && kind !== 'quake') this.face(f, aim, kind === 'laser' ? 1.6 : 2, dt);
+      if (!((kind === 'leap' || kind === 'charge') && f.t > q.at) && kind !== 'quake') this.face(f, aim, kind === 'laser' ? 1.6 : 2, dt);
       if (now) f.done = true;
       if (now && kind === 'rocks') this.lob(f, p, dist);
       /* One at you, one where you are going, and one beside you. */
@@ -1000,6 +1012,38 @@
           f.aimx = damp(f.aimx, p.x, 2.6, dt); f.aimz = damp(f.aimz, p.z, 2.6, dt);
           if ((f.zap -= dt) <= 0) { f.zap += 0.11; this.shootBolt(f, { x: f.aimx, y: p.y, z: f.aimz }, 'laser', 17, 8, 2.95, 0); }
         }
+      }
+      if (now && kind === 'bombs') {
+        const nx = (p.z - f.z) / (dist || 1), nz = -(p.x - f.x) / (dist || 1);
+        for (const [i, side] of [[0, 0], [1, 3.4], [2, -3.4]]) this.lob(f, p, dist, { kind: 'bomb', dmg: 26, x: p.x + nx * side + (i ? 0 : (p.vx || 0) * 0.5), z: p.z + nz * side + (i ? 0 : (p.vz || 0) * 0.5) });
+      }
+      if (now && kind === 'pies') for (let i = -2; i <= 2; i++) { const a = i * 0.17, dx = p.x - f.x, dz = p.z - f.z; this.lob(f, p, dist, { kind: 'pie', dmg: 11, x: f.x + dx * Math.cos(a) + dz * Math.sin(a), z: f.z - dx * Math.sin(a) + dz * Math.cos(a) }); }
+      if (now && kind === 'roll') for (let i = -2; i <= 2; i++) this.shootBolt(f, p, 'gum', 7.5, 18, 1.6, i * 0.24);
+      /* The first one right where you are, the others around you. */
+      if (kind === 'meteor') {
+        if (now) { f.zap = 0; f.shots = 0; }
+        if (f.t >= q.at && f.t < q.till && (f.zap -= dt) <= 0) {
+          f.zap += 0.19;
+          const a = this.rand() * 6.283, r = f.shots++ % 3 ? 1.5 + this.rand() * 4 : 0, go = r ? 0 : 0.6, x = p.x + Math.sin(a) * r + (p.vx || 0) * go, z = p.z + Math.cos(a) * r + (p.vz || 0) * go;
+          this.addBolt({ id: this.nextId++, kind: 'meteor', x: x - 4, y: p.y + 16, z: z - 2.6, vx: 3.2, vy: -12.8, vz: 2.08, dmg: 24 }, true);
+        }
+      }
+      /* Straight ahead until something stops it. A wall leaves it dizzy. */
+      if (kind === 'charge') {
+        if (now) { f.hop = { x: Math.sin(f.yaw), z: Math.cos(f.yaw) }; this.emit('charge', { foe: f }); }
+        if (f.hop && f.t < q.till) {
+          const x = f.x, z = f.z, far = q.fast * dt;
+          f.x += f.hop.x * far; f.z += f.hop.z * far;
+          this.slide(f, def.size * 0.95, f.up);
+          if (this.half) { f.x = clamp(f.x, -this.half + 1, this.half - 1); f.z = clamp(f.z, -this.half + 1, this.half - 1); }
+          if ((f.x - x) * f.hop.x + (f.z - z) * f.hop.z < far * 0.35) {
+            f.hop = null;
+            if (this.core) this.bite(f, { ...def, slam: 2.8, dmg: q.dmg });
+            this.emit('crash', { foe: f });
+            this.setState(f, 'stun');
+            return;
+          }
+        } else if (f.hop) { f.hop = null; if (this.core) this.bite(f, { ...def, slam: 2.8, dmg: q.dmg }); }
       }
       if (kind === 'leap') {
         if (now) {
@@ -1019,6 +1063,13 @@
     /* On every phone, for its own player: a leap that lands, and a blow that sends a ring over the ground. */
     comeDown(f, def) {
       const kind = this.trickOf(f), q = TRICKS[kind];
+      if (kind === 'charge') {
+        const me = this.me;
+        if (f.fell || f.t < q.at || f.t > q.till || !me || !me.alive || Math.hypot(me.x - f.x, me.z - f.z) > def.size + q.reach || me.y > f.up + 1.6) return;
+        f.fell = true;
+        me.hurt(q.dmg, f.x, f.z);
+        return;
+      }
       if (f.fell || f.t < (kind === 'leap' ? q.till : q.at) || f.t > q.takes) return;
       f.fell = true;
       if (kind === 'leap') this.strike(f, { ...def, slam: q.slam, dmg: q.dmg });
@@ -1153,25 +1204,26 @@
     stepBolts(dt) {
       const me = this.me;
       for (const b of this.bolts) {
-        const o = [b.x, b.y, b.z];
-        const heavy = b.kind === 'rock' || b.kind === 'snow' || b.kind === 'spit';
-        if (heavy) b.vy -= GRAVITY * dt;
+        const way = FLY[b.kind] || FLY.plasma, o = [b.x, b.y - (way.low || 0), b.z];
+        if (way.g) b.vy -= GRAVITY * way.g * dt;
         const v = [b.vx * dt, b.vy * dt, b.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len];
         const wall = this.rayWorld(o, d, len), end = wall ? wall.t : len;
         b.x += d[0] * end; b.y += d[1] * end; b.z += d[2] * end;
         b.life -= dt;
-        if ((!heavy || b.kind === 'spit') && me && me.alive && hitRod(o, d, [me.x, me.y + 0.3, me.z], [me.x, me.y + 1.55 * me.tall, me.z], b.kind === 'laser' ? 0.32 : 0.42) <= end) {
+        if (way.hits && me && me.alive && hitRod([o[0], o[1] + (way.low || 0), o[2]], d, [me.x, me.y + 0.3, me.z], [me.x, me.y + 1.55 * me.tall, me.z], way.hits) <= end) {
           b.life = -1;
           me.hurt(b.dmg, b.x - b.vx, b.z - b.vz);
+          if (b.kind === 'pie') this.emit('creamed', {});
         }
+        if (wall && way.hop && wall.n && wall.n[1] > 0.6 && b.life > 0) { b.vy = Math.max(2.4, -b.vy * way.hop); b.y += 0.02; this.emit('gumhop', { bolt: b }); continue; }
         if (wall) {
           b.life = -1;
           if (this.core && this.host) this.boltBase(b, wall);
-          if (heavy && me && me.alive) {
-            const dist = Math.hypot(me.x - b.x, Math.max(0, Math.abs(me.y - b.y) - 0.6), me.z - b.z);
-            if (dist < 1.3 && b.kind === 'spit' && end > 0) me.hurt(b.dmg * 0.6, b.x, b.z);
-            if (dist < 2.7 && b.kind === 'rock') me.hurt(b.dmg * (1 - dist / 4), b.x, b.z);
-            if (dist < 2.1 && b.kind === 'snow') { me.hurt(b.dmg * (1 - dist / 4), b.x, b.z); if (!(me.chill > 0)) this.emit('chilled', {}); me.chill = 2.4; }
+          const dist = way.burst && me && me.alive ? Math.hypot(me.x - b.x, Math.max(0, Math.abs(me.y - b.y) - 0.6), me.z - b.z) : FAR;
+          if (dist < way.burst && end > 0) {
+            me.hurt(b.dmg * (way.share || 1 - dist / 4), b.x, b.z);
+            if (b.kind === 'snow') { if (!(me.chill > 0)) this.emit('chilled', {}); me.chill = 2.4; }
+            if (b.kind === 'pie') this.emit('creamed', {});
           }
         }
         if (b.life <= 0) this.emit('boltend', { bolt: b, n: wall && wall.n });
@@ -1580,6 +1632,7 @@
       this.kitCool -= dt;
       this.bloom = Math.max(0, this.bloom - dt * 0.09);
       this.chill = Math.max(0, (this.chill || 0) - dt);
+      this.scorch(dt);
       if ((this.comboFor -= dt) <= 0) this.combo = 0;
       this.skidRest -= dt;
       this.skidWish -= dt;
@@ -1737,6 +1790,15 @@
       this.eye = 1.45 + this.y - SKID.drop * this.low;
     }
 
+    /* Lava does not wait: get off it, or jump over it. */
+    scorch(dt) {
+      this.hot = Math.max(0, (this.hot || 0) - dt);
+      const { burns } = this.game;
+      if (!burns.length || !this.alive || !this.grounded || this.y > 0.15 || this.hot > 0 || this.game.kind === 'hide' || !burns.some(([x, z, r]) => Math.hypot(this.x - x, this.z - z) < r)) return;
+      this.hot = BURN.every;
+      this.hurt(BURN.dmg, this.x, this.z);
+      this.game.emit('scorched', {});
+    }
     /* Off you go, the way the arrow points. */
     boost(on, floor) {
       const { v, x, z } = on.fling;

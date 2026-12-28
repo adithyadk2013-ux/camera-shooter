@@ -134,6 +134,27 @@
       g.fillText(text, x, y);
     }
 
+    /* A pie in the face: blobs of cream that slide off the glass. The middle stays free, so you can still play. */
+    cream() { const r = Math.random; this.creamed = this.time + 2.6; this.blobs = Array.from({ length: 11 }, (_, i) => { const a = (i / 11) * 6.283 + r() * 0.4, d = 0.36 + r() * 0.24; return [0.5 + Math.sin(a) * d, 0.5 + Math.cos(a) * d * 0.95, 0.07 + r() * 0.09, 0.6 + r()]; }); }
+    splat(w, h) {
+      const g = this.g, left = this.creamed - this.time, gone = 2.6 - left, m = Math.min(w, h);
+      g.globalAlpha = clamp(left * 1.4, 0, 0.94);
+      for (const [x, y, r, v] of this.blobs) {
+        /* A round splash with small drops around it, and two thin runs that creep down. */
+        const R = r * m, px = x * w, py = y * h + gone * gone * v * m * 0.045, dot = (dx, dy, q) => { g.moveTo(px + dx * R + q * R, py + dy * R); g.arc(px + dx * R, py + dy * R, q * R, 0, 6.3); };
+        const shape = (grow, down) => {
+          g.beginPath();
+          for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + r * 70, q = 0.62 + 0.16 * Math.sin(i * 2.4 + r * 200); dot(Math.cos(a) * q, Math.sin(a) * q + down, 0.3 * grow); }
+          dot(0, down, 0.72 * grow); dot(1.15 * Math.cos(r * 300), 1.15 * Math.sin(r * 300) + down, 0.1 * grow); dot(1.2 * Math.cos(r * 510), 1.2 * Math.sin(r * 510) + down, 0.07 * grow);
+          for (const [dx, wide, long] of [[-0.34, 0.09, 0.95], [0.28, 0.07, 1.15]]) { const end = long + gone * v * 0.35; g.rect(px + (dx - wide * grow) * R, py, wide * 2 * grow * R, (end + down) * R); dot(dx, end + down, wide * 1.35 * grow); }
+          g.fill();
+        };
+        g.fillStyle = '#dccdbb'; shape(1.03, 0.05);
+        g.fillStyle = '#fffaf2'; shape(0.97, 0);
+      }
+      g.globalAlpha = 1;
+    }
+
     /* s: { me, game, view, dt, line, names, holding, touch } */
     update(s) {
       const { me, game, view, dt } = s, g = this.g, { w, h, u } = this, cx = w / 2, cy = h / 2;
@@ -146,6 +167,7 @@
       g.lineJoin = 'round';
 
       const scoped = me.scoped && me.gun.def.glass && view.zoom > 1.9;
+      if (this.creamed > this.time) this.splat(w, h);
       if (scoped) this.scope(cx, cy, Boolean(me.gun.def.fitted));
       else this.frame(w, h, u);
 

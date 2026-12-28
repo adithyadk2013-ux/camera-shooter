@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'progress', 'rules', 'teams', 'last', 'hide', 'net']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'progress', 'rules', 'teams', 'last', 'hide', 'net']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, T = CS.TEAM, DT = 1 / 60, LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };
 
 function battle({ kind = 'fight', size = 2, world = 'arena', seat = 0, seed = 3, level = 1, luck = 1 } = {}) {
@@ -245,6 +245,18 @@ test('a friend takes a bot\'s place, and both phones see the same battle', () =>
   /* The bots stand in the same place on both. */
   for (const n of [1, 3]) assert.ok(Math.hypot(a.seat(n).f.x - b.seat(n).f.x, a.seat(n).f.z - b.seat(n).f.z) < 0.4);
   assert.equal(b.seat(3).f.ours, true); assert.equal(b.seat(1).f.ours, false);
+});
+
+test('everybody sees the hats: of friends, and of the bots', () => {
+  const r = room(), a = r.phone('Ada'), b = r.phone('Bob');
+  a.app.set.hat = 'h-crown';
+  r.run(0.5); a.app.open(); r.run(1.5); b.app.joinBattle(1); r.run(1);
+  assert.equal(b.seat(0).hat, 'h-crown'); assert.ok(!a.seat(2).hat, 'Bob wears none');
+  for (const n of [1, 3]) { assert.equal(a.seat(n).hat, T.hats[n]); assert.equal(b.seat(n).hat, T.hats[n]); }
+  b.app.set.hat = 'h-duck'; r.run(1); assert.equal(a.seat(2).hat, 'h-duck', 'put on in the middle of it');
+  b.app.set.hat = ''; r.run(1); assert.equal(a.seat(2).hat, '');
+  b.leave(); r.run(6); assert.equal(a.seat(2).who, 'bot'); assert.equal(a.seat(2).hat, T.hats[2], 'the bot is back, with its own hat');
+  for (const id of T.hats) assert.ok(!id || CS.hatNo(id) > 0, id);
 });
 
 test('shots between phones count once, for the right person', () => {

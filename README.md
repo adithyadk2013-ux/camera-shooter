@@ -1,6 +1,6 @@
 # Camera Shooter
 
-A first-person wave shooter with six maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base and a jungle temple. You can also play in your own room through the camera.
+A first-person wave shooter with eleven maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base, a jungle temple, a pirate ship, a theme park at night, a volcano, a haunted castle and a candy land. You can also play in your own room through the camera.
 It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 | Folder | What is in it |
@@ -22,8 +22,9 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Last one standing:** everybody against everybody while the safe zone gets smaller and smaller. If you are out, you watch the others.
 - **Hide and seek:** you turn into a barrel, a bin or a box. The seekers have to find you before the time is up, and whoever is found helps to look.
 - **Build your base:** put up walls, automatic guns, spikes and first aid between the waves, and keep the power core safe. Alone or with friends.
-- **Boss rush:** all six bosses, one after the other, against the clock. Alone or with friends.
+- **Boss rush:** six bosses, one after the other, against the clock. Alone or with friends.
 - **New enemies:** one that explodes, a ghost that comes through walls, one that heals the others, and a jelly that splits in two.
+- **Hats and blade paint:** 22 hats from a baseball cap to a little UFO, and 13 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
 - **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
 - **New Year party:** fireworks, lights and a present, by itself from 31 December to 2 January. Super admins can start it on any day or stop it.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.
@@ -41,10 +42,10 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
-- **Missions:** 408 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
+- **Missions:** 438 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
 - **Daggers:** while they are your blade you can jump a second time in mid air. It is ready again when you land.
 - **Upgrades:** scopes, silencers, bigger magazines and more damage for your guns, bought with coins. More damage only counts in waves.
-- **Shop:** coins buy guns, blades, gadgets, gear for waves, gun paint and jackets. There is no real money anywhere.
+- **Shop:** coins buy guns, blades, gadgets, gear for waves, paint for guns and blades, jackets and hats. There is no real money anywhere.
 
 | | Phone | Computer |
 |---|---|---|

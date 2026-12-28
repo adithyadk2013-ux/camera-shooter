@@ -5,7 +5,7 @@
    Whatever arrives from other people is checked here before the game uses it.                     */
 (function () {
   const CS = window.CS, { clamp, damp, wrap } = CS;
-  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
+  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit', 'bomb', 'pie', 'meteor', 'gum'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
   /* Which version of the game somebody has, as far as it matters to others: 27 knows the enemies and the modes of version 2.7. */
   const ERA = CS.ERA, STAND_IN = { spitter: ['zombie', 27], riot: ['zombie', 27], leaper: ['runner', 27], exploder: ['runner', 28], ghost: ['zombie', 28], medic: ['zombie', 28], splitter: ['zombie', 28], mini: ['runner', 28] };
   const stand = (kind, era) => (STAND_IN[kind] && era < STAND_IN[kind][1] ? STAND_IN[kind][0] : kind);
@@ -163,6 +163,7 @@
     describe() {
       const app = this.app, me = app.me, game = this.game;
       const s = { v: 2, x: ERA, n: app.name, k: Math.min(app.set.look, LOOKS - 1), ...(app.set.look >= LOOKS ? { b: app.set.look } : {}), j: this.born, s: this.mode || 'menu' };
+      if (app.set.hat) s.ht = CS.hatNo(app.set.hat);
       /* Which map: `o` is its place in CS.PLACES, left out for the first one. A duel uses the map
          the answer names, so someone whose app only knows the first map is never sent elsewhere. */
       const o = (world) => { const n = CS.PLACES.indexOf(world); return n > 0 ? { o: n } : CS.isMade && CS.isMade(world) ? { o: world } : {}; };
@@ -260,6 +261,7 @@
         p.look = int(s.k && typeof s.k === 'object' ? s.u : s.k, 0, LOOKS - 1);
         /* Newer jackets have a place of their own, because an older app would not know what to draw. */
         if (Number.isInteger(s.b) && s.b > CS.TEAM.zed && s.b < CS.JACKETS.length) p.look = s.b;
+        p.hat = CS.hatAt(s.ht);
         if (was !== s.s + p.name + ((s.w || [])[0] || 0)) changed = true;
         this.hear(p, s);
       }
@@ -307,11 +309,11 @@
       p.inGame = true;
       const game = this.game;
       if (this.mode === 'duel') {
-        this.foe = game.foes.find((f) => f.id === 'rival') || (game.phase === 'over' ? this.foe : game.spawn('human', { x: p.at.x, z: p.at.z }, { id: 'rival', remote: true, look: p.look, name: p.name, hp: p.hp, max: p.maxHp }));
+        this.foe = game.foes.find((f) => f.id === 'rival') || (game.phase === 'over' ? this.foe : game.spawn('human', { x: p.at.x, z: p.at.z }, { id: 'rival', remote: true, look: p.look, hat: p.hat, name: p.name, hp: p.hp, max: p.maxHp }));
         return;
       }
       if (this.mode === 'team') { this.app.joined(p.name); return; }
-      p.body = { id: p.id, me: false, name: p.name, look: p.look, x: p.at.x, y: p.at.y, z: p.at.z, yaw: p.at.yaw, pitch: 0, hp: p.hp, maxHp: p.maxHp, alive: p.alive };
+      p.body = { id: p.id, me: false, name: p.name, look: p.look, hat: p.hat, x: p.at.x, y: p.at.y, z: p.at.z, yaw: p.at.yaw, pitch: 0, hp: p.hp, maxHp: p.maxHp, alive: p.alive };
       game.players.push(p.body);
       this.app.joined(p.name);
     }
@@ -418,6 +420,7 @@
         if (s === me) continue;
         const p = who.get(s.n);
         game.giveSeat(s, p ? p.id : 'bot', p && p.name);
+        if (p) s.hat = p.hat;
         if (p) game.show(s, { x: p.at.x, y: p.at.y, z: p.at.z, yaw: wrap(p.at.yaw + Math.PI), pitch: p.at.pitch, hp: p.hp, max: p.maxHp, alive: p.alive, low: p.low, guard: p.guard, thing: p.thing });
       }
     }

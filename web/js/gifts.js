@@ -14,7 +14,7 @@
   const goods = (kind) => CS.GOODS.filter((g) => g.kind === kind && !isGun(g.id)).map((g) => g.id);
   const KINDS = [
     ['bundle', 'Bundles', []], ['gun', 'Guns', slot(['primary', 'secondary'])], ['blade', 'Blades', slot(['melee'])], ['gadget', 'Gadgets', slot(['utility'])],
-    ['part', 'Upgrades', CS.TUNED.map((id) => 'u-' + id)], ['emote', 'Emotes', goods('emote')], ['win', 'Win effects', goods('win')], ['jacket', 'Jackets', goods('jacket')], ['paint', 'Paint', goods('paint')], ['gear', 'Gear', goods('gear')], ['coins', 'Coins', []],
+    ['part', 'Upgrades', CS.TUNED.map((id) => 'u-' + id)], ['emote', 'Emotes', goods('emote')], ['win', 'Win effects', goods('win')], ['jacket', 'Jackets', goods('jacket')], ['hat', 'Hats', goods('hat')], ['paint', 'Paint', goods('paint')], ['edge', 'Blade paint', goods('edge')], ['gear', 'Gear', goods('gear')], ['coins', 'Coins', []],
   ];
   const GUNS = slot(['primary', 'secondary', 'melee', 'utility']), ALL = KINDS.flatMap((k) => k[2]);
   /* Ready to give. Choosing one puts all of it in the gift, and then you can still change it. */
@@ -27,7 +27,7 @@
     { name: 'Golden pack', things: ['gold', 'u-gold', 'p-gold', 'j-gold'], coins: 5000 },
     { name: 'Everything', things: ALL, coins: 0 },
   ];
-  CS.giftName = (id) => (id.startsWith('u-') ? `${CS.WEAPONS[id.slice(2)].name} upgrades` : CS.good(id) && !isGun(id) ? CS.good(id).name + ({ paint: ' paint', emote: ' emote', win: ' win effect' }[CS.good(id).kind] || '') : CS.WEAPONS[id].name);
+  CS.giftName = (id) => (id.startsWith('u-') ? `${CS.WEAPONS[id.slice(2)].name} upgrades` : CS.good(id) && !isGun(id) ? CS.good(id).name + ({ paint: ' paint', emote: ' emote', win: ' win effect', edge: ' blade paint' }[CS.good(id).kind] || '') : CS.WEAPONS[id].name);
   /* In the database gear has a g- before its name, so that nothing but a gun looks like one. Coins have a number of their own. */
   const keyOf = (id) => (CS.good(id) && CS.good(id).kind === 'gear' ? 'g-' + id : id);
   const idOf = (key) => { const id = key.startsWith('g-') ? key.slice(2) : key; return ALL.includes(id) && keyOf(id) === key ? id : ''; };

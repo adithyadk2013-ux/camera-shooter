@@ -63,7 +63,7 @@
     dress() {
       document.body.classList.toggle('lefty', this.set.lefty);
       this.input.place();
-      if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look], this.set.paint, this.parts); this.view.look = this.set.look; }
+      if (this.view && this.idle) { this.view.arms.dispose(); this.view.arms = new CS.Arms(CS.JACKETS[this.set.look], this.set.paint, this.parts, this.set.edge); this.view.look = this.set.look; this.view.hat = this.set.hat; }
       this.net.last = '';
     }
 
@@ -135,8 +135,8 @@
       const level = this.set.quality === 'auto' ? this.guess : this.set.quality;
       if (this.view) this.view.dispose();
       this.scale = 1;
-      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint, parts: this.parts });
-      this.view.look = this.set.look;
+      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint, parts: this.parts, edge: this.set.edge });
+      this.view.look = this.set.look; this.view.hat = this.set.hat;
       document.body.classList.toggle('dark', Boolean(CS.season) || ['neon', 'moon'].includes(CS.baseOf(kind)));
       this.view.video = $('cam');
       this.level = level;
@@ -386,7 +386,7 @@
       this.view.zoom = 1;
       game.on((type, d) => { if (this.game === game && this['on_' + type]) this['on_' + type](d); });
       if (opt.net) this.net.enter(game, opt);
-      if (opt.bot) game.spawn('human', CS.DUEL_SPOTS[2], { name: opt.bot, look: (this.set.look + 3) % 8 });
+      if (opt.bot) game.spawn('human', CS.DUEL_SPOTS[2], { name: opt.bot, look: (this.set.look + 3) % 8, hat: CS.hatAt([...opt.bot].reduce((n, c) => n + c.charCodeAt(0), 0) % 15) });
       /* One life, or a place to hide: friends in your room get a moment to join before it starts. */
       if (opt.mode === 'team' && opt.net && !opt.guest && CS.TEAM.late(opt.kind)) { game.clock = 10; this.hud.tip('Friends in your room can join now', 5); }
       if (opt.mode === 'team') this.hud.banner(CS.TEAM.names[game.kind], { fight: `First team to ${game.goal} points`, flag: `Bring their flag home ${game.goal} times`, guns: `Beat somebody and you get the next gun. ${game.goal} guns to go`, infect: 'One of you is about to turn into a zombie', last: `${game.seats.length} players, one life each. Stay inside the zone`, hide: `${CS.seekersOf(game.size) > 1 ? 'Two of you have' : 'One of you has'} to find the others` }[game.kind], 2.6);
@@ -681,7 +681,7 @@
       this.tally('waves');
       this.tally('on' + this.game.world);
       if (clean) this.tally('clean');
-      if (CS.PLACES.every((p) => this.set.more['on' + p])) this.award('World Tour');
+      if (CS.PLACES.filter((p) => this.set.more['on' + p]).length >= 6) this.award('World Tour');
       if (clean) { me.score += 250; this.hud.tip('Not a scratch: +250'); if (wave >= 3) this.award('Not a Scratch'); }
       this.missions();
       this.save();
@@ -726,7 +726,7 @@
       if (foe.kind === 'human') return;
       if (this.game.mode === 'range') { if (info.by === me.id) this.sound.play('dead', { vol: 0.5 }); return; }
       /* You beat the big one together. */
-      if (foe.kind === 'boss' && !this.ended) { this.tally('boss'); this.tally('boss' + (this.game.play ? foe.base : this.game.world)); this.award('Boss Down'); if (CS.PLACES.every((p) => this.set.more['boss' + p])) this.award('Big Game Hunter'); this.missions(); }
+      if (foe.kind === 'boss' && !this.ended) { this.tally('boss'); this.tally('boss' + (this.game.play ? foe.base : this.game.world)); this.award('Boss Down'); if (CS.PLACES.filter((p) => this.set.more['boss' + p]).length >= 6) this.award('Big Game Hunter'); this.missions(); }
       if (info.by !== me.id) return;
       const head = info.part === 'head' || info.part === 'eye', points = me.credit(foe, info);
       this.sound.play('dead', { vol: 0.6 });

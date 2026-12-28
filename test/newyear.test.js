@@ -1,7 +1,7 @@
 /* Run with: node --test test/newyear.test.js - what came with version 2.8: five enemies, Boss rush, win effects, the New Year party. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['data', 'progress', 'rules', 'teams', 'controls']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'progress', 'rules', 'teams', 'controls']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, DT = 1 / 60, LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };
 function setup({ world = 'arena', wave = 5, bare = world === 'arena' } = {}) {
   const g = new CS.Game({ world, mode: 'survival', seed: 3, level: 1 }), log = [];
@@ -84,7 +84,7 @@ test('Boss rush: six bosses in a row, each with its own looks and move, and a cl
     const b = g.foes.find((f) => f.kind === 'boss' && !f.dead);
     if (b && b.state !== 'rise' && b.t > 0.5) { assert.equal(g.lair, b.base); g.hurtFoe(b, 1e6, { by: p.id, weapon: 'rifle' }); }
   }
-  assert.deepEqual(bosses, CS.RUSH); assert.deepEqual([...CS.RUSH].sort(), [...CS.PLACES].sort());
+  assert.deepEqual(bosses, CS.RUSH); assert.deepEqual(CS.RUSH, CS.PLACES.slice(0, CS.OLD_PLACES), 'the same six as ever, or best times mean nothing');
   assert.equal(g.phase, 'over'); assert.ok(g.beaten && g.raced > 0 && rest > 30);
   assert.equal(log.filter(([t]) => t === 'rushed').length, 1); assert.equal(log.filter(([t]) => t === 'cleared').length, 5);
   for (let i = 1; i < 6; i++) assert.ok(heights[i] > heights[i - 1], 'each is tougher');
@@ -137,7 +137,61 @@ test('nobody loses coins with the update, and everything new can be given away',
 
 test('things for the New Year are for sale while it is on, and never in the shop of the day', () => {
   const list = CS.GOODS.filter((g) => g.season);
-  assert.equal(list.length, 2);
+  assert.deepEqual(list.map((g) => g.id), ['w-year', 'p-midnight', 'b-year', 'h-year']);
   for (const g of list) { CS.season = ''; assert.ok(!CS.offerOf(g).open); CS.season = 'newyear'; assert.ok(CS.offerOf(g).open); assert.equal(CS.offerOf(g).price, g.price); CS.season = ''; }
   for (let d = CS.today(); d < CS.today() + 120; d++) assert.ok(CS.salesOf(d).every((q) => !CS.good(q.id).season));
+});
+
+/* ---------- 3.1: hats and paint for blades ---------- */
+/* What tidySave and packSave of version 3.0 do: they know # but only up to the goods and counters of that time. */
+const old30 = (sent) => JSON.parse(JSON.stringify(sent, (k, v) => (k === 'got' ? v.filter((g) => typeof g === 'string' && g.length < 40) : v)));
+const dressed = (more = {}) => CS.tidySave({ total: { kills: 200000 }, own: ['bat', 'h-crown', 'h-year', 'b-gold', 'b-frost', 'w-hole'], hat: 'h-crown', edge: 'b-gold', win: 'w-hole', cuts: { 'b-gold': 2 }, more: { bosscandy: 4, onship: 12, ghosts: 3 }, when: 1798453353000, ...more });
+test('a hat and a painted blade travel to the account and back, and everything has its word', () => {
+  const a = dressed(), sent = JSON.parse(JSON.stringify(CS.packSave(a))), b = CS.tidySave(sent);
+  assert.equal(a.hat, 'h-crown'); assert.equal(a.edge, 'b-gold');
+  for (const k of ['own', 'cuts', 'win', 'hat', 'edge', 'more', 'got']) assert.deepEqual(b[k], a[k], k);
+  assert.equal(CS.coins(a), CS.coins(b)); assert.equal(sent.hat, undefined);
+  const all = CS.packSave(CS.tidySave({ ...a, own: CS.GOODS.map((g) => g.id), cuts: Object.fromEntries(CS.GOODS.map((g) => [g.id, 3])), more: Object.fromEntries(CS.COUNTED.map((k) => [k, 9999999])) }));
+  assert.ok(all.got.every((g) => g.length < 40)); assert.ok(JSON.stringify(all).length < 3000, String(JSON.stringify(all).length));
+  assert.equal(CS.tidySave(all).own.length, CS.GOODS.length); assert.equal(CS.tidySave(all).more.oncandy, 9999999);
+});
+
+test('version 3.0 finds its own words where they were, and none of the new ones among them', () => {
+  const sent = CS.packSave(dressed()), hash = sent.got.filter((g) => g[0] === '#'), next = sent.got.filter((g) => g[0] === '$');
+  assert.ok(hash.length && next.length >= 3 && next.every((g) => g.startsWith('$1')));
+  /* 3.0 knows 11 goods and 14 counters behind #. */
+  for (const w of hash) { if (w[1] === 'o') assert.ok(w.length <= 3 + Math.ceil(11 / 6)); if (w[1] === '1') assert.ok(w.length <= 2 + 5 * 4); assert.ok(w[1] !== '2'); if (w[1] === 'w') assert.equal(w.split('.').length, 4); }
+  assert.deepEqual(CS.tidySave(old30(sent)), CS.tidySave(sent));
+  /* The same for whatever comes after this version. */
+  const later = CS.tidySave({ ...sent, got: [...sent.got, '$2o00A', '$2wabc.1'] });
+  assert.ok(later.got.includes('$2o00A') && CS.packSave(later).got.includes('$2wabc.1'));
+  /* Two of one kind: the best of both, and the newest choice. */
+  const x = CS.packSave(dressed({ own: ['h-cap'], hat: 'h-cap', edge: '', win: '' })), y = CS.packSave(dressed({ own: ['h-ufo'], hat: 'h-ufo', edge: '', win: '', when: 1798453354000 })), both = CS.tidySave({ ...y, got: [...x.got, ...y.got] });
+  assert.deepEqual(both.own.filter((id) => id.startsWith('h-')), ['h-cap', 'h-ufo']); assert.equal(both.hat, 'h-ufo');
+});
+
+test('nobody wears a hat they do not own, odd words do no harm, and a gift can be worn', () => {
+  assert.equal(CS.tidySave({ hat: 'h-crown', own: [] }).hat, ''); assert.equal(CS.tidySave({ hat: 'b-gold', own: ['b-gold'] }).hat, ''); assert.equal(CS.tidySave({ edge: 'p-snow', own: ['p-snow'] }).edge, '');
+  assert.equal(CS.tidySave({ hat: 'h-crown', own: [], given: ['h-crown'] }).hat, 'h-crown');
+  for (const w of ['$1o', '$1o0', '$1oZZZZ', '$1c0zzzzzzz', '$1w', '$1w..', '$1wzz.zz.zz', '$19AAAA', '$1$', '$1w-1.5.5']) { const s = CS.tidySave({ got: [w], when: 3 }); assert.ok(!s.got.includes(w) && s.own.every((id) => CS.good(id)), w); assert.deepEqual(CS.tidySave(CS.packSave(s)).own, s.own); }
+  for (const n of [0, -1, 1.5, 99, '3', null, undefined, {}]) assert.equal(CS.hatAt(n), '');
+  for (const id of CS.HAT_LIST) assert.equal(CS.hatAt(CS.hatNo('h-' + id)), 'h-' + id);
+  assert.equal(CS.hatNo(''), 0); assert.equal(CS.hatNo(undefined), 0);
+});
+
+test('every hat and blade paint has a class, costs what its class says, and can be given away', () => {
+  for (const kind of ['hat', 'edge']) {
+    const all = CS.GOODS.filter((g) => g.kind === kind); assert.ok(all.length >= 13);
+    for (const g of all) { assert.ok(CS.TIERS[g.tier] && g.name, g.id); assert.ok(CS.GIFTS.includes(g.id)); assert.match(g.id, /^[hb]-[a-z]{2,14}$/, 'the rules of the database let this through'); }
+    const prices = Object.keys(CS.TIERS).map((t) => all.filter((g) => g.tier === t && !g.season && !g.daily).map((g) => g.price));
+    for (let i = 1; i < prices.length; i++) assert.ok(Math.min(...prices[i]) > Math.max(...prices[i - 1]), kind + ' ' + i);
+  }
+});
+
+test('the shop of the day keeps its four things until the new year, and then has room for the new ones', () => {
+  const late = CS.GOODS.findIndex((g) => g.id === 'b-frost'), at = (id) => CS.GOODS.findIndex((g) => g.id === id);
+  for (let d = CS.NEW_DAYS - 200; d < CS.NEW_DAYS; d++) assert.ok(CS.salesOf(d).every((s) => at(s.id) < late));
+  assert.deepEqual(CS.salesOf(20815).map((s) => s.id), ['j-ice', 'minigun', 'e-bounce', 'p-rainbow']);
+  const seen = new Set(); for (let d = CS.NEW_DAYS; d < CS.NEW_DAYS + 200; d++) CS.salesOf(d).forEach((s) => seen.add(s.id));
+  for (const id of ['h-pumpkin', 'h-jester', 'b-dragon', 'b-ghost', 'h-cap', 'b-volt']) assert.ok(seen.has(id), id);
 });

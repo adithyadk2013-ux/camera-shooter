@@ -277,5 +277,6 @@
     return k;
   }
 
+  CS.bigKit = { build, core, eyes, SIDES };
   CS.BIG = { station: yeti, desert: mummy, neon: robot, moon: beast, jungle: guardian };
 })();

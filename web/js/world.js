@@ -132,7 +132,8 @@
       }
     }`;
 
-  function groundMesh(solids, code, level) {
+  /* land: for places where the ground outside is somewhere else altogether, such as down in the sea. */
+  function groundMesh(solids, code, level, land) {
     const k = new CS.Sculpt(), axis = [], half = 22, step = 0.8;
     for (let v = -half; v <= half + 0.01; v += step) axis.push(v);
     const out = [25, 29, 34, 41, 50, 62, 80, 110, 150];
@@ -140,7 +141,7 @@
     for (const z of line) for (const x of line) {
       const d = Math.max(Math.abs(x), Math.abs(z)), h = hill[(Math.abs(Math.round(z * 0.7) + 640) % 64) * 64 + (Math.abs(Math.round(x * 0.7) + 640) % 64)];
       const road = level(x);
-      p.push(x, d > 20 ? (h - 0.35) * clamp((d - 20) / 16, 0, 1) * 2.6 * road : 0, z);
+      p.push(x, land ? land(x, z, d, h) : d > 20 ? (h - 0.35) * clamp((d - 20) / 16, 0, 1) * 2.6 * road : 0, z);
     }
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; t.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
     /* Things standing on the ground darken it around their feet. */
@@ -549,7 +550,7 @@
 
     buildArena(game, solids) {
       const r = CS.random(2024), far = new CS.Sculpt(), half = game.half, q = this.quality, { look, map } = this;
-      this.group.add((this.ground = groundMesh(solids, look.ground(map, q), look.level)));
+      this.group.add((this.ground = groundMesh(solids, look.ground(map, q), look.level, look.land)));
       this.group.add((this.sky = skyMesh(this.fog.color, this.top, look.space)));
       if (look.edge) look.edge(far, half, r); else this.group.add(fence(far, half, r, look.gaps(map)));
       look.outside(this, far, r);

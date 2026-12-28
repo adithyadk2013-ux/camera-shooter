@@ -293,7 +293,7 @@
       const { solid } = wall, dmg = b.dmg * B.bite * B.hard(this.wave);
       if (solid && solid.built) this.hurtPart(solid.built, dmg);
       if (solid && solid.core) this.hurtCore(dmg, b.x - b.vx, b.z - b.vz);
-      if (b.kind !== 'rock' && b.kind !== 'snow') return;
+      if (!['rock', 'snow', 'bomb', 'meteor'].includes(b.kind)) return;
       for (const p of this.parts.slice()) if (!(solid && solid.built === p) && Math.hypot(p.x - b.x, p.z - b.z) < 2.4) this.hurtPart(p, dmg * 0.8);
     },
     blastBase(x, z, radius, dmg) {

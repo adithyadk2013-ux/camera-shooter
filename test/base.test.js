@@ -1,7 +1,7 @@
 /* Build your base: the core, what you build, what the enemies do to it, and how it travels between phones. */
 const test = require('node:test'), assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'progress', 'rules', 'teams', 'last', 'hide', 'base', 'controls']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'progress', 'rules', 'teams', 'last', 'hide', 'base', 'controls']) require(`../web/js/${f}.js`);
 const { CS } = globalThis, B = CS.BASE, DT = 1 / 30;
 
 const start = (world = 'arena', more = {}) => {
