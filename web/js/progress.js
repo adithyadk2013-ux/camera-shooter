@@ -51,7 +51,9 @@
     'lavawins', 'mixwins',
     /* 3.4: four more maps, and how often you were in the secret room of each map. */
     'bossdeep', 'bossmall', 'bossschool', 'bossorbit', 'ondeep', 'onmall', 'onschool', 'onorbit',
-    'secarena', 'secstation', 'secdesert', 'secneon', 'secmoon', 'secjungle', 'secship', 'secpark', 'secvolcano', 'seccastle', 'seccandy', 'secdeep', 'secmall', 'secschool', 'secorbit'];
+    'secarena', 'secstation', 'secdesert', 'secneon', 'secmoon', 'secjungle', 'secship', 'secpark', 'secvolcano', 'seccastle', 'seccandy', 'secdeep', 'secmall', 'secschool', 'secorbit',
+    /* 3.5: enemies you beat with the bow, and roofs the grappling hook pulled you onto. */
+    'bow', 'hooks'];
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -147,6 +149,7 @@
     row('play', 'lavawins', 'Hot feet', 'Win Floor is lava {n} times', [1, 5, 20], [100, 300, 900]),
     row('play', 'mixwins', 'Full of surprises', 'Win Surprise mode {n} times', [1, 5, 20], [100, 300, 900]),
     row('play', 'zips', 'High wire', 'Ride {n} zip lines', [5, 25, 100, 400]),
+    row('play', 'hooks', 'Up we go', 'Land on {n} roofs with the grappling hook', [5, 25, 100, 400]),
     row('play', 'emotes', 'Show off', 'Use {n} emotes', [3, 25, 100, 400]),
     row('play', 'dailies', 'Day by day', 'Finish {n} daily missions', [3, 15, 60, 200], [60, 150, 400, 1200]),
     row('play', 'parts', 'Gunsmith', 'Put {n} parts on your guns', [1, 5, 15, 40], [50, 150, 400, 1200]),
@@ -279,15 +282,38 @@
       ['p-beach', 'paint', 'Beach'], ['h-astro', 'hat', 'Astronaut helmet'], ['p-comic', 'paint', 'Comic book'], ['h-spider', 'hat', 'Spider'], ['p-autumn', 'paint', 'Autumn leaves'], ['h-tree', 'hat', 'Fir tree']].map(([id, kind, name], road) => ({ id, kind, price: 3000, name, tier: 'legendary', road })),
     /* And these with 3.4: they are yours as soon as you have found that many secret places. Never for sale, and never saved, only counted. */
     { id: 'h-finder', kind: 'hat', price: 3000, name: 'Treasure hunter', tier: 'legendary', secret: 5 }, { id: 'p-treasure', kind: 'paint', price: 3000, name: 'Treasure', tier: 'legendary', secret: 10 }, { id: 'h-camera', kind: 'hat', price: 9000, name: 'Golden camera', tier: 'mythic', secret: 15 },
+    /* And these with 3.5: a bow, a hook, full outfits (what they look like is in suits.js) and backpacks (packs.js). */
+    { id: 'bow', kind: 'gun', price: 900 }, { id: 'hook', kind: 'gadget', price: 1200 },
+    ...[['banana', 1200, 'Banana', 'rare'], ['ninja', 1500, 'Ninja', 'rare'], ['pirate', 1900, 'Pirate', 'epic'], ['bones', 2200, 'Skeleton', 'epic'], ['knight', 2600, 'Knight', 'epic'], ['robot', 3200, 'Robot', 'legendary'], ['dino', 3800, 'Dinosaur', 'legendary'], ['hero', 4500, 'Superhero', 'legendary']].map(([id, price, name, tier], i) => ({ id: 's-' + id, kind: 'suit', price, name, tier, look: 18 + i })),
+    ...[['school', 300, 'School bag', 'common'], ['teddy', 600, 'Teddy bear', 'common'], ['guitar', 900, 'Guitar', 'rare'], ['shell', 1100, 'Turtle shell', 'rare'], ['boom', 1400, 'Loudspeaker', 'rare'], ['tank', 1800, 'Fish tank', 'epic'], ['jet', 2600, 'Jetpack', 'epic'], ['wings', 3400, 'Angel wings', 'legendary'], ['drake', 4200, 'Dragon wings', 'legendary']].map(([id, price, name, tier]) => ({ id: 'k-' + id, kind: 'pack', price, name, tier })),
   ];  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
   /* What travels to the other phones is the place in this list, so hats only ever join at the end of the shop.
      'h-crown' to the number that travels, and back. 0 is no hat. */
   CS.HAT_LIST = CS.GOODS.filter((g) => g.kind === 'hat').map((g) => g.id.slice(2));
   CS.hatNo = (id) => CS.HAT_LIST.indexOf(String(id || '').slice(2)) + 1;
   CS.hatAt = (n) => (Number.isInteger(n) && CS.HAT_LIST[n - 1] ? 'h-' + CS.HAT_LIST[n - 1] : '');
+  /* How well you know a weapon: the more enemies you beat with it, the cooler it looks. There is nothing to save,
+     because the enemies you beat with each weapon are counted anyway. Blades and the bow need fewer. */
+  const STEPS = [50, 200, 600, 1500, 4000];
+  CS.MASTERY = ['', 'Bronze', 'Silver', 'Gold', 'Glowing', 'Legend'];
+  CS.masterOf = (save, id) => {
+    const w = CS.WEAPONS[id];
+    if (!w || w.slot === 'utility' || w.hidden || id === 'rocket') return null;
+    const all = STEPS.map((n) => (w.slot === 'melee' || w.draw ? n / 2 : n)), at = (CS.TALLY.includes(id) ? (save.tally || {})[id] : (save.more || {})[id]) || 0, level = all.filter((n) => at >= n).length;
+    return { id, at, level, name: CS.MASTERY[level], next: all[level] || 0, from: level ? all[level - 1] : 0 };
+  };
+  /* { rifle: 3 }: only the ones that have a level. */
+  CS.marksOf = (save) => Object.fromEntries(CS.WEAPON_IDS.map((id) => [id, (CS.masterOf(save, id) || {}).level]).filter(([, n]) => n));
+  /* The same for backpacks: 'k-school' to the number that travels, and back. 0 is the plain one that everybody has. */
+  CS.PACK_LIST = CS.GOODS.filter((g) => g.kind === 'pack').map((g) => g.id);
+  CS.packNo = (id) => CS.PACK_LIST.indexOf(id) + 1;
+  CS.packAt = (n) => (Number.isInteger(n) && CS.PACK_LIST[n - 1]) || '';
   /* The season that is on. newyear.js sets it. */
   CS.season = '';
-  CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['part', 'Upgrades'], ['emote', 'Emotes'], ['win', 'Win effects'], ['blade', 'Blades'], ['gadget', 'Gadgets'], ['gear', 'Gear'], ['paint', 'Paint'], ['edge', 'Blade paint'], ['jacket', 'Jackets'], ['hat', 'Hats']];
+  CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['blade', 'Blades'], ['gear', 'Gear'], ['part', 'Upgrades'], ['gadget', 'Gadgets'], ['paints', 'Paint'], ['clothes', 'Clothes'], ['emote', 'Emotes'], ['win', 'Win effects']];
+  /* What shares a page in the shop, one under the other. */
+  CS.RACKS = { clothes: [['suit', 'Outfits'], ['jacket', 'Jackets'], ['hat', 'Hats'], ['pack', 'Backpacks']], paints: [['paint', 'For your guns'], ['edge', 'For your blades']] };
+  CS.shelfOf = (kind) => Object.keys(CS.RACKS).find((k) => CS.RACKS[k].some(([q]) => q === kind)) || kind;
   /* The ones anybody can do, and the ones you bought. */
   CS.emotesOf = (own) => CS.EMOTES.filter((e) => !e.price || own.includes('e-' + e.id));
   CS.good = (id) => CS.GOODS.find((g) => g.id === id);
@@ -490,15 +516,16 @@
      goods in one word, then the next), c what you paid less for, 0 and up what is counted, w what you wear: when you chose it
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
-  CS.WORN = ['win', 'edge', 'hat'];
-  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep');
+  CS.WORN = ['win', 'edge', 'hat', 'pack'];
+  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow');
   const MARKS = [
     { mark: '#', goods: [GOODS_271, goods31], counts: [0, count31], worn: ['win'], coat: true },
     { mark: '$1', goods: [goods31, goods32], counts: [count31, count32], worn: ['edge', 'hat'] },
     /* worn here is only written for something that came with it: an app of before keeps the words but cannot read them. */
     { mark: '$2', goods: [goods32, goods33], counts: [count32, count33], worn: ['win', 'edge', 'hat'], coat: true, only: goods32 },
     { mark: '$3', goods: [goods33, goods34], counts: [count33, count34], worn: [] },
-    { mark: '$4', goods: [goods34, CS.GOODS.length], counts: [count34, CS.FRESH.length], worn: [] },
+    { mark: '$4', goods: [goods34, goods35], counts: [count34, count35], worn: [] },
+    { mark: '$5', goods: [goods35, CS.GOODS.length], counts: [count35, CS.FRESH.length], worn: ['pack'] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };

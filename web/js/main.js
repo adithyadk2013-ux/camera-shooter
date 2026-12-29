@@ -72,7 +72,8 @@
       const { view, set } = this;
       if (!view) return;
       this.stale = false;
-      view.arms.dispose(); view.arms = new CS.Arms(CS.JACKETS[set.look], set.paint, this.parts, set.edge); view.look = set.look; view.hat = set.hat;
+      view.arms.dispose(); view.arms = new CS.Arms(CS.JACKETS[set.look], set.paint, this.parts, set.edge); view.look = set.look; view.hat = set.hat; view.pack = set.pack;
+      this.knowAll();
     }
 
     /* ================= getting ready ================= */
@@ -88,7 +89,7 @@
       const mem = navigator.deviceMemory || 8, cores = navigator.hardwareConcurrency || 8;
       this.guess = /swiftshader|llvmpipe|software|basic render/i.test(chip) || mem <= 2 ? 'low' : device.touch && (mem <= 4 || cores <= 6 || /mali-[gt][0-7]\d?\b|adreno.*[3-5]\d\d/i.test(chip)) ? 'medium' : 'high';
       await step(0.2, 'Laying out the weapons');
-      this.pics = CS.takePictures(renderer);
+      this.pics = CS.takePictures(renderer, undefined, '', {}, '', this.knowAll()); this.pics.marked = { ...this.marks };
       await step(0.4, CS.MAPS[this.place].load);
       this.feast();
       await this.build(this.place);
@@ -144,7 +145,8 @@
       if (this.view) this.view.dispose();
       this.scale = 1;
       this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint, parts: this.parts, edge: this.set.edge });
-      this.view.look = this.set.look; this.view.hat = this.set.hat;
+      this.view.look = this.set.look; this.view.hat = this.set.hat; this.view.pack = this.set.pack;
+      this.knowAll();
       document.body.classList.toggle('dark', Boolean(CS.season) || ['neon', 'moon', 'deep', 'orbit'].includes(CS.baseOf(kind)));
       this.view.video = $('cam');
       this.level = level;
@@ -199,7 +201,7 @@
     /* What you are carrying, on the buttons. */
     hands() {
       const now = this.me.gun.def;
-      this.sound.soon(this.me.gun.id, ...(now.spin ? ['spin'] : []), ...(now.reach ? ['swish', 'slice', 'whack'] : []), ...({ firebomb: ['fireup', 'crash'], icebomb: ['freeze', 'crack'], mine: ['clunk', 'beep'], shield: ['guard', 'block'] }[this.me.kit.id] || []));
+      this.sound.soon(this.me.gun.id, ...(now.spin ? ['spin'] : []), ...(now.reach ? ['swish', 'slice', 'whack'] : []), ...(now.draw ? ['pull', 'taut', 'nock', 'stick'] : []), ...({ firebomb: ['fireup', 'crash'], icebomb: ['freeze', 'crack'], mine: ['clunk', 'beep'], shield: ['guard', 'block'], hook: ['hookshot', 'hookbite', 'reel'] }[this.me.kit.id] || []));
       const { me, pics } = this;
       if (!me) return;
       /* Gun game and Infection give you one weapon, so there is nothing to change to. */
@@ -386,6 +388,7 @@
       this.forge = null;
       this.run = { top: this.set.more.basebest || 0, high: 0, blades: 0, flags: 0, downs: 0, time: 0, walked: 0, friends: false, rush: false, coins: CS.earnedCoins(mine), stars: CS.starsOf(mine) };
       this.watchId = null;
+      this.knowAll();
       this.newTape();
       this.unlocked = [];
       this.input.clear();
@@ -629,7 +632,7 @@
       const g = CS.good(id), { set } = this, slot = CS.WEAPONS[id] && CS.WEAPONS[id].slot;
       if (slot) set.loadout[slot] = id;
       if (g.kind === 'paint') set.paint = set.paint === id ? '' : id;
-      if (g.kind === 'jacket') set.look = g.look;
+      if (g.look !== undefined) set.look = g.look;
       if (CS.WORN.includes(g.kind)) set[g.kind] = set[g.kind] === id ? '' : id;
       this.save();
       this.menu.me(); this.menu.jackets(); this.dress();
@@ -758,7 +761,7 @@
       if (head) this.tally('heads');
       if (foe.kind === 'drone') this.tally('drones');
       const far = Math.hypot(foe.x - me.x, foe.z - me.z), KIND = { zombie: 'zombies', runner: 'runners', brute: 'brutes', spitter: 'spitters', riot: 'riots', leaper: 'leapers', exploder: 'exploders', ghost: 'ghosts', medic: 'medics', splitter: 'jellies' };
-      if (info.weapon && info.weapon !== 'icebomb') this.tally(info.weapon);
+      if (info.weapon && info.weapon !== 'icebomb') { this.tally(info.weapon); this.mastered(info.weapon); }
       if (KIND[foe.kind]) this.tally(KIND[foe.kind]);
       if (foe.kind === 'ghost' && this.set.more.ghosts >= 25) this.award('Ghost Hunter');
       if (!me.grounded) this.tally('air');
@@ -947,14 +950,14 @@
       this.net.update(dt);
       this.input.poll(dt);
       this.tuneStep(dt);
-      if (this.idle) { this.idleStep(dt); return; }
+      if (this.idle) { if (this.mirror) this.mirrorStep(dt); else this.idleStep(dt); return; }
       const { game, me, view, input } = this, still = this.overlay && !this.net.mode && !this.reel && this.overlay !== 'over';
       if (still) { if (!this.dirty && this.overlay !== 'perks') return; dt = 0; this.dirty = false; }
       let turn = { x: 0, y: 0 };
       if (dt) {
         if (this.playing && me.alive && !me.blind) {
           turn = input.turn(dt, me, view, game, this.locked);
-          if (input.firing && !me.queued && !this.forge && !this.vault) me.fire(this.ray(), this.slack);
+          if (input.firing && !me.queued && !this.forge && !this.vault) me.fire(this.ray(), this.slack); else if (me.taut) this.vault || this.forge ? (me.taut = 0) : me.loose();
         } else input.turnX = input.turnY = 0;
         const cuts = Math.max(1, Math.ceil(dt / 0.034)), stop = { x: 0, y: 0 };
         /* In a secret room you walk about in there. Alone, the game outside waits for you. */

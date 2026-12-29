@@ -31,6 +31,9 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Best moment replay:** after a match you see your coolest shot again from the outside, in slow motion. You can skip it, watch it again, or switch it off in Settings.
 - **Music:** a calm tune in the menu and a fast one while you fight a boss, a bit different on every map. Its loudness has its own slider in Settings. The game works the tunes out itself (`web/js/music.js`), so there is nothing to download.
 - **Real weapons in hand:** everybody holds what they are really using, from the bat to the rocket launcher.
+- **Bow and grappling hook:** hold to pull the string and let go to shoot; the longer you pull, the harder the arrow hits. The hook pulls you up onto roofs in wave games, again and again.
+- **Weapon mastery:** the more enemies you beat with a weapon, the cooler it looks: bronze, silver, gold, glowing, legend. Friends see it too.
+- **My look:** a page where you turn your character around and try things on before you buy them: 8 full outfits from a banana to a dinosaur, 9 backpacks from a school bag to dragon wings, jackets and hats.
 - **Hats and blade paint:** 31 hats from a baseball cap to a little UFO, and 14 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
 - **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
 - **New Year party:** fireworks, lights and a present, by itself from 31 December to 2 January. Super admins can start it on any day or stop it.
@@ -49,10 +52,10 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
-- **Missions:** 490 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
+- **Missions:** 498 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
 - **Daggers:** while they are your blade you can jump a second time in mid air. It is ready again when you land.
 - **Upgrades:** scopes, silencers, bigger magazines and more damage for your guns, bought with coins. More damage only counts in waves.
-- **Shop:** coins buy guns, blades, gadgets, gear for waves, paint for guns and blades, jackets and hats. There is no real money anywhere.
+- **Shop:** coins buy guns, blades, gadgets, gear for waves, paint for guns and blades, jackets, outfits, backpacks and hats. There is no real money anywhere.
 
 | | Phone | Computer |
 |---|---|---|
@@ -101,7 +104,7 @@ Scores are worked out on each player's own phone. The rules stop anyone from cha
 
 ## After changing the game
 
-    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js
+    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.

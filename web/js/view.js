@@ -403,7 +403,7 @@
     lying(on) {
       if (!on) { if (this.self) { this.store(this.self); this.self = null; } return; }
       const { me } = this;
-      if (!this.self) { this.self = this.borrow('human', this.myLook); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); this.self.wear(this.hat, this.myLook); this.arm(this.self, { look: this.myLook, gun: me.gun.id, holds: me.gun.id }); }
+      if (!this.self) { this.self = this.borrow('human', this.myLook); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); this.self.wear(this.hat, this.myLook, this.pack); this.arm(this.self, { look: this.myLook, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id] }); }
       const b = this.self;
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
       b.mesh.rotation.x = -1.45; b.mesh.position.y = 0.14;
@@ -411,6 +411,7 @@
     get myLook() { const g = this.game; return g.party ? g.lookOf(g.mySeat || { n: 0, side: g.side }) : this.look || 0; }
     /* In a battle a hat belongs to a place, because bots and people come and go. */
     hatOf(o) { const s = o.seat === undefined ? null : (this.game.seats || [])[o.seat]; return (s ? s.hat : o.hat) || ''; }
+    packOf(o) { const s = o.seat === undefined ? null : (this.game.seats || [])[o.seat]; return (s ? s.pack : o.pack) || ''; }
     /* Showing an emote: you see yourself from the front for as long as it lasts. */
     stageMe(dt) {
       const { me, camera } = this, act = me.alive && !this.world.real ? this.acting(me) : null;
@@ -425,7 +426,7 @@
       if (this.actor && this.actor.asked !== look) { this.store(this.actor); this.actor = null; }
       if (!this.actor) this.actor = this.borrow('human', look);
       const b = this.actor;
-      b.wear(this.hat, this.myLook);
+      b.wear(this.hat, this.myLook, this.pack);
       b.hold('');
       CS.pose(b, { kind: 'human', look: this.myLook, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0, act }, this.t);
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
@@ -530,7 +531,8 @@
           const act = f.act ? this.acting(f) : null, want = f.look + (act ? CS.BARE : 0);
           f.showing = act;
           if (b.asked !== want) { const { stepN } = f; this.store(b); b = this.borrow('human', want); this.bodies.set(f, b); f.stepN = stepN; }
-          b.wear(this.hatOf(f), f.look);
+          b.wear(this.hatOf(f), f.look, this.packOf(f));
+          b.rise = damp(b.rise || 0, clamp((f.y - (b.wasY === undefined ? f.y : b.wasY)) / Math.max(dt, 1e-3), -9, 9), 9, dt); b.wasY = f.y; f.flying = Math.abs(b.rise) > 0.9;
           this.sizeUp(b);
           this.arm(b, f, act);
         }
@@ -600,7 +602,8 @@
         const act = p.alive && p.act ? this.acting(p) : null, look = (p.look || 0) + (act ? CS.BARE : 0);
         if (q && q.look !== look) { this.store(q.body); q.body = this.borrow('human', look); q.look = look; }
         if (!q) { q = { body: this.borrow('human', look), look, pace: 0, x: p.x, z: p.z, speed: 0 }; this.peers.set(p.id, q); }
-        q.body.wear(p.hat, p.look || 0);
+        q.body.wear(p.hat, p.look || 0, p.pack);
+        q.rise = damp(q.rise || 0, clamp(((p.y || 0) - (q.wasY === undefined ? p.y || 0 : q.wasY)) / Math.max(dt, 1e-3), -9, 9), 9, dt); q.wasY = p.y || 0;
         this.sizeUp(q.body);
         this.arm(q.body, p, act);
         const went = Math.hypot(p.x - q.x, p.z - q.z);
@@ -608,7 +611,7 @@
         if (went < 1) q.pace += went;
         q.speed = damp(q.speed, went / Math.max(dt, 1e-4), 10, dt);
         q.fallen = damp(q.fallen || 0, p.alive ? 0 : 1, 6, dt);
-        CS.pose(q.body, { kind: 'human', act, look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, swipe: p.slash === undefined ? -1 : game.time - p.slash, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
+        CS.pose(q.body, { kind: 'human', flying: Math.abs(q.rise) > 0.9, act, look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, swipe: p.slash === undefined ? -1 : game.time - p.slash, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
         q.y = damp(q.y === undefined ? p.y || 0 : q.y, p.y || 0, 24, dt);
         q.body.root.visible = (p.thing === undefined || !p.alive) && !p.away;
         if (p.away) continue;

@@ -740,7 +740,7 @@ test('there are over 200 new missions, each can be done, and none ever pays less
 
 test('parts: each does what it says, extra damage never counts between players', () => {
   const all = { scope: 1, quiet: 1, mag: 2, power: 3 };
-  assert.deepEqual([...CS.TUNED].sort(), CS.WEAPON_IDS.filter((id) => ['primary', 'secondary'].includes(CS.WEAPONS[id].slot)).sort());
+  assert.deepEqual([...CS.TUNED].sort(), CS.WEAPON_IDS.filter((id) => id !== 'bow' && ['primary', 'secondary'].includes(CS.WEAPONS[id].slot)).sort());
   for (const id of CS.TUNED) {
     const w = CS.WEAPONS[id], on = Object.fromEntries(Object.entries(all).filter(([k]) => CS.takes(id, k))), q = CS.tuned(id, on), fair = CS.tuned(id, on, true);
     if (on.scope) assert.ok(q.zoom > w.zoom && q.glass && q.scoped <= w.spread, id);
@@ -829,7 +829,7 @@ test('the ARX is for 500,000 enemies and nothing less', () => {
 
 test('every weapon in the shop has a price, and everything with a price is something', () => {
   for (const id of CS.WEAPON_IDS) assert.equal(Boolean(CS.WEAPONS[id].shop), CS.GOODS.some((g) => g.id === id), id);
-  for (const g of CS.GOODS) { assert.ok(g.price > 0 && CS.goodName(g), g.id); assert.ok(CS.KINDS.some(([k]) => k === g.kind), g.id); }
+  for (const g of CS.GOODS) { assert.ok(g.price > 0 && CS.goodName(g), g.id); assert.ok(CS.KINDS.some(([k]) => k === CS.shelfOf(g.kind)), g.id); }
   /* Older apps know weapons and maps by their number, so the old ones must stay where they were. */
   assert.deepEqual(CS.WEAPON_IDS.slice(0, 15), ['rifle', 'shotgun', 'sniper', 'pistol', 'revolver', 'katana', 'knife', 'grenade', 'medkit', 'rocket', 'uzi', 'crossbow', 'lmg', 'raygun', 'gold']);
   assert.deepEqual(CS.PLACES.slice(0, 3), ['arena', 'station', 'desert']);

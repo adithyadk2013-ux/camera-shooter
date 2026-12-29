@@ -1630,6 +1630,8 @@
       this.kit = { id: kit, def: CS.WEAPONS[kit], count: CS.WEAPONS[kit].count + this.belt };
       this.guard = null;
       this.spun = this.spinFor = 0;
+      /* How far back the string of a bow is, from 0 to 1. */
+      this.taut = 0;
       this.volley = null;
       this.slot = 0;
       this.cool = 0.3;
@@ -1676,7 +1678,7 @@
     /* How many spare bullets you carry for this weapon. */
     room(g) { return Math.round((g.def.spare || 0) * this.pouch); }
     /* Something you aim and throw, rather than use on the spot. */
-    get sets() { return this.lobs || this.kit.id === 'mine'; }
+    get sets() { return this.lobs || this.kit.id === 'mine' || Boolean(this.kit.def.pulls); }
     get lobs() { return this.kit.id === 'grenade' || Boolean(this.kit.def.throws); }
     magSize(g = this.gun) { return g.def.launch ? 1 : Math.round((g.def.mag || 0) * this.mods.mag); }
     /* One helping of bullets for this weapon. */
@@ -1746,6 +1748,7 @@
       this.spun = spin ? clamp(this.spun + (this.spinFor > 0 && this.reloading <= 0 ? dt / spin : -dt / 0.9), 0, 1) : 0;
       if (spin && !was && this.spun) this.game.emit('spin', { weapon: this.gun.id });
       if (this.volley && (this.volley.in -= dt) <= 0) this.salvo();
+      if (this.taut) this.strain(dt);
       if (this.guard && (this.guard.t -= dt) <= 0) this.unguard();
       if (this.grounded && this.skidding <= 0) this.walked = (this.walked || 0) + far;
       if (this.reloading > 0 && (this.reloading -= dt) <= 0) this.finishReload();
@@ -1777,6 +1780,7 @@
       this.game.emit('zip', { by: this.id, on: true });
     }
     letGo(vy = 1) {
+      if (this.zip.rope) { this.unhook(vy); return; }
       const q = this.zip, k = q.v / q.len;
       this.zip = null;
       this.vx = (q.to[0] - q.from[0]) * k * 0.7; this.vz = (q.to[2] - q.from[2]) * k * 0.7; this.vy = vy;
@@ -1785,6 +1789,7 @@
     }
     /* Hanging from the wire, all the way to the other end. */
     glide(dt) {
+      if (this.zip.rope) { this.reelIn(dt); return; }
       const q = this.zip, { from, to, len } = q;
       q.v = Math.min(CS.ZIP.speed, q.v + 9 * dt);
       q.d += q.v * dt;
@@ -1880,7 +1885,8 @@
     refill(spot) {
       Object.assign(this, { x: spot.x, z: spot.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: spot.yaw, pitch: 0, eye: 1.45, grounded: true, wish: 0, owed: 0, skidding: 0, skidRest: 0, skidWish: 0, low: 0, hp: this.maxHp, alive: true, reloading: 0, bloom: 0, wants: false, scoped: false, queued: null, cool: 0.3, kitCool: 0, guard: null, volley: null, spun: 0, spinFor: 0, zip: null, on: null, flung: 0 });
       for (const id in this.bag) { const g = this.bag[id]; g.mag = this.magSize(g); g.spare = this.only && g.def.mag ? 999 : this.room(g); }
-      this.kit.count = this.only ? 0 : 2;
+      this.kit.count = this.only ? 0 : this.kit.def.pulls ? Infinity : 2;
+      this.taut = 0;
     }
 
     stride(metres) { this.steps++; this.owed = Math.min(2.4, this.owed + metres); }
@@ -1903,6 +1909,8 @@
         return false;
       }
       if (this.reloading > 0) { if (!def.shells) return false; this.reloading = 0; }
+      /* A bow: as long as you hold it, the string goes back. loose() lets the arrow go. */
+      if (def.draw) return this.tension(ray, slack);
       /* The barrels have to turn first. Keep holding. */
       if (def.spin) { this.spinFor = 0.25; if (this.spun < 1) return false; }
       this.cool = def.spin || def.cone ? Math.max(this.cool, -0.5 * def.rate) + def.rate : def.rate;
@@ -1925,17 +1933,17 @@
       this.shots++;
       if (def.launch) { this.launch(ray, slack, def); if (g.mag <= 0) this.reload(); return; }
       if (def.cone) { this.torch(ray, def); if (g.mag <= 0) this.reload(); return; }
-      const base = !this.scoped ? def.spread : def.scoped !== undefined ? def.scoped : def.spread * (def.pellets ? 0.75 : 0.45), wide = base + this.bloom * (this.scoped ? 0.6 : 1) + Math.min(0.02, Math.hypot(this.vx, this.vz) * 0.0018);
-      const lines = [], tally = new Map();
+      const base = !this.scoped ? def.spread : def.scoped !== undefined ? def.scoped : def.spread * (def.pellets ? 0.75 : 0.45), wide = (def.draw ? (1 - this.taut) * def.wild : 0) + base + this.bloom * (this.scoped ? 0.6 : 1) + Math.min(0.02, Math.hypot(this.vx, this.vz) * 0.0018);
+      const lines = [], tally = new Map(), deep = def.draw && this.taut < 1 ? 1 : def.pierce || 1;
       for (let i = 0; i < (def.pellets || 1); i++) {
-        const d = this.scatter(ray.d, wide), hit = game.trace(ray.o, d, { slack: def.assist * slack * (def.pellets ? 0.5 : 1), pierce: def.pierce || 1 });
-        lines.push({ end: hit.hits.length && !(def.pierce > 1) ? hit.hits[0].at : hit.end, hit: hit.hits.length > 0, wall: hit.wall });
+        const d = this.scatter(ray.d, wide), hit = game.trace(ray.o, d, { slack: def.assist * slack * (def.pellets ? 0.5 : 1), pierce: deep });
+        lines.push({ end: hit.hits.length && deep < 2 ? hit.hits[0].at : hit.end, hit: hit.hits.length > 0, wall: hit.wall });
         for (const h of hit.hits) {
           const t = tally.get(h.foe) || { dmg: 0, best: h };
           const head = h.part === 'head' || h.part === 'eye';
           /* What goes through several of them goes through a plate as well. */
-          if (h.part === 'plate' && def.pierce > 1) h.mul = 0.6;
-          let dmg = def.dmg * h.mul * (head ? this.mods.head : 1) * this.mods.dmg;
+          if (h.part === 'plate' && deep > 1) h.mul = 0.6;
+          let dmg = def.dmg * (def.draw ? 0.22 + 0.78 * this.taut * this.taut : 1) * h.mul * (head ? this.mods.head : 1) * this.mods.dmg;
           if (def.fall) dmg *= CS.lerp(1, def.fall[2], clamp((h.t - def.fall[0]) / (def.fall[1] - def.fall[0]), 0, 1));
           t.dmg += dmg;
           if (h.mul > t.best.mul) t.best = h;
@@ -1945,7 +1953,7 @@
         if (hit.wall && hit.wall.solid && hit.wall.solid.blast) game.hurtBarrel(hit.wall.solid, def.dmg * 1.5, { by: this.id, weapon: g.id });
       }
       this.bloom = Math.min(0.04, this.bloom + def.bloom);
-      game.emit('shot', { weapon: g.id, ray, lines, by: this.id });
+      game.emit('shot', { weapon: g.id, ray, lines, by: this.id, ...(def.draw ? { pull: this.taut } : {}) });
       if (tally.size) this.hits++;
       for (const [foe, t] of tally) if (t.best.mul <= 0) game.emit('plated', { foe, at: t.best.at, by: this.id }); else game.hurtFoe(foe, t.dmg, { part: t.best.part, at: t.best.at, dir: ray.d, by: this.id, weapon: g.id });
       if (g.mag <= 0) this.reload();
@@ -2034,7 +2042,7 @@
       this.reloading = 0;
       this.wants = this.scoped = false;
       this.queued = this.volley = null;
-      this.spun = this.spinFor = 0;
+      this.spun = this.spinFor = this.taut = 0;
       this.cool = Math.max(this.cool, 0.28);
       this.game.emit('equip', { weapon: this.gun.id });
       if (this.gun.def.mag && this.gun.mag <= 0) this.reload();
@@ -2096,6 +2104,7 @@
     get reachOfKit() { return (this.kit.def.radius || 0) * Math.sqrt(this.mods.blast); }
     /* What you see before you let go: the way through the air, and the spot. */
     preview(ray) {
+      if (this.kit.def.pulls) return this.hookLine(ray);
       if (this.kit.id === 'mine') return { path: null, at: this.minePlace(), radius: this.reachOfKit };
       const { from, to } = this.toss(ray), { path, at } = this.game.flight(from, to);
       return { path, at, radius: this.reachOfKit };
@@ -2122,6 +2131,7 @@
         game.emit('guard', { on: true });
         return true;
       }
+      if (k.def.pulls) return this.shootHook(ray);
       if (k.id === 'mine') {
         const [x, y, z] = this.minePlace();
         k.count--;
@@ -2137,7 +2147,7 @@
       game.emit('throw', { nade: n, by: this.id });
       return true;
     }
-    addUtility(n) { this.kit.count = Math.min(this.kit.def.max + (this.mods.blast > 1 ? 2 : 0) + this.belt, this.kit.count + n); }
+    addUtility(n) { if (this.kit.def.pulls) this.kitCool = 0; this.kit.count = Math.min(this.kit.def.max + (this.mods.blast > 1 ? 2 : 0) + this.belt, this.kit.count + n); }
     unguard() { this.guard = null; this.game.emit('guard', { on: false }); }
 
     /* ---------- health ---------- */

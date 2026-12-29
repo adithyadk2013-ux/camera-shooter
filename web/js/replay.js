@@ -51,6 +51,7 @@
       if (type === 'slash' && mine) { this.slash = game.time; this.mark('foeslash', { foe: 'you' }); }
       if (type === 'jump' && mine) this.mark('foejump', { foe: 'you' });
       if (type === 'skid' && mine) this.mark('foeskid', { foe: 'you' });
+      if (type === 'hook' && d.on) this.mark('hook', { ...d, by: mine ? 'you' : d.by });
       if (type === 'hurt' && d.info.by === me.id) this.hits.set(d.foe, { at: this.clock, info: d.info });
       if (SEEN.has(type)) this.mark(type, { ...d, ...(d.bolt ? { bolt: { ...d.bolt } } : {}), ...(d.rocket ? { rocket: { ...d.rocket } } : {}) });
       if (type === 'kill') { const hit = this.hits.get(d.foe); if (d.info.by === me.id) this.beat(d.foe, d.info.part || !hit ? d.info : hit.info); }
@@ -229,7 +230,7 @@
     /* A new match: a new tape. Not on the range, not while a map is tried out, and not with your real room behind it. */
     newTape() {
       const { game, me, opt, view } = this;
-      this.tape = opt.mode === 'range' || opt.testing || view.world.real ? null : new CS.Tape(game, me, () => ({ look: this.view.myLook, hat: this.view.hat }));
+      this.tape = opt.mode === 'range' || opt.testing || view.world.real ? null : new CS.Tape(game, me, () => ({ look: this.view.myLook, hat: this.view.hat, pack: this.view.pack, mark: (this.marks || {})[me.gun.id] || 0 }));
       this.clip = null;
     },
     tapeStep(dt) { const { tape } = this; if (!tape || tape.closed) return; tape.mood = this.view.world.mood; tape.step(dt); },
@@ -294,7 +295,7 @@
     empty() { for (const [, q] of this.peers) this.store(q.body); this.peers.clear(); for (const [, b] of this.bodies) this.store(b); this.bodies.clear(); this.lying(false); if (this.actor) { this.store(this.actor); this.actor = null; } },
     /* Your own shots, seen from outside. */
     shotAgain({ weapon, quiet, from, lines }) {
-      const def = CS.WEAPONS[weapon], bolt = weapon === 'crossbow', zap = weapon === 'raygun' || weapon === 'rail';
+      const def = CS.WEAPONS[weapon], bolt = weapon === 'crossbow' || weapon === 'bow', zap = weapon === 'raygun' || weapon === 'rail';
       this.on_foeshot({ foe: null, from, to: lines[0].end, hit: true, weapon, quiet: quiet || def.quiet });
       if (def.cone) return;
       lines.forEach((l, i) => { if (i && !zap) this.fx.tracer(from, l.end, bolt ? [0.9, 0.86, 0.74] : [2.6, 1.3, 0.6], 0.014, 0.4); if (!l.hit && l.wall) this.fx.impact(l.end, l.wall); });

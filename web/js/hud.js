@@ -105,8 +105,8 @@
       const key = melee ? 'blade' : gun.mag + '/' + (gun.spare === Infinity || me.only ? '∞' : gun.spare) + (me.reloading > 0 ? 'r' : '');
       if (this.shown.ammo !== key && !this.shown.price) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity || me.only ? '∞' : gun.spare); }
       if (!this.shown.price) this.flag('ammo', 'low', !melee && gun.mag <= clip * 0.25);
-      this.text('kitn', String(me.kit.count));
-      this.flag('kit', 'none', me.kit.count <= 0);
+      this.text('kitn', me.kit.count === Infinity ? me.kitCool > 0.95 ? String(Math.ceil(me.kitCool)) : '∞' : String(me.kit.count));
+      this.flag('kit', 'none', me.kit.count <= 0 || (me.kit.count === Infinity && me.kitCool > 0));
       this.flag('slide', 'none', !me.canSkid && me.skidding <= 0);
       const guard = me.guard ? me.guard.hp / me.guard.full : 0;
       this.hide('shieldbar', !(guard > 0));
@@ -287,7 +287,7 @@
     /* The focus square. It opens up as your aim gets worse and closes on a target. */
     reticle(s, cx, cy, u) {
       const { me, dt } = s, g = this.g, gun = me.gun.def;
-      const wide = (gun.spread || 0.012) + me.bloom + Math.hypot(me.vx, me.vz) * 0.0018, px = this.h / ((s.view.camera.fov * Math.PI) / 180);
+      const wide = (gun.spread || 0.012) + (gun.draw ? (1 - me.taut) * 0.03 : 0) + me.bloom + Math.hypot(me.vx, me.vz) * 0.0018, px = this.h / ((s.view.camera.fov * Math.PI) / 180);
       this.gap = damp(this.gap, clamp(wide * px * 1.5, 9, 78) + (s.locked ? -2 : 0), 18, dt);
       const r = this.gap, l = 7 * u;
       g.lineWidth = 2;
@@ -301,7 +301,11 @@
       }
       g.fillStyle = s.locked ? '#ff4a35' : '#fff';
       g.beginPath(); g.arc(cx, cy, 1.9, 0, TAU); g.fill();
-      if (me.reloading > 0 && me.reloadFor) { g.strokeStyle = 'rgba(8,11,12,.45)'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r + 13 * u, 0, TAU); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 13 * u, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reloading / me.reloadFor)); g.stroke(); }
+      /* How far the string is back. */
+      if (me.taut) { const q = (me.scoped ? 26 : 30) * u, full = me.taut >= 1; for (const [w, c] of [[6, 'rgba(8,11,12,.45)'], [3.4, full ? '#ffcf3f' : '#fff']]) { g.lineWidth = w * u; g.strokeStyle = c; g.beginPath(); g.arc(cx, cy, q, Math.PI * 0.5 - Math.PI * 0.8 * me.taut, Math.PI * 0.5 + Math.PI * 0.8 * me.taut); g.stroke(); } }
+      /* Looking for something the hook can hold on to. */
+      if (me.seek && s.game.time - me.seek.t < 0.12 && me.kit.def.pulls && !me.zip) this.write(me.seek.ok ? me.kitCool > 0 ? 'Not ready yet' : 'Let go to fly there' : 'Aim at a roof or a wall', cx, cy + 58 * u, 15 * u, 700, me.seek.ok && me.kitCool <= 0 ? '#ffcf3f' : '#ffb3a6');
+      if (me.reloading > 0 && me.reloadFor && !gun.draw) { g.strokeStyle = 'rgba(8,11,12,.45)'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r + 13 * u, 0, TAU); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 13 * u, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reloading / me.reloadFor)); g.stroke(); }
     }
 
     /* Team battles: the score at the top, the flags, and who got whom. */

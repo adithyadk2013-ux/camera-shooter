@@ -17,7 +17,7 @@
   const COIN = 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2.600a7.400 7.400 0 1 1 0 14.800 7.400 7.400 0 0 1 0-14.800zM13.900 9.300l1.700-1.400A4.800 4.800 0 0 0 12 6.300c-3 0-5.200 2.500-5.200 5.700s2.200 5.700 5.200 5.700a4.800 4.800 0 0 0 3.600-1.600l-1.700-1.400a2.500 2.500 0 0 1-1.900.800c-1.700 0-2.900-1.400-2.900-3.500s1.200-3.500 2.900-3.500c.800 0 1.400.300 1.900.800z';
   /* An amount of money. */
   const CAMERA = 'M8.500 4 7 6.500H3.500A1.500 1.500 0 0 0 2 8v10.500A1.500 1.500 0 0 0 3.500 20h17a1.500 1.500 0 0 0 1.500-1.500V8a1.500 1.500 0 0 0-1.500-1.500H17L15.500 4zM12 8.500a4.700 4.700 0 1 1 0 9.400 4.700 4.700 0 0 1 0-9.400zm0 2.200a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z';
-  const cash = (n) => { const e = make('span', { className: 'cash' }, icon(COIN), n.toLocaleString('en')); e.setAttribute('aria-label', n.toLocaleString('en') + ' coins'); return e; };
+  const cash = CS.cash = (n) => { const e = make('span', { className: 'cash' }, icon(COIN), n.toLocaleString('en')); e.setAttribute('aria-label', n.toLocaleString('en') + ' coins'); return e; };
   const GEAR = {
     vest: 'M7 2h2.500c0 2 1 3.500 2.500 3.500S14.500 4 14.500 2H17l1 6.500 2 2V22H4V10.500l2-2zM11 9H8v5h3zm5 0h-3v5h3zm-5 7H8v3.500h3zm5 0h-3v3.500h3z',
     boots: 'M4 5h6l1.500 4 6.500 2.500c2 .8 3 2.200 3 4.500H3zM3 18h18v2.500H3zm8-7.500 1.200-1.400 2 .8-1.200 1.500z',
@@ -320,6 +320,8 @@
       if ((this.at === 'placing') !== (id === 'placing')) this.placing(id === 'placing');
       this.at = id;
       for (const s of document.querySelectorAll('#menu > .screen')) s.hidden = s.id !== id;
+      if (id !== 'look' && this.app.mirror) this.lookAway();
+      if (id === 'look') this.lookPage();
       if (id === 'arms') this.rack();
       if (id === 'awards') this.awards();
       if (id === 'road') this.roadPage();
@@ -355,6 +357,7 @@
 
     home() {
       const { set, pics } = this.app, bag = $('kitbag');
+      if (pics) this.app.markPics();
       bag.textContent = '';
       if (pics) for (const s of CS.SLOTS) bag.append(make('img', { src: pics[set.loadout[s.id]], alt: CS.WEAPONS[set.loadout[s.id]].name }));
       bag.append(make('span', { textContent: 'Change weapons' }));
@@ -381,7 +384,9 @@
       const { set, pics } = this.app, box = $('rack'), bench = $('tobench');
       $('torange').onclick = () => { this.app.sound.wake(); this.tap(); this.app.practise(); };
       bench.onclick = () => { this.app.sound.wake(); this.tap(); this.kindOf = 'part'; this.bench = set.loadout.primary; this.asking = null; this.open('shop'); };
+      $('tolook').onclick = () => { this.app.sound.wake(); this.tap(); this.toLook(); };
       const save = this.app.progress(), mine = CS.openGuns(save);
+      this.app.markPics();
       this.jackets();
       box.textContent = '';
       for (const s of CS.SLOTS) {
@@ -412,6 +417,14 @@
           }
           b.setAttribute('role', 'radio');
           b.dataset.v = id;
+          /* How well you know it: a dot for every level, and what is left until the next one. */
+          const m = CS.masterOf(save, id);
+          if (m) {
+            const e = make('em', {}, ...CS.MASTERY.slice(1).map((_, i) => make('i', { className: i < m.level ? 'on' : '' })), m.next ? `${m.at.toLocaleString('en')} / ${m.next.toLocaleString('en')}` : m.name);
+            e.style.setProperty('--mark', CS.markColour(m.level) || 'currentColor');
+            e.setAttribute('aria-label', `${m.name ? m.name + '. ' : ''}${m.at} enemies${m.next ? `, ${m.next} for ${CS.MASTERY[m.level + 1]}` : ''}`);
+            b.append(e);
+          }
           row.append(b);
         }
         const part = make('div', {}, make('h3', { textContent: s.name }), row);
@@ -421,11 +434,8 @@
       }
     }
     jackets() {
-      const box = $('jackets'), { set } = this.app, own = CS.owned(set);
-      box.textContent = '';
-      CS.JACKETS.forEach((c, i) => { if (!CS.looksOf(CS.owned(set)).includes(i)) return; const b = make('button'); b.style.background = c; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', 'Colour ' + (i + 1)); b.dataset.v = i; box.append(b); });
-      this.choice(box, () => String(set.look), (v) => { set.look = +v; this.app.save(); this.app.dress(); });
-      for (const [kind, row] of [['paint', 'paints'], ['edge', 'edges'], ['hat', 'hats']]) {
+      const { set } = this.app, own = CS.owned(set);
+      for (const [kind, row] of [['paint', 'paints'], ['edge', 'edges']]) {
         const all = $(row), mine = CS.GOODS.filter((g) => g.kind === kind && own.includes(g.id));
         all.textContent = '';
         all.parentNode.hidden = !mine.length;
@@ -435,14 +445,19 @@
     }
 
     /* ---------- the shop ---------- */
-    toShop(g) { this.kindOf = g.kind; this.asking = null; this.open('shop'); const e = $('good-' + g.id); if (e) e.scrollIntoView({ block: 'center' }); }
+    toShop(g) { this.kindOf = CS.shelfOf(g.kind); this.asking = null; this.open('shop'); const e = $('good-' + g.id); if (e) e.scrollIntoView({ block: 'center' }); }
     /* Pictures of paints and jackets are only made when somebody looks at them. */
-    picture(g) {
+    agePics() {
       const { app } = this, { pics } = app;
       /* Paint for blades is shown on the one you carry. */
       const blade = app.set.loadout.melee;
-      if (g.kind === 'edge' && pics.blade !== blade) { for (const id of Object.keys(CS.EDGES)) delete pics[id]; pics.blade = blade; }
-      if (g.kind === 'hat' && pics.coat !== app.set.look) { for (const h of CS.HAT_LIST) delete pics['h-' + h]; pics.coat = app.set.look; }
+      if (pics.blade !== blade) { for (const id of Object.keys(CS.EDGES)) delete pics[id]; pics.blade = blade; }
+      if (pics.coat !== app.set.look) { for (const h of CS.HAT_LIST) delete pics['h-' + h]; pics.coat = app.set.look; }
+      if (pics.wearer !== app.set.look) { for (const h of CS.PACK_LIST) delete pics[h]; pics.wearer = app.set.look; }
+      return blade;
+    }
+    picture(g) {
+      const { app } = this, { pics } = app, blade = this.agePics();
       if (pics[g.id]) return pics[g.id];
       if (g.kind === 'emote') this.emotePics([g]);
       if (g.kind === 'win') this.winPics([g]);
@@ -450,8 +465,18 @@
       if (g.kind === 'jacket') pics[g.id] = CS.takeLooks(app.renderer, [g.look])[g.look];
       if (g.kind === 'edge') pics[g.id] = CS.takePictures(app.renderer, [blade], '', {}, g.id)[blade];
       if (g.kind === 'hat') pics[g.id] = CS.takeHats(app.renderer, [g.id], app.set.look)[g.id];
+      if (g.kind === 'suit') pics[g.id] = CS.takeDress(app.renderer, [{ id: g.id, part: 'suit', look: g.look }])[g.id];
+      if (g.kind === 'pack') pics[g.id] = CS.takeDress(app.renderer, [{ id: g.id, part: 'pack', look: app.set.look, pack: g.id }])[g.id];
       app.fit();
       return pics[g.id];
+    }
+    /* On a long page: only when you scroll to it. */
+    pictureLater(g) {
+      const pic = make('img', { alt: '' });
+      if (this.app.pics[g.id] || !window.IntersectionObserver) { pic.src = this.picture(g); return pic; }
+      this.later = this.later || new IntersectionObserver((all) => { for (const { target, isIntersecting } of all) if (isIntersecting) { this.later.unobserve(target); if (target.isConnected) target.src = this.picture(target.good); } }, { rootMargin: '120px' });
+      pic.good = g; this.later.observe(pic);
+      return pic;
     }
     shop() {
       const { app } = this, { set } = app, box = $('goods'), coins = app.coins;
@@ -459,19 +484,24 @@
       $('codeform').hidden = this.kindOf !== 'today' || !app.account.on;
       if (this.kindOf !== 'today') $('codenote').textContent = '';
       $('shopcoins').replaceChildren(cash(coins));
-      $('shopnote').textContent = { gun: 'A gun you buy is yours in every game mode.', blade: 'A blade you buy is yours in every game mode.', gadget: 'Gadgets work in waves. Duels always use grenades.', gear: 'Gear is always on once you own it. It works in waves, never in duels.', paint: 'One paint covers every gun you carry.', jacket: 'Everybody you play with sees your jacket.', edge: 'One paint covers every blade you carry, and the streak of a swing takes its colour.', hat: 'Everybody you play with sees your hat, and you see it yourself when you show an emote.', win: 'It shows whenever you beat somebody, and your friends see it too. Tap a picture to watch it.', emote: `Tap a picture to see it move. ${app.input && !app.input.isTouch ? `Press ${app.input.label('emote')}` : 'Tap the smile'} while you play to show one.`, part: 'Choose a gun, then what goes on it. Extra damage counts in waves only, so duels and team battles stay fair.' }[this.kindOf];
+      $('shopnote').textContent = { gun: 'A gun you buy is yours in every game mode.', blade: 'A blade you buy is yours in every game mode.', gadget: 'Gadgets work in waves. Duels always use grenades.', gear: 'Gear is always on once you own it. It works in waves, never in duels.', paints: 'One paint covers every gun you carry, and one covers every blade.', clothes: 'Everybody you play with sees what you wear. Under Weapons, My look shows you from all sides.', win: 'It shows whenever you beat somebody, and your friends see it too. Tap a picture to watch it.', emote: `Tap a picture to see it move. ${app.input && !app.input.isTouch ? `Press ${app.input.label('emote')}` : 'Tap the smile'} while you play to show one.`, part: 'Choose a gun, then what goes on it. Extra damage counts in waves only, so duels and team battles stay fair.' }[this.kindOf];
       box.textContent = '';
       $('bench').hidden = this.kindOf !== 'part';
       if (this.kindOf === 'part') { this.parts(box, coins); return; }
       if (this.kindOf === 'today') { $('shopnote').textContent = this.today(box, cash); return; }
       if (this.kindOf === 'emote') { this.emotes(box); return; }
       /* Some paints and jackets are only for sale on some days. */
-      for (const g of CS.GOODS.filter((q) => q.kind === this.kindOf && (CS.owned(set).includes(q.id) || CS.offerOf(q).open))) box.append(this.card(g));
+      this.agePics();
+      for (const [kind, name] of CS.RACKS[this.kindOf] || [[this.kindOf]]) {
+        const all = CS.GOODS.filter((q) => q.kind === kind && (CS.owned(set).includes(q.id) || CS.offerOf(q).open));
+        if (name && all.length) box.append(make('li', { className: 'group' }, make('h3', { textContent: name })));
+        box.append(...all.map((g) => this.card(g)));
+      }
     }
     /* One thing in the shop. */
     card(g, day = CS.today()) {
       const { app } = this, { set } = app, coins = app.coins, { cut, price } = CS.offerOf(g, day), tier = CS.TIERS[g.tier], emote = g.kind === 'emote', worn = CS.WORN.includes(g.kind), film = emote || g.kind === 'win';
-      const w = CS.WEAPONS[g.id], own = CS.owned(set).includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.kind === 'jacket' ? set.look === g.look : worn ? set[g.kind] === g.id : true, short = price - coins;
+      const w = CS.WEAPONS[g.id], own = CS.owned(set).includes(g.id), on = w ? set.loadout[w.slot] === g.id : g.kind === 'paint' ? set.paint === g.id : g.look !== undefined ? set.look === g.look : worn ? set[g.kind] === g.id : true, short = price - coins;
       const go = make('button', { className: own ? '' : short > 0 ? 'short' : 'main' });
       if (own) { go.textContent = emote ? 'Yours' : g.kind === 'gear' ? 'Yours, always on' : on ? (g.kind === 'win' ? 'Switch off' : g.kind === 'paint' || worn ? 'Take off' : w ? 'You carry it' : 'Wearing it') : w || g.kind === 'win' ? 'Use it' : 'Put it on'; go.disabled = emote || g.kind === 'gear' || (on && g.kind !== 'paint' && !worn); }
       else if (this.asking === g.id) go.append(short > 0 ? `You need ${short.toLocaleString('en')} more` : 'Tap again to buy');
@@ -485,9 +515,10 @@
         this.shop();
         const again = $('good-' + g.id); if (again) again.lastElementChild.focus({ preventScroll: true });
       });
-      const art = film ? this.emoteArt(g) : w || ['paint', 'jacket', 'edge', 'hat'].includes(g.kind) ? make('img', { src: this.picture(g), alt: '' }) : make('i', {}, icon(GEAR[g.id]));
+      const art = film ? this.emoteArt(g) : w || CS.shelfOf(g.kind) !== g.kind ? this.pictureLater(g) : make('i', {}, icon(GEAR[g.id]));
       const card = make('li', { id: 'good-' + g.id, className: (own ? 'own' : '') + (tier ? ' tiered' : '') }, art, make('b', { textContent: CS.goodName(g) }), make('span', { textContent: w ? w.blurb : tier ? `${g.season ? 'Only until the party ends' : tier.name + (emote ? ' emote' : '')}` : g.season ? 'Only until the party ends' : g.text || '' }, ...(cut && !own ? [make('s', { textContent: `Usually ${g.price.toLocaleString('en')}` })] : [])), go);
       if (w && !own) { const t = make('button', { className: 'try', textContent: 'Try it' }); t.setAttribute('aria-label', `Try the ${w.name} at the practice range`); t.addEventListener('click', () => { app.sound.wake(); this.tap(); app.practise(g.id); }); card.insertBefore(t, go); }
+      if (!own && ['jacket', 'suit', 'hat', 'pack'].includes(g.kind)) { const t = make('button', { className: 'try', textContent: 'Try it on' }); t.setAttribute('aria-label', `Try on: ${CS.goodName(g)}`); t.addEventListener('click', () => { app.sound.wake(); this.tap(); this.toLook(g); }); card.insertBefore(t, go); }
       if (tier) card.style.setProperty('--tier', tier.color);
       if (cut && !own) card.prepend(make('strong', { textContent: `${CS.CUTS[cut]}% off` }));
       return card;

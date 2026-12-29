@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '3.4.0';
+  CS.VERSION = '3.5.0';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -78,6 +78,10 @@
     daggers: { slot: 'melee', earn: true, vs: 0.75, name: 'Daggers', dmg: 64, rate: 0.26, reach: 2.5, arc: 0.8, hops: 1, assist: 0, kick: 0, shake: 0.07, blurb: 'Jump again in mid air' },
     /* What a zombie has in Infection. Nobody can choose it. */
     claws: { slot: 'melee', hidden: true, name: 'Claws', dmg: 52, rate: 0.55, reach: 2.4, arc: 0.95, swift: 1.2, assist: 0, kick: 0, shake: 0.12, blurb: 'Catch them all' },
+    /* These came with version 3.5: see reach.js.
+       draw   seconds until the string is all the way back. The further, the harder it hits */
+    bow: { slot: 'primary', shop: true, vs: 0.62, name: 'Bow', dmg: 250, draw: 0.62, rate: 0.22, mag: 1, spare: 45, reload: 0.42, spread: 0.0015, wild: 0.05, zoom: 1.6, pierce: 2, bloom: 0, assist: 0.034, kick: 0.012, shake: 0.12, blurb: 'Hold to pull the string, let go to shoot' },
+    hook: { slot: 'utility', shop: true, name: 'Grappling hook', short: 'Hook', rate: 2.6, count: Infinity, max: Infinity, pulls: true, blurb: 'Pulls you up onto roofs, again and again' },
   };
   CS.WEAPON_IDS = Object.keys(CS.WEAPONS); /* Their order travels between phones, so only add at the end. */
   CS.EARNED = CS.WEAPON_IDS.filter((id) => CS.WEAPONS[id].earn);
@@ -117,10 +121,10 @@
   /* Where the two of you stand when a round starts. A bot takes the last one. */
   CS.DUEL_SPOTS = [{ x: 1.6, z: 7.6, yaw: 0 }, { x: -1.6, z: -9.2, yaw: Math.PI }, { x: -1.2, z: -9.4, yaw: 0 }];
   CS.SLOTS = [
-    { id: 'primary', name: 'Primary', picks: ['rifle', 'shotgun', 'sniper', 'crossbow', 'lmg', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx'] },
+    { id: 'primary', name: 'Primary', picks: ['rifle', 'shotgun', 'sniper', 'bow', 'crossbow', 'lmg', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx'] },
     { id: 'secondary', name: 'Secondary', picks: ['pistol', 'revolver', 'uzi', 'raygun', 'gold', 'twin', 'flare'] },
     { id: 'melee', name: 'Melee', picks: ['katana', 'knife', 'daggers', 'bat', 'axe', 'hammer', 'saber'] },
-    { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield'] },
+    { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield', 'hook'] },
   ];
 
   /* ---------- emotes and signals ----------

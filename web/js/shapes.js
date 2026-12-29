@@ -133,7 +133,7 @@
           slope *= 1.0 - 0.6 * lie;`;
   CS.surface = function ({ scale = 1.6, rim = 0, bump = 1, material = {}, ground = '', snow = false } = {}) {
     const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...material });
-    const own = { uFlash: { value: 0 }, uGone: { value: 0 }, uRim: { value: new T.Color(rim) }, uScale: { value: scale }, uBump: { value: bump }, uGlow: { value: 1 }, uIce: { value: 0 } };
+    const own = { uFlash: { value: 0 }, uGone: { value: 0 }, uRim: { value: new T.Color(rim) }, uScale: { value: scale }, uBump: { value: bump }, uGlow: { value: 1 }, uIce: { value: 0 }, uMark: { value: 0 }, uSweep: { value: 0 } };
     m.userData.own = own;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared, own);
@@ -154,7 +154,7 @@
         .replace('#include <common>', `#include <common>
           #define HAS_DETAIL
           uniform sampler2D uDetail;
-          uniform float uTime, uWet, uLamp, uFlash, uGone, uScale, uBump, uGlow, uIce;
+          uniform float uTime, uWet, uLamp, uFlash, uGone, uScale, uBump, uGlow, uIce, uMark, uSweep;
           uniform vec3 uRim;
           varying vec4 vSurf;
           varying vec3 vRest;

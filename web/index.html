@@ -118,12 +118,20 @@
   </section>
 
   <section id="arms" class="screen sheet" hidden>
-    <header><h2>Weapons</h2><button id="torange">Practice</button><button id="tobench">Upgrade</button><button class="back">Done</button></header>
+    <header><h2>Weapons</h2><button id="tolook">My look</button><button id="torange">Practice</button><button id="tobench">Upgrade</button><button class="back">Done</button></header>
+    <p class="note">Beat enemies with a weapon and it gets a new look: bronze, silver, gold, glowing, legend.</p>
     <div id="rack"></div>
-    <div class="field"><span>Jacket colour</span><div id="jackets" role="radiogroup" aria-label="Jacket colour"></div></div>
     <div class="field"><span>Weapon paint</span><div class="pick" id="paints" role="radiogroup" aria-label="Weapon paint"></div></div>
     <div class="field"><span>Blade paint</span><div class="pick" id="edges" role="radiogroup" aria-label="Blade paint"></div></div>
-    <div class="field"><span>Hat</span><div class="pick" id="hats" role="radiogroup" aria-label="Hat"></div></div>
+  </section>
+
+  <section id="look" class="screen" hidden>
+    <div id="lookstage" tabindex="0" role="img" aria-label="Your character. Drag to turn, tap to see a move."><p id="lookhint">Drag to turn. Tap to see a move.</p><div id="lookbar" aria-live="polite"></div></div>
+    <div id="lookside">
+      <header><h2>My look</h2><b id="lookcoins"></b><button class="back">Done</button></header>
+      <div class="pick tabs" id="looktabs" role="radiogroup" aria-label="What to change"></div>
+      <div id="lookgrid" role="radiogroup" aria-label="What to wear"></div>
+    </div>
   </section>
 
   <section id="duel" class="screen sheet small" hidden>
@@ -432,6 +440,7 @@
 <script src="js/lands.js"></script>
 <script src="js/progress.js"></script>
 <script src="js/rules.js"></script>
+<script src="js/reach.js"></script>
 <script src="js/teams.js"></script>
 <script src="js/last.js"></script>
 <script src="js/hide.js"></script>
@@ -441,8 +450,10 @@
 <script src="js/plans.js"></script>
 <script src="js/shapes.js"></script>
 <script src="js/models.js"></script>
+<script src="js/suits.js"></script>
 <script src="js/emotes.js"></script>
 <script src="js/wear.js"></script>
+<script src="js/packs.js"></script>
 <script src="js/bosses.js"></script>
 <script src="js/bosses2.js"></script>
 <script src="js/props.js"></script>
@@ -490,11 +501,14 @@
 <script src="js/maker.js"></script>
 <script src="js/modes.js"></script>
 <script src="js/menu.js"></script>
+<script src="js/mirror.js"></script>
 <script src="js/wheel.js"></script>
 <script src="js/party.js"></script>
 <script src="js/party2.js"></script>
 <script src="js/wild.js"></script>
 <script src="js/held.js"></script>
+<script src="js/bow.js"></script>
+<script src="js/mark.js"></script>
 <script src="js/secrets.js"></script>
 <script src="js/finds.js"></script>
 <script src="js/build.js"></script>

@@ -462,8 +462,8 @@
   CS.forge = { plain, KEEN, BUILD, KIT, SWINGS, TIME, fist, arm, rightHand, leftUnder, grip, guard, pipe, GUNMETAL, BLACK, POLY, WOOD, TAPE, BRASS, SILVER };
 
   /* A picture of each weapon for the menus, taken with the real models. */
-  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS.filter((id) => !CS.WEAPONS[id].hidden), paint = '', parts = {}, edge = '') {
-    const W = 520, H = 230, out = {}, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.05, 30), stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c', ground: edge ? (CS.EDGES[edge] || {}).look || '' : CS.PAINTS[paint] || '' });
+  CS.takePictures = function (renderer, ids = CS.WEAPON_IDS.filter((id) => !CS.WEAPONS[id].hidden), paint = '', parts = {}, edge = '', marks = {}) {
+    const W = 520, H = 230, out = {}, scene = new T.Scene(), cam = new T.PerspectiveCamera(20, W / H, 0.05, 30), stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c', ground: (edge ? (CS.EDGES[edge] || {}).look || '' : CS.PAINTS[paint] || '') + CS.MARKED });
     const key = new T.DirectionalLight('#fff4e2', 3.4), back = new T.DirectionalLight('#cfe2ea', 1.7), paper = document.createElement('canvas'), g = paper.getContext('2d');
     key.position.set(-2, 3, 2.4); back.position.set(2.5, 1, -3);
     scene.add(key, back, new T.HemisphereLight('#f4f6f2', '#8b8f88', 1.9));
@@ -471,22 +471,22 @@
     renderer.setPixelRatio(1);
     renderer.setSize(W, H, false);
     for (const id of ids) {
-      bare = true;
+      bare = true; stuff.userData.own.uMark.value = marks[id] || 0;
       const kit = KIT[id], b = edge ? keen(edge, kit || BUILD[id]) : coat(paint, kit || BUILD[id]), root = new T.Group(), more = kit || !parts[id] ? null : addParts(id, b, parts[id]);
       bare = false;
       if (more) root.add(new T.Mesh(more.geometry(), stuff));
-      for (const part of kit ? ['item'] : ['body', 'mag', 'slide']) if (b[part] && b[part].geometry) { const m = new T.Mesh(b[part].geometry(), stuff); if (part === 'mag' && parts[id] && parts[id].mag && LONGER.includes(id)) m.scale.y = 1 + 0.24 * parts[id].mag; if (part === 'slide' && b.drum) m.position.set(...b.drum); root.add(m); }
+      for (const part of kit ? ['item'] : ['body', 'mag', 'slide']) if (b[part] && b[part].geometry) { const m = new T.Mesh(b[part].geometry(), stuff); if (part === 'mag' && parts[id] && parts[id].mag && LONGER.includes(id)) m.scale.y = 1 + 0.24 * parts[id].mag; if (id === 'bow' && part === 'mag') { m.scale.z = 0.6; m.position.z = 0.047; } if (part === 'slide' && b.drum) m.position.set(...b.drum); root.add(m); }
       /* Two of a kind lie next to each other. */
       if (b.pair) { const m = new T.Mesh(b.body.geometry(), stuff); m.position.set(0.075, -0.055, -0.02); m.rotation.z = -0.34; root.add(m); }
       const turn = new T.Group();
       turn.add(root);
-      root.rotation.y = kit ? 0.5 : edge ? { katana: 1.2, knife: 1.1, axe: 1.1, daggers: 1.1 }[id] || 0.3 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : 0.2);
+      root.rotation.y = kit ? 0.5 : edge ? { katana: 1.2, knife: 1.1, axe: 1.1, daggers: 1.1 }[id] || 0.3 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : id === 'bow' ? 0.7 : 0.2);
       if (id === 'crossbow') root.rotation.x = 0.35;
-      turn.rotation.z = kit ? (/medkit|shield/.test(id) ? -0.9 : -0.2) : b.melee ? 1.4 : 0.06;
+      turn.rotation.z = id === 'bow' ? 1.2 : kit ? (/medkit|shield/.test(id) ? -0.9 : -0.2) : b.melee ? 1.4 : 0.06;
       scene.add(turn);
       turn.updateMatrixWorld(true);
       const box = new T.Box3().setFromObject(turn), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
-      const far = Math.max(size.x / (W / H), size.y) / (2 * Math.tan((10 * Math.PI) / 180)) * 0.98 + size.z * (id === 'crossbow' ? 0.05 : 0.35);
+      const far = Math.max(size.x / (W / H), size.y) / (2 * Math.tan((10 * Math.PI) / 180)) * 0.98 + size.z * (id === 'crossbow' || id === 'bow' ? 0.05 : 0.35);
       cam.position.set(mid.x, mid.y, mid.z + far);
       cam.lookAt(mid);
       renderer.clear();
@@ -516,8 +516,10 @@
       this.scene.add(this.hemi, this.sun, this.sun.target, this.pop);
       this.root = new T.Group();
       this.scene.add(this.root);
-      this.stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f', ground: CS.PAINTS[this.paint] || '' });
-      this.keen = this.edge ? CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f', ground: CS.EDGES[this.edge].look }) : this.stuff;
+      this.stuff = CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f', ground: (CS.PAINTS[this.paint] || '') + CS.MARKED });
+      /* Utilities and loose arms stay plain. */
+      this.plain = CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f' });
+      this.keen = this.edge ? CS.surface({ scale: 5.5, bump: 0.3, rim: '#0e0f0f', ground: CS.EDGES[this.edge].look + CS.MARKED }) : this.stuff;
       this.guns = {};
       this.flashTex = CS.drawTexture(128, 128, (g) => {
         const r = CS.random(4), q = g.createRadialGradient(64, 64, 0, 64, 64, 50);
@@ -530,7 +532,7 @@
       this.flash.visible = false;
       this.root.add(this.flash);
       /* Two loose forearms for swings and throws: they always lead back to your shoulders. */
-      this.limbs = [0, 1].map(() => { const k = new CS.Sculpt(); arm(k, [0, 0, 0], [0, 0, 0.42]); const m = new T.Mesh(k.geometry(), this.stuff); m.frustumCulled = false; m.visible = false; this.scene.add(m); return m; });
+      this.limbs = [0, 1].map(() => { const k = new CS.Sculpt(); arm(k, [0, 0, 0], [0, 0, 0.42]); const m = new T.Mesh(k.geometry(), this.plain); m.frustumCulled = false; m.visible = false; this.scene.add(m); return m; });
       this.trail = this.makeTrail();
       this.scene.add(this.trail.mesh);
       this.kits = {};
@@ -575,7 +577,7 @@
     kit(id) {
       if (this.kits[id]) return this.kits[id];
       const b = KIT[id](), root = new T.Group();
-      const item = new T.Mesh(b.item.geometry(), this.stuff), hand = new T.Mesh(b.hand.geometry(), this.stuff);
+      const item = new T.Mesh(b.item.geometry(), this.plain), hand = new T.Mesh(b.hand.geometry(), this.plain);
       item.frustumCulled = hand.frustumCulled = false;
       root.add(item, hand);
       root.visible = false;
@@ -888,6 +890,6 @@
       if (fx && fx.boom > 0) { this.hemi.intensity += fx.boom * 1.5 * k; }
     }
 
-    dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.stuff.dispose(); this.keen.dispose(); this.flashTex.dispose(); }
+    dispose() { this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); this.stuff.dispose(); this.keen.dispose(); this.plain.dispose(); this.flashTex.dispose(); }
   };
 })();

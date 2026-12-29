@@ -536,6 +536,8 @@
     /* Before you throw: white dashes fly along the way it will go, and a white shadow lies where it lands.
        show: { path, at, radius }. small: only a marker on the ground, for while you aim a gun.          */
     aimAt(show, small) {
+      /* A hook that would hold on to nothing. */
+      if (!show) { this.keepSpot = 0; return; }
       const m = this.spot || (this.spot = this.makeSpot()), [x, y, z] = show.at, far = Math.hypot(x - this.eye.x, z - this.eye.z);
       m.visible = true;
       m.position.set(x, y + 0.03 + far * 0.002, z);

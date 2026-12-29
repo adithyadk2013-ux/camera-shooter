@@ -29,6 +29,7 @@
     bots: ['Rook', 'Echo', 'Pike', 'Juno', 'Moss', 'Wren', 'Finch', 'Dash'],
     /* Some of the bots wear a hat. */
     hats: ['h-cap', '', 'h-cowboy', 'h-ears', '', 'h-beanie', 'h-party', 'h-duck'],
+    packs: ['', 'k-guitar', '', 'k-school', 'k-teddy', '', '', 'k-shell'],
     /* Your side always looks blue to you and the others red. */
     ours: 4, theirs: 6, zed: 14,
     /* When everybody fights for themselves, everybody has a jacket of their own. */
@@ -90,7 +91,7 @@
       /* Infection: who was the first, and who was caught last. The winner is a place, or -1. */
       this.first = this.lastLeft = this.winner = -1;
       this.flags = kind === 'flag' ? [0, 1].map((side) => ({ side, at: 'home', by: -1, x: this.spots[side].flag.x, y: 0, z: this.spots[side].flag.z, t: 0 })) : [];
-      this.seats = Array.from({ length: size * 2 }, (_, n) => ({ n, side: T.alone(kind) ? n : this.party || n < size ? 0 : 1, who: 'bot', name: T.bots[n], hat: T.hats[n], f: null, body: null, back: 0, kills: 0, downs: 0 }));
+      this.seats = Array.from({ length: size * 2 }, (_, n) => ({ n, side: T.alone(kind) ? n : this.party || n < size ? 0 : 1, who: 'bot', name: T.bots[n], hat: T.hats[n], pack: T.packs[n], f: null, body: null, back: 0, kills: 0, downs: 0 }));
       if (kind === 'last') this.setZone();
       if (kind === 'hide') this.setThings();
       if (kind === 'lava') this.setLava();
@@ -101,8 +102,8 @@
     sitDown(n) {
       const me = this.me, old = this.mySeat, seat = this.seats[n];
       for (const s of this.seats) this.leaveSeat(s);
-      if (old) { old.who = 'bot'; old.name = T.bots[old.n]; old.hat = T.hats[old.n]; }
-      Object.assign(seat, { who: me.id, name: me.name, hat: '', down: false, kills: 0, downs: 0 });
+      if (old) { old.who = 'bot'; old.name = T.bots[old.n]; old.hat = T.hats[old.n]; old.pack = T.packs[old.n]; }
+      Object.assign(seat, { who: me.id, name: me.name, hat: '', pack: '', down: false, kills: 0, downs: 0 });
       this.side = me.side = seat.side;
       me.refill(this.startOf(seat));
       me.safe = T.safe;
@@ -152,7 +153,7 @@
     giveSeat(s, who, name) {
       if (s.who === who) { if (who !== 'bot') this.rename(s, name); return; }
       this.leaveSeat(s);
-      Object.assign(s, { who, name: who === 'bot' ? T.bots[s.n] : name, hat: who === 'bot' ? T.hats[s.n] : '', back: 1, kills: 0, downs: 0 });
+      Object.assign(s, { who, name: who === 'bot' ? T.bots[s.n] : name, hat: who === 'bot' ? T.hats[s.n] : '', pack: who === 'bot' ? T.packs[s.n] : '', back: 1, kills: 0, downs: 0 });
       if (this.host) this.dropFlag(s.n);
     },
     rename(s, name) { if (s.name === name) return; s.name = name; if (s.f) s.f.name = name; if (s.body) s.body.name = name; },
@@ -188,7 +189,7 @@
       return f;
     },
     /* Friends are drawn as players. */
-    mirror(s) { const { f, body: b } = s; if (b) Object.assign(b, { x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, pitch: f.pitch || 0, hp: Math.max(0, f.hp), maxHp: f.max, alive: !f.dead, low: f.low || 0, guard: f.guard, name: s.name, hat: s.hat, thing: f.thing, rot: f.rot }); },
+    mirror(s) { const { f, body: b } = s; if (b) Object.assign(b, { x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, pitch: f.pitch || 0, hp: Math.max(0, f.hp), maxHp: f.max, alive: !f.dead, low: f.low || 0, guard: f.guard, name: s.name, hat: s.hat, pack: s.pack, thing: f.thing, rot: f.rot }); },
     /* What another phone says about somebody. q: { x, y, z, yaw (as a fighter), pitch, hp, max, alive, low, guard } */
     show(s, q) {
       if (!q.alive) { if (s.f && !s.f.dead) this.kill(s.f, { told: true }); return; }

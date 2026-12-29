@@ -108,7 +108,7 @@
   const shapes = {}, shape = (id, part) => shapes[id + part] || (shapes[id + part] = (() => { const k = new CS.Sculpt(); CS.HATS[id][part](k); return k.p.length ? k.geometry() : null; })());
   /* Put a hat on somebody, or take it off with ''. A space suit has a big helmet, and a zombie wears none. */
   CS.Body.prototype.wear = function (id = '', look = 0) {
-    const jacket = look % CS.BARE, want = id && this.kind === 'human' && jacket !== CS.TEAM.zed ? id : '', big = jacket === 12;
+    const jacket = look % CS.BARE, want = id && this.kind === 'human' && jacket !== CS.TEAM.zed ? id : '', suit = CS.SUITS && CS.SUITS[jacket], big = jacket === 12 ? 12 : suit ? jacket : 0;
     if ((this.hat ? this.hat.id : '') === want && (!want || this.hat.big === big)) return;
     if (this.hat) { this.hat.root.parent.remove(this.hat.root); this.hat.stuff.dispose(); this.hat = null; }
     const def = CS.HATS[want.slice(2)];
@@ -124,7 +124,8 @@
       if (part === 'spin') { m.position.set(...def.at); hat.turning = m; m.onBeforeRender = () => { const t = performance.now() / 1000; m.rotation.y = (t * def.turn) % TAU; if (def.float) m.position.y = def.at[1] + Math.sin(t * 2.1) * def.float; }; }
       root.add(m);
     }
-    if (big) { root.scale.setScalar(1.3); root.position.set(0, -0.045, 0.012); }
+    if (big === 12) { root.scale.setScalar(1.3); root.position.set(0, -0.045, 0.012); }
+    else if (big && suit.hat) { root.scale.setScalar(suit.hat.scale || 1); root.position.set(...suit.hat.at); }
     this.bones.head.add(root);
   };
   const away = CS.Body.prototype.dispose;

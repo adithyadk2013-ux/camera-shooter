@@ -10,6 +10,8 @@
   const squat = (q, v) => { q.legL -= v; q.legR -= v; q.shinL += v * 1.9; q.shinR += v * 1.9; };
 
   const MOVES = {
+    /* Just standing there and breathing: not an emote but how you look at yourself in "My look". */
+    stand(q, t) { const b = sin(t * 1.7); q.bend = 0.01 + b * 0.012; q.twist = sin(t * 0.6) * 0.05; q.tilt = sin(t * 0.45) * 0.02; q.nod = 0.02 - b * 0.01; q.look = sin(t * 0.52) * 0.16; q.aL = 0.05 + b * 0.02; q.aR = 0.02 - b * 0.02; q.oL = 0.24; q.oR = -0.24; q.fL = -0.3; q.fR = -0.34; q.outL = 0.09; q.outR = -0.09; },
     wave(q, t) { q.aR = -2.75; q.oR = -0.42 - sin(t * 9) * 0.32; q.fR = -0.35; q.tilt = 0.05; q.nod = -0.08; q.look = 0.1; },
     clap(q, t) { const c = hop(t * 2.6); q.aL = q.aR = -1.25; q.fL = q.fR = -0.75; q.oL = -0.1 + c * 0.45; q.oR = 0.1 - c * 0.45; q.zL = -0.5 + c * 0.2; q.zR = 0.5 - c * 0.2; q.nod = sin(t * 8) * 0.06; },
     thumbs(q, t) { q.aR = -1.35 + sin(t * 5) * 0.05; q.oR = -0.12; q.fR = -0.45; q.nod = max(0, sin(t * 6)) * 0.22; q.tilt = 0.06; },
@@ -48,8 +50,8 @@
   CS.EMOTE_SOUND = { clap: ['clap', 0.385], cheer: ['award', 0], bounce: ['tune1', 2.4], chicken: ['cluck', 0.9], robot: ['tune3', 2.4], twirl: ['whirl', 0], flip: ['hop', 0], moonwalk: ['tune2', 2.4], groove: ['tune2', 2.4], headspin: ['tune1', 2.4], sparks: ['pop', 0.42], float: ['hymn', 3], strong: ['grunt', 1.05], salute: ['clunk', 0], thumbs: ['take', 0], point: ['take', 0], facepalm: ['clap', 0], laugh: ['laugh', 1.45], dab: ['tune1', 2.4], guitar: ['riff', 2.4], pushups: ['grunt', 1.2], floss: ['tune3', 2.4], kick: ['swish', 0], cartwheel: ['hop', 1.4], kicks: ['tune1', 2.4], rat: ['squeaks', 1.92], hearts: ['hymn', 3], thunder: ['charge', 1.1] };
 
   /* The body for this emote, t seconds after it began. */
-  CS.act = (id, t) => { const q = { ...REST }, e = CS.EMOTES.find((x) => x.id === id); if (MOVES[id]) MOVES[id](q, min(t, e.time)); return q; };
-  CS.actTime = (id) => (CS.EMOTES.find((x) => x.id === id) || { time: 0 }).time;
+  CS.act = (id, t) => { const q = { ...REST }, e = CS.EMOTES.find((x) => x.id === id); if (MOVES[id]) MOVES[id](q, e ? min(t, e.time) : t); return q; };
+  CS.actTime = (id) => id === 'stand' ? 1e9 : (CS.EMOTES.find((x) => x.id === id) || { time: 0 }).time;
 
   /* Puts a body into that pose. In and out are soft. was: the pose it had before, from pose() itself. */
   const NAMES = ['legL', 'legR', 'shinL', 'shinR', 'spine', 'head', 'armL', 'armR', 'foreL', 'foreR'], X = {};

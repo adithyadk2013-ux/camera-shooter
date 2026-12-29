@@ -273,7 +273,9 @@
     /* What you look like once you are a zombie yourself. Never for sale. */
     '#7f9a3c',
     /* From the shop of the day: tiger, galaxy and rainbow. */
-    '#dd8424', '#2c2358', '#cf4f98'];
+    '#dd8424', '#2c2358', '#cf4f98',
+    /* The sleeves of the full outfits in suits.js: banana, ninja, pirate, skeleton, knight, robot, dinosaur, superhero. */
+    '#2b2a33', '#33363f', '#1f3f73', '#16171c', '#8f979d', '#dfe5e8', '#4fae3c', '#c61d2b'];
   const camo = (a, b, c) => (x, y, z) => { const n = Math.sin(x * 31 + y * 9) * Math.sin(y * 23 + 1.7) + Math.sin(z * 27 + y * 14); return { color: n > 0.45 ? a : n < -0.5 ? b : c }; };
   const STYLE = {
     8: { cloth: { paint: camo('#4a5530', '#2d3322', '#7d7a4e') }, legs: '#4f5636', cap: '#4a5233' },
@@ -298,9 +300,7 @@
       if (st.trim2) for (const d of [1, -1]) k.box(0.012, 0.3, 0.006, { at: [d * 0.12, 0.24, 0.146], color: st.trim2, glow: 2.4, bevel: 0.002 });
       k.loft([[0.06, 0.17, 0.134], [0.2, 0.186, 0.145], [0.33, 0.19, 0.146], [0.4, 0.16, 0.128]], { seg: 16, ...kit, square: 2.8 });
       for (let i = -1; i <= 1; i++) k.box(0.07, 0.1, 0.035, { at: [i * 0.085, 0.13, 0.15], ...kit, dim: 1.5 });
-      k.box(0.26, 0.34, 0.13, { at: [0, 0.27, -0.18], color: st.suit ? '#c9cdd0' : '#4a4a3a', rough: 0.9, bevel: 0.035 });
-      if (st.suit) for (const d of [1, -1]) k.can(0.045, 0.045, 0.36, { at: [d * 0.075, 0.3, -0.25], color: '#eef0f1', rough: 0.4, seg: 12 });
-      k.can(0.055, 0.055, 0.3, { at: [0, 0.46, -0.19], rot: [0, 0, Math.PI / 2], color: '#6b6448', rough: 0.95, seg: 10 });
+      /* The bag on the back is in packs.js. */
       k.loft([[0.45, 0.095, 0.095], [0.53, 0.085, 0.085]], { seg: 12, color: coat, dim: 0.7, rough: 0.95 });
     });
     on(k, rig, 'head', () => {
@@ -338,7 +338,7 @@
     deep: { eyes: [1.6, 0.9, 0.12], core: [0.12, 0.9, 1] }, mall: { eyes: [1.5, 0.25, 0.15], core: [0.2, 0.4, 1.4] }, school: { eyes: [0.4, 1.2, 0.5], core: [0.75, 0.3, 1.3] }, orbit: { eyes: [1.3, 0.3, 1.2], core: [1.3, 0.3, 0.9] },
   };
   const MAKE = {
-    zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: (n) => (n ? CS.BIG[CS.PLACES[n]]() : heavy(0, true)), drone: (n) => drone(n % 3), human: (n) => (n % CS.BARE === CS.TEAM.zed ? CS.CREW.caught() : human(n % CS.BARE, n >= CS.BARE)),
+    zombie: (n) => zombie(n % 8), runner: (n) => runner(n % 3), brute: (n) => heavy(n % 4, false), boss: (n) => (n ? CS.BIG[CS.PLACES[n]]() : heavy(0, true)), drone: (n) => drone(n % 3), human: (n) => (n % CS.BARE === CS.TEAM.zed ? CS.CREW.caught() : CS.SUITS && CS.SUITS[n] ? CS.SUITS[n].make() : human(n)),
     spitter: (n) => CS.CREW.spitter(n), riot: (n) => CS.CREW.riot(n), leaper: (n) => CS.CREW.leaper(n), dummy: () => CS.CREW.dummy(),
     exploder: (n) => CS.CREW.exploder(n), ghost: (n) => CS.CREW.ghost(n), medic: (n) => CS.CREW.medic(n), splitter: (n) => CS.CREW.splitter(n), mini: (n) => CS.CREW.mini(n),
   };
@@ -360,7 +360,7 @@
     constructor(kind, look = 0) {
       this.kind = kind;
       this.rig = RIG[kind];
-      const geo = CS.buildModel(kind, look), mat = CS.surface({ scale: SCALE[kind], rim: RIM[kind], bump: kind === 'splitter' || kind === 'mini' ? 0.35 : 1.2 });
+      const geo = CS.buildModel(kind, look), mat = CS.surface({ scale: SCALE[kind], rim: RIM[kind], bump: kind === 'splitter' || kind === 'mini' ? 0.35 : kind === 'human' && CS.SUITS && CS.SUITS[look % CS.BARE] ? CS.SUITS[look % CS.BARE].bump : 1.2 });
       /* You look through this one. */
       if (kind === 'ghost') mat.transparent = true;
       const mesh = (this.mesh = new T.SkinnedMesh(geo, mat)), made = {}, list = [];

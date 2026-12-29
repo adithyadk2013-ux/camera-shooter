@@ -2,7 +2,9 @@
    The models are the ones from guns.js and arsenal.js without the gloves, each made into a single piece the first time somebody shows up with it. */
 (function () {
   const CS = window.CS, T = window.THREE, made = new Map(), queue = [];
-  let stuff = null, busy = false;
+  let busy = false;
+  /* One surface for each level of mastery, see mark.js. */
+  const stuffs = [], stuffOf = (n) => stuffs[n] || (stuffs[n] = (() => { const m = CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c', ground: CS.MARKED }); m.userData.own.uMark.value = n; return m; })());
 
   /* Several pieces into one, so a weapon is a single draw. */
   function weld(list) {
@@ -39,17 +41,16 @@
   };
 
   /* Puts a weapon into the right hand, or takes it away: id is empty. */
-  CS.Body.prototype.hold = function (id, now) {
-    if (this.kind !== 'human' || this.has === id) return;
+  CS.Body.prototype.hold = function (id, now, mark = 0) {
+    if (this.kind !== 'human' || (this.has === id && this.hasMark === mark)) return;
     const m = id ? CS.heldModel(id, now) : null;
     if (id && !m) return;
-    this.has = id;
+    this.has = id; this.hasMark = mark;
     for (const g of this.held || []) g.parent.remove(g);
     this.held = [];
     if (!m || !m.geo) return;
-    stuff = stuff || CS.surface({ scale: 5.5, bump: 0.3, rim: '#2a2c2c' });
     for (const bone of m.pair ? ['foreR', 'foreL'] : ['foreR']) {
-      const mount = new T.Group(), mesh = new T.Mesh(m.geo, stuff);
+      const mount = new T.Group(), mesh = new T.Mesh(m.geo, stuffOf(mark));
       /* The forearm points where they look. A barrel lies along it, a blade stands up from the fist. */
       mount.position.set(bone === 'foreR' ? 0.02 : -0.02, -0.285, 0.015);
       mount.rotation.x = Math.PI / 2;
@@ -62,7 +63,7 @@
   const V = CS.View.prototype, { stageThings, borrow } = V;
   Object.assign(V, {
     /* Hands are empty while somebody dances, and once they are a zombie. */
-    arm(b, o, act) { const g = this.game, jacket = (o.look || 0) % CS.BARE; b.hold(act || jacket === CS.TEAM.zed || o.thing !== undefined ? '' : (g.party && g.kind !== 'last' ? o.gun || o.holds : o.holds || o.gun) || 'rifle'); },
+    arm(b, o, act) { const g = this.game, jacket = (o.look || 0) % CS.BARE; b.hold(act || jacket === CS.TEAM.zed || o.thing !== undefined ? '' : (g.party && g.kind !== 'last' ? o.gun || o.holds : o.holds || o.gun) || 'rifle', false, o.mark || 0); },
     borrow(kind, look) { const b = borrow.call(this, kind, look); if (kind === 'human') { b.big = b.skull = undefined; b.bones.head.scale.setScalar(1); for (const q of b.held || []) q.visible = true; } return b; },
     /* Whoever goes up in ashes takes it along. */
     stageThings(dt) { stageThings.call(this, dt); for (const d of this.dead) for (const q of d.body.held || []) q.visible = d.body.own.uGone.value < 0.2; },
