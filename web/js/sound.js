@@ -141,6 +141,8 @@
     fuse: [0.95, (o, n, r) => { let t = 0; for (let i = 0; i < 8; i++) { tone(o, r, { from: t, len: 0.05, a: 1150 + i * 110, shape: 26, vol: 0.9, kind: 'square' }); t += 0.2 - i * 0.021; } wind(o, r, { len: 0.93, a: 5200, b: 8200, low: 2600, shape: 0.6, vol: 0.4, rise: 0.4 }); }],
     /* A breath through a keyhole. */
     ghostly: [1.7, (o, n, r) => { voice(o, r, { base: 250, end: 170, len: 1.65, open: [560, 900], shut: [300, 640], growl: 0.05, air: 1.6, rough: 5 }); for (const f of [311, 466]) { let p = 0; for (let i = 0; i < n; i++) { const u = i / n; p += (TAU * (f + Math.sin(u * 22) * 9 - u * 40)) / r; o[i] += Math.sin(p) * 0.16 * Math.sin(u * Math.PI); } } }],
+    /* A drop of paint leaves the gun. */
+    blub: [0.2, (o, n, r) => { tone(o, r, { len: 0.16, a: 190, b: 640, bend: 20, shape: 24, vol: 1.1 }); tone(o, r, { from: 0.015, len: 0.1, a: 420, b: 900, bend: 26, shape: 38, vol: 0.4 }); wind(o, r, { len: 0.07, a: 2600, b: 700, low: 300, shape: 46, vol: 0.7 }); }],
     squelch: [0.4, (o, n, r) => { for (let i = 0; i < 5; i++) tone(o, r, { from: i * 0.05, len: 0.13, a: 420 - i * 45, b: 120, bend: 26, shape: 15, vol: 0.7, wob: 60, wobAt: 31 }); wind(o, r, { len: 0.3, a: 1300, b: 300, low: 140, shape: 11, vol: 1.3, rise: 0.01 }); }],
     /* A party popper, a rocket going up, the bang at the end of it, and little bells. */
     popper: [0.9, (o, n, r) => { wind(o, r, { len: 0.12, a: 7000, b: 900, low: 200, shape: 34, vol: 2 }); tone(o, r, { len: 0.1, a: 320, b: 90, bend: 30, shape: 30, vol: 1 }); for (let i = 0; i < 26; i++) wind(o, r, { from: 0.08 + Math.random() * 0.7, len: 0.025, a: 8000, low: 4200, shape: 130, vol: 0.22 }); }],

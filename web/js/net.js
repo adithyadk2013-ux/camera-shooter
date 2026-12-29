@@ -5,12 +5,12 @@
    Whatever arrives from other people is checked here before the game uses it.                     */
 (function () {
   const CS = window.CS, { clamp, damp, wrap } = CS;
-  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit', 'bomb', 'pie', 'meteor', 'gum', 'book'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
+  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice', 'snow', 'rock', 'paint'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit', 'bomb', 'pie', 'meteor', 'gum', 'book'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
   /* Which version of the game somebody has, as far as it matters to others: 27 knows the enemies and the modes of version 2.7. */
   const ERA = CS.ERA, STAND_IN = { spitter: ['zombie', 27], riot: ['zombie', 27], leaper: ['runner', 27], exploder: ['runner', 28], ghost: ['zombie', 28], medic: ['zombie', 28], splitter: ['zombie', 28], mini: ['runner', 28] };
   const stand = (kind, era) => (STAND_IN[kind] && era < STAND_IN[kind][1] ? STAND_IN[kind][0] : kind);
   /* Words that keep older apps out of what they do not know. Here they mean the usual thing. */
-  const ROOMS = { coop2: 'coop', rush: 'coop', base: 'coop', party: 'team', party2: 'team', party3: 'team' }, PLAYS = { rush: 'rush', base: 'base' };
+  const ROOMS = { coop2: 'coop', rush: 'coop', base: 'coop', party: 'team', party2: 'team', party3: 'team', party4: 'team' }, PLAYS = { rush: 'rush', base: 'base' };
   const BEAT = 1 / 12, QUIET = 4, GRACE = 5, KEEP = 2.5, GLIMPSE = 0.6;
   const num = (v, lo, hi, or = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, lo, hi) : or; };
   const int = (v, lo, hi, or = 0) => Math.round(num(v, lo, hi, or));
@@ -62,11 +62,11 @@
       }
       const host = this.host('team', gid);
       if (!host) return null;
-      const w = list(host.raw.w, 10), size = int(w[5], 2, 4, 2), kind = CS.TEAM.kinds[int(w[4], 0, CS.TEAM.kinds.length - 1)], seats = Array.from({ length: size * 2 }, () => null);
+      const w = list(host.raw.w, 11), size = int(w[5], 2, 4, 2), kind = CS.TEAM.kinds[int(w[4], 0, CS.TEAM.kinds.length - 1)], seats = Array.from({ length: size * 2 }, () => null);
       for (const p of this.people.values()) if (p.raw && p.raw.s === 'team' && p.raw.g === host.raw.g && this.time - p.seen < QUIET) { const n = int(p.raw.y, -1, 9, -1); if (n >= 0 && n < seats.length && !seats[n]) seats[n] = p.name; }
-      /* Last one standing: whoever is out leaves no place behind. */
-      if (CS.TEAM.once(kind)) list(host.raw.z, 8).forEach((k, n) => { if (int(k, 0, 9) && n < seats.length && !seats[n]) seats[n] = '-'; });
-      return { host, gid: host.raw.g, age: int(w[0], 0, 2) ? CS.TEAM.time[kind] - num(w[1] / 10, 0, 999) : 0, points: [int(w[2], 0, 99), int(w[3], 0, 99)], kind, size, luck: int(w[9], 0, 1e9, 1), level: int(w[6], 0, 2, 1), world: placeOf(host.raw.o), seats, full: seats.every(Boolean) };
+      /* Last one standing: whoever is out leaves no place behind. And nobody becomes the giant halfway through. */
+      if (CS.TEAM.once(kind) || kind === 'own' || kind === 'giant') list(host.raw.z, 8).forEach((k, n) => { if (int(k, 0, 9) && n < seats.length && !seats[n]) seats[n] = '-'; });
+      return { host, gid: host.raw.g, age: int(w[0], 0, 2) ? CS.TEAM.time[kind] - num(w[1] / 10, 0, 999) : 0, points: [int(w[2], 0, 99), int(w[3], 0, 99)], kind, size, luck: int(w[9], 0, 1e9, 1), own: kind === 'own' ? CS.ownCode(CS.ownRead(w[10])) : 0, level: int(w[6], 0, 2, 1), world: placeOf(host.raw.o), seats, full: seats.every(Boolean) };
     }
     /* The first free place, on the side you want or else on the side with fewer people. */
     freeSeat(b, side) {
@@ -140,12 +140,16 @@
       /* Team battles: who went down (everyone tells about themselves, the host about the bots), and where the bots shoot. */
       if (team && type === 'felled' && d.victim === this.game.mySeat) this.say(KEEP, 'k', d.killer ? d.killer.n : -1);
       if (team && type === 'felled' && this.game.host && d.victim.who === 'bot') this.say(KEEP, 'z', d.victim.n, d.killer ? d.killer.n : -1);
-      if (team && type === 'botshot') this.say(d.target && d.target.who !== 'bot' ? KEEP : GLIMPSE, 'q', d.seat.n, cm(d.to[0]), cm(d.to[1]), cm(d.to[2]), d.hit ? 1 : 0, d.target ? d.target.n : -1, d.dmg, ...(d.blade ? [1] : []));
+      if (team && type === 'botshot') this.say(d.target && d.target.who !== 'bot' ? KEEP : GLIMPSE, 'q', d.seat.n, cm(d.to[0]), cm(d.to[1]), cm(d.to[2]), d.hit ? 1 : 0, d.target ? d.target.n : -1, d.dmg, ...(d.blade ? [1] : d.ball ? [2] : []));
       if (type === 'kill' && coop && !this.game.host) this.tomb.set(d.foe.id, this.time);
       /* Very fast guns: every second bullet is enough to see. */
       if (type === 'shot' && me && d.by === me.id && (CS.WEAPONS[d.weapon].rate > 0.075 || (this.odd = !this.odd))) { const e = d.lines[0].end; this.say(GLIMPSE, 's', CS.WEAPON_IDS.indexOf(d.weapon === 'bow' ? 'crossbow' : d.weapon), cm(e[0]), cm(e[1]), cm(e[2]), d.lines[0].hit ? 1 : 0, ...(me.hush ? [1] : [])); }
       if (type === 'slash' && me && d.by === me.id) this.say(GLIMPSE, 'w');
-      if (type === 'throw' && me && d.by === me.id) { const n = d.nade; this.say(KEEP, 'g', cm(n.x), cm(n.y), cm(n.z), cm(n.vx), cm(n.vy), cm(n.vz), cm(n.fuse), cm(n.radius), Math.max(0, THROWN.indexOf(n.kind))); }
+      /* What the bots throw comes from the host, with the number of their place. */
+      const bot = team && type === 'throw' && this.game.host && d.nade.mine && this.game.seats[d.nade.seat] && this.game.seats[d.nade.seat].who === 'bot';
+      if (type === 'throw' && me && (d.by === me.id || bot)) { const n = d.nade; this.say(CS.TOSS[n.kind] ? 1.4 : KEEP, 'g', cm(n.x), cm(n.y), cm(n.z), cm(n.vx), cm(n.vy), cm(n.vz), cm(n.fuse), cm(n.radius), Math.max(0, THROWN.indexOf(n.kind)), ...(bot ? [n.seat] : [])); }
+      /* The giant shakes the ground. */
+      if (team && type === 'stomp' && !d.told) this.say(KEEP, 'l', cm(d.x), cm(d.y), cm(d.z));
       /* Building: a guest asks the host for it. b: put it there, u: repair it or make it stronger, x: take it away. */
       if (type === 'wantpart') this.say(KEEP, 'a', 'bux'.indexOf(d.do), ...d.a);
       if (type === 'laid') { const m = d.mine; this.say(KEEP, 'm', m.id, cm(m.x), cm(m.y), cm(m.z)); }
@@ -197,8 +201,13 @@
         s.w = [PHASES.indexOf(game.phase), Math.round((game.phase === 'rest' ? game.clock : game.timeLeft) * 10), game.points[0], game.points[1], CS.TEAM.kinds.indexOf(game.kind), game.size, game.level];
         s.f = game.seats.filter((q) => q.who === 'bot' && q.f).map(({ n, f }) => (f.dead ? [n] : [n, cm(f.x), cm(f.z), cm(f.up), Math.round(wrap(f.yaw) * 100), Math.ceil(f.hp), f.skid > 0 ? 1 : 0, ...(f.thing === undefined ? [] : [f.thing])]));
         /* Infection: who is on which side, who was first, and who was left at the end. */
-        if (game.party) { s.w.push(game.winner, game.first); s.z = game.seats.map((q) => (CS.TEAM.once(game.kind) ? q.place || 0 : game.kind === 'hide' && q.side && q.first ? 2 : q.side)); }
-        if (CS.TEAM.late(game.kind)) s.w.push(game.luck);
+        const late = CS.TEAM.late(game.kind);
+        if (game.party || late) s.w.push(game.winner, game.first);
+        if (game.party) s.z = game.seats.map((q) => (CS.TEAM.once(game.kind) ? q.place || 0 : game.kind === 'own' ? (q.out ? q.place || 8 : 0) : game.kind === 'giant' ? (q.side ? 1 : q.out ? 2 : 0) : game.kind === 'hide' && q.side && q.first ? 2 : q.side));
+        /* luck: the same crates and the same zone for everybody. After it the rules somebody picked, or how much health the giant began with. */
+        if (late) s.w.push(game.luck);
+        if (game.own || game.giantFull) s.w.push(game.own || game.giantFull);
+        if (game.floor) s.pt = game.packRows();
         if (game.flags.length) s.l = game.flags.map((q) => [CS.FLAGS.indexOf(q.at), q.by, cm(q.x), cm(q.z), cm(q.y)]);
         s.u = game.seats.map((q) => q.kills);
         return s;
@@ -269,7 +278,7 @@
         /* The host of a game uses `k` for something else, so its jacket is in `u`. */
         p.look = int(s.k && typeof s.k === 'object' ? s.u : s.k, 0, LOOKS - 1);
         /* Newer jackets have a place of their own, because an older app would not know what to draw. */
-        if (Number.isInteger(s.b) && s.b > CS.TEAM.zed && s.b < CS.JACKETS.length) p.look = s.b;
+        if (Number.isInteger(s.b) && s.b > CS.TEAM.zed && s.b < CS.JACKETS.length && s.b !== CS.TEAM.troll) p.look = s.b;
         p.hat = CS.hatAt(s.ht); p.pack = CS.packAt(s.pk);
         if (was !== s.s + p.name + ((s.w || [])[0] || 0)) changed = true;
         this.hear(p, s);
@@ -293,7 +302,8 @@
       if (!this.mode || s.g !== this.gid || (this.gaze ? !this.fits(s) : s.s !== this.mode) || (this.mode === 'duel' && p.id !== this.rival)) { if (p.inGame) this.gone(p); return; }
       const v = list(s.p, 13), half = this.game.half || 60;
       p.at = { x: num(v[0] / 100, -half, half), y: num(v[9] / 100, 0, 12), z: num(v[1] / 100, -half, half), yaw: num(v[2] / 1000, -7, 7), pitch: num(v[3] / 1000, -1.5, 1.5) };
-      p.hp = num(v[4], 0, 400); p.maxHp = num(v[5], 1, 400, 100); p.alive = Boolean(v[6]); p.weapon = CS.WEAPON_IDS[int(v[7], 0, CS.WEAPON_IDS.length - 1)]; p.score = num(v[8], 0, 1e7); p.guard = Boolean(v[10]); p.low = Boolean(v[11]); p.away = Boolean(v[12]);
+      const most = this.mode === 'team' && this.game.kind === 'giant' ? CS.GIANT.most : 400;
+      p.hp = num(v[4], 0, most); p.maxHp = num(v[5], 1, most, 100); p.alive = Boolean(v[6]); p.weapon = CS.WEAPON_IDS[int(v[7], 0, CS.WEAPON_IDS.length - 1)]; p.score = num(v[8], 0, 1e7); p.guard = Boolean(v[10]); p.low = Boolean(v[11]); p.away = Boolean(v[12]);
       const hw = list(s.hw, 2), known = Number.isInteger(hw[0]) && CS.WEAPON_IDS[hw[0]];
       if (known) p.weapon = known;
       p.mark = known ? int(hw[1], 0, CS.MASTERY.length - 1) : 0;
@@ -353,6 +363,7 @@
         case 'q': {
           const s = team && !game.host && game.seats[int(a[0], 0, 9)], f = s && s.f;
           if (!f || s.who !== 'bot') break;
+          if (a[7] === 2) { if (a[4] && game.mySeat && a[5] === game.mySeat.n && s.side !== game.side) this.app.me.hurt(clamp(a[6], 1, 100), f.x, f.z, f.id); break; }
           if (a[7] && game.party) { f.slash = game.time; game.emit('foeslash', { foe: f }); if (a[4] && game.mySeat && a[5] === game.mySeat.n && s.side !== game.side) this.app.me.hurt(clamp(a[6], 1, 60), f.x, f.z, f.id); break; }
           game.emit('foeshot', { foe: f, from: [f.x + Math.sin(f.yaw) * 0.5, f.up + 1.42, f.z + Math.cos(f.yaw) * 0.5], to: [a[1] / 100, a[2] / 100, a[3] / 100], hit: Boolean(a[4]) });
           if (a[4] && game.mySeat && a[5] === game.mySeat.n && s.side !== game.side) this.app.me.hurt(clamp(a[6], 1, game.mixed ? 100 : 20), f.x, f.z, f.id);
@@ -377,7 +388,16 @@
           break;
         }
         case 'w': at.slash = game.time; view.sound.play('swish', { x: at.x, z: at.z, vol: 0.7 }); break;
-        case 'g': { const n = { x: a[0] / 100, y: a[1] / 100, z: a[2] / 100, vx: a[3] / 100, vy: a[4] / 100, vz: a[5] / 100, fuse: clamp(a[6] / 100, 0.05, 2), radius: clamp(a[7] / 100, 1, 8), kind: THROWN[int(a[8], 0, 2)], dmg: 0, spin: 0, mine: false }; if (game.nades.length < 12) game.nades.push(n); game.emit('throw', { nade: n, by: p.id }); break; }
+        case 'g': {
+          const kind = THROWN[int(a[8], 0, THROWN.length - 1)], ball = Boolean(CS.TOSS[kind]), from = team && ball && a.length > 9 ? game.seats[int(a[9], 0, 9)] : mine;
+          if (ball && (!team || !from)) break;
+          const n = { x: a[0] / 100, y: a[1] / 100, z: a[2] / 100, vx: a[3] / 100, vy: a[4] / 100, vz: a[5] / 100, fuse: ball ? 4 : clamp(a[6] / 100, 0.05, 2), radius: clamp(a[7] / 100, 1, 8), kind, dmg: 0, spin: 0, mine: false, by: from && from !== mine ? 'seat' + from.n : p.id, ...(ball ? { side: from.side, seat: from.n } : {}) };
+          if (game.nades.length < (ball ? 40 : 12)) game.nades.push(n);
+          if (from && from !== mine && from.f) from.f.slash = game.time;
+          game.emit('throw', { nade: n, by: n.by });
+          break;
+        }
+        case 'l': { const half = game.half || 60; if (team && game.quake) game.quake(num(a[0] / 100, -half, half), num(a[1] / 100, 0, 12), num(a[2] / 100, -half, half), game.giant && game.giant.who !== 'bot' ? game.giant.who : game.giant ? 'seat' + game.giant.n : p.id, true); break; }
         case 'r': { const weapon = a[7] ? 'flare' : 'rocket'; if ((this.mode === 'coop' || a[7] || game.mixed) && game.rockets.length < 8) game.addRocket([a[0] / 100, a[1] / 100, a[2] / 100], [a[3], a[4], a[5]].map((q) => clamp(q / 100 / CS.WEAPONS[weapon].launch, -1, 1)), { mine: false, by: p.id, weapon, dmg: 0, radius: clamp(a[6] / 100, 1, 9) }); break; }
         case 'a': {
           if (!game.core || !game.host) break;
@@ -442,7 +462,7 @@
     }
     /* A guest copies the score, the bots and the flags from the host. */
     standings(s) {
-      const game = this.game, w = list(s.w, 9), phase = PHASES[int(w[0], 0, 2)], half = game.half || 60, kills = list(s.u, 8);
+      const game = this.game, w = list(s.w, 11), phase = PHASES[int(w[0], 0, 2)], half = game.half || 60, kills = list(s.u, 8);
       if (game.phase !== 'over') {
         const before = game.points.join();
         game.points = [int(w[2], 0, 99), int(w[3], 0, 99)];
@@ -460,7 +480,11 @@
           const sides = list(s.z, 8), first = int(w[8], -1, 9, -1);
           if (game.kind === 'infect') for (const q of game.seats) if (sides[q.n] === 1 && !q.side) game.turn(q, q.n === first);
           if (game.kind === 'hide') for (const q of game.seats) if ((sides[q.n] === 1 || sides[q.n] === 2) && !q.side) game.turn(q, sides[q.n] === 2);
-          if (CS.TEAM.once(game.kind)) for (const q of game.seats) { const k = int(sides[q.n], 0, 8); if (k) { q.place = k; if (q !== game.mySeat) q.out = true; } }
+          if (game.kind === 'giant') {
+            if (w[10]) game.giantFull = num(w[10], 100, CS.GIANT.most, 1000);
+            for (const q of game.seats) { if (sides[q.n] === 1 && !q.side) game.turn(q, true); if (sides[q.n] === 2 && q !== game.mySeat) q.out = true; }
+          }
+          if (CS.TEAM.once(game.kind) || game.kind === 'own') for (const q of game.seats) { const k = int(sides[q.n], 0, 8); if (k) { q.place = k; if (q !== game.mySeat) q.out = true; } }
           game.winner = int(w[7], -1, 9, -1);
         }
       }
@@ -470,8 +494,9 @@
         if (!q || q.who !== 'bot') continue;
         seen.add(q.n);
         if (a.length < 3) { if (q.f && !q.f.dead) game.show(q, { alive: false }); continue; }
-        game.show(q, { x: num(a[1] / 100, -half, half), z: num(a[2] / 100, -half, half), y: num(a[3] / 100, 0, 12), yaw: num(a[4] / 100, -7, 7), hp: num(a[5], 1, 400, 100), max: 100, alive: true, low: Boolean(a[6]), thing: a[7] === undefined ? undefined : int(a[7], 0, CS.HIDES.length - 1) });
+        game.show(q, { x: num(a[1] / 100, -half, half), z: num(a[2] / 100, -half, half), y: num(a[3] / 100, 0, 12), yaw: num(a[4] / 100, -7, 7), hp: num(a[5], 1, q.side && game.kind === 'giant' ? CS.GIANT.most : 400, 100), max: game.fullOf(q), alive: true, low: Boolean(a[6]), thing: a[7] === undefined ? undefined : int(a[7], 0, CS.HIDES.length - 1) });
       }
+      if (game.floor && Array.isArray(s.pt)) game.readRows(s.pt);
       if (phase === 'over' && game.phase !== 'over') game.endTeam();
     }
 

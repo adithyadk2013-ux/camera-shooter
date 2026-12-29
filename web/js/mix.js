@@ -44,7 +44,7 @@
     /* n: which round it is, left: how long until the next one. */
     mixNow(t = this.phase === 'rest' ? 0 : T.time.mix - this.timeLeft) { const n = Math.min(CS.MIX.rounds - 1, Math.max(0, Math.floor(t / CS.MIX.long))); return { n, left: (n + 1) * CS.MIX.long - t, at: t - n * CS.MIX.long }; },
     /* The gun of this moment. */
-    mixGun() { const { every, guns, gun } = this.mixed; return every ? guns[(this.luck + (this.mixAt * 7 + Math.max(0, this.drawAt)) * 5) % guns.length] : gun; },
+    mixGun() { const { every, guns, gun } = this.mixed; return every ? guns[(this.luck + (this.mixAt * 7 + Math.max(0, this.drawAt)) * 5) % guns.length] : gun || ''; },
     takeRule(n, quiet) {
       const rule = this.rules[n], { me } = this;
       this.mixAt = n;

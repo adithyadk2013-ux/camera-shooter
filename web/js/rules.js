@@ -19,6 +19,7 @@
   /* How things fly. g: how heavy, hits: it hurts whoever it touches on the way, burst: how close you have to be
      when it comes down, share: how much of the damage that does, low: how far its underside is below its middle,
      hop: it bounces off the ground, seek: it turns after you, and by how much a second.                        */
+  CS.GRAVITY = GRAVITY;
   const FLY = {
     rock: { g: 1, burst: 2.7 }, snow: { g: 1, burst: 2.1 }, spit: { g: 1, hits: 0.42, burst: 1.3, share: 0.6 }, orb: { hits: 0.42 }, plasma: { hits: 0.42 }, laser: { hits: 0.32 },
     bomb: { g: 1, burst: 3.2, low: 0.2 }, pie: { g: 0.7, hits: 0.5, burst: 1.1, share: 0.7 }, meteor: { burst: 2.5 }, gum: { g: 1.1, hits: 0.62, low: 0.42, hop: 0.55 },
@@ -280,7 +281,7 @@
   CS.Game = class Game {
     /* twist: what an event does to the game: 'boss' brings more big ones, 'moon' makes everybody light. */
     /* play: '' for ordinary waves, 'rush' for one boss after the other. */
-    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2, luck = 1, twist = '', play = '' } = {}) {
+    constructor({ world = 'arena', mode = 'survival', seed = 1, level = 1, rounds = 1, kind = 'fight', size = 2, luck = 1, own = 0, twist = '', play = '' } = {}) {
       const map = CS.MAPS[world];
       this.world = world;
       this.mode = mode;
@@ -332,7 +333,7 @@
       this.way = { x: 0, z: 0 };
       /* On a map that somebody made there can be corners nobody gets out of: nothing comes from there. */
       this.reach = map.made ? this.grid.flood(map.start.x, map.start.z, new Uint16Array(this.grid.n * this.grid.n)) : null;
-      if (mode === 'team') this.setTeams({ kind, size, luck });
+      if (mode === 'team') this.setTeams({ kind, size, luck, own });
       if (mode === 'range') this.setRange(map.targets || []);
       if (play === 'base') this.setBase();
     }
@@ -428,7 +429,7 @@
 
     /* The body parts of an enemy, placed in the world. */
     zones(f) {
-      const def = CS.ENEMIES[f.kind], man = f.kind === 'human', k = (def.scale || 1) * ((man && this.grown) || 1), low = def.low && f.low > 0.02 ? f.low : 0, yaw = f.yaw + low * (f.lean || 0), c = Math.cos(yaw) * k, s = Math.sin(yaw) * k;
+      const def = CS.ENEMIES[f.kind], man = f.kind === 'human', k = (def.scale || 1) * (man ? this.sizeOf(f) : 1), low = def.low && f.low > 0.02 ? f.low : 0, yaw = f.yaw + low * (f.lean || 0), c = Math.cos(yaw) * k, s = Math.sin(yaw) * k;
       /* Somebody who slides is closer to the ground, legs first. */
       const mix = (p, q) => [0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * low);
       let list = low ? def.zones.map((z, i) => ({ ...z, a: mix(z.a, def.low[i][0]), b: mix(z.b, def.low[i][1]) })) : def.zones;
@@ -441,6 +442,11 @@
         b: [f.x + z.b[0] * c + z.b[2] * s, f.y + z.b[1] * k, f.z - z.b[0] * s + z.b[2] * c],
       }));
     }
+
+    /* How big somebody is: everybody at once in Surprise mode, or just the giant. */
+    sizeOf(p) { return p.big || this.grown || 1; }
+    /* How fast somebody walks: more than 1 is faster. */
+    paceOf() { return this.quick || 1; }
 
     hitFoe(f, o, d, range) {
       let best = null;
@@ -1138,9 +1144,9 @@
         o.r += q.fast * dt;
         const d = me ? Math.hypot(me.x - o.x, me.z - o.z) : 0;
         /* In the air or up on something it runs by underneath you. */
-        if (me && me.alive && !o.hit && d > was - 0.35 && d <= o.r + 0.35 && Math.abs(me.y - o.y) < 0.35) { o.hit = true; me.hurt(q.dmg, o.x, o.z); }
+        if (me && me.alive && !o.hit && !(o.by && o.by === me.id) && d > was - 0.35 && d <= o.r + 0.35 && Math.abs(me.y - o.y) < 0.35) { o.hit = true; me.hurt(o.dmg || q.dmg, o.x, o.z, o.by); }
       }
-      if (this.rings.length) this.rings = this.rings.filter((o) => o.r < q.far);
+      if (this.rings.length) this.rings = this.rings.filter((o) => o.r < (o.far || q.far));
     }
 
     /* ---------- a computer opponent for duels ---------- */
@@ -1201,7 +1207,7 @@
     }
     /* A bot's gun: seeing, bursts, reloading, and missing now and then. Gives back the bullet that left it, if one did. */
     botGun(f, dt, b, p, sees, skill) {
-      const { grown = 1 } = this, tall = (p.me ? p.tall : (1 - 0.42 * (p.low || 0)) * grown), stoop = 0.6 * (f.low || 0), easy = (this.mixed && this.mixed.easy) || 1;
+      const grown = this.sizeOf(f), bulk = Math.max(1, this.sizeOf(p)), tall = (p.me ? p.tall : (1 - 0.42 * (p.low || 0)) * this.sizeOf(p)), stoop = 0.6 * (f.low || 0), easy = (this.mixed && this.mixed.easy) || 1;
       if (b.mag <= 0) { b.wait = (b.wait || 0) + dt; if (b.wait > 2.1) { b.mag = 24; b.wait = 0; } return null; }
       if (!sees) { b.see = 0; return null; }
       b.see += dt;
@@ -1215,7 +1221,7 @@
       const v = [b.aimx - from[0], b.aimy + 1.25 * tall - from[1], b.aimz - from[2]], len = Math.hypot(...v) || 1;
       const d = [v[0] / len + rough(), v[1] / len + rough() * 0.7, v[2] / len + rough()], dl = Math.hypot(...d);
       for (let i = 0; i < 3; i++) d[i] /= dl;
-      const wall = this.rayWorld(from, d, 60), t = hitRod(from, d, [p.x, p.y + 0.2, p.z], [p.x, p.y + 1.6 * tall, p.z], 0.3), hit = t < (wall ? wall.t : 60);
+      const wall = this.rayWorld(from, d, 60), t = hitRod(from, d, [p.x, p.y + 0.2, p.z], [p.x, p.y + 1.6 * tall, p.z], 0.3 * bulk), hit = t < (wall ? wall.t : 60);
       const far = hit ? t : wall ? wall.t : 60, to = [from[0] + d[0] * far, from[1] + d[1] * far, from[2] + d[2] * far];
       this.emit('foeshot', { foe: f, from, to, hit });
       return { to, dir: d, hit };
@@ -1318,13 +1324,15 @@
     }
     addNade(o, to, opt) {
       const { T, vx, vy, vz } = this.lobbed(o, to);
-      const n = { x: o[0], y: o[1], z: o[2], vx, vy, vz, fuse: T + 0.22, spin: 0, ...opt };
+      const n = { x: o[0], y: o[1], z: o[2], vx, vy, vz, fuse: CS.TOSS && CS.TOSS[opt.kind] ? 4 : T + 0.22, spin: 0, ...opt };
       this.nades.push(n);
       return n;
     }
 
     stepNades(dt) {
       for (const n of this.nades) {
+        /* Snowballs, rocks and balls of paint: see toss.js. */
+        if (CS.TOSS && CS.TOSS[n.kind]) { this.stepToss(n, dt); continue; }
         n.vy -= GRAVITY * dt;
         const v = [n.vx * dt, n.vy * dt, n.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len];
         const wall = this.rayWorld([n.x, n.y, n.z], d, len + 0.08);
@@ -1458,7 +1466,7 @@
       let kills = 0;
       for (const f of this.foes.slice()) {
         if (f.dead) continue;
-        const def = CS.ENEMIES[f.kind], mid = f.y + def.height * 0.5, d = Math.max(0, Math.hypot(f.x - x, mid - y, f.z - z) - def.size);
+        const def = CS.ENEMIES[f.kind], mid = f.y + def.height * 0.5 * (f.big || 1), d = Math.max(0, Math.hypot(f.x - x, mid - y, f.z - z) - def.size * (f.big ? f.big * 1.6 : 1));
         if (d > radius) continue;
         const cover = this.clear(x, y + 0.2, z, f.x, mid, f.z) ? 1 : 0.35;
         const len = Math.hypot(f.x - x, f.z - z) || 1;
@@ -1684,7 +1692,9 @@
     /* One helping of bullets for this weapon. */
     pack(g) { return clamp(this.magSize(g), 5, 50); }
     /* Bullets go over your head while you slide. */
-    get tall() { return ((this.thing ? 0.6 : 1) - 0.42 * this.low) * (this.game.grown || 1); }
+    get tall() { return ((this.thing ? 0.6 : 1) - 0.42 * this.low) * this.game.sizeOf(this); }
+    /* How wide you are where you bump into things. A giant still fits through every gap that others fit through. */
+    get girth() { return this.big ? 0.48 : 0.36; }
     /* Only from a walk or a run, never standing still. Steps you really take count too. */
     get canSkid() { return this.alive && this.skidding <= 0 && this.skidRest <= 0 && (Math.hypot(this.vx, this.vz) > 1.2 || this.owed > 0.1); }
     /* Standing on something, or in the air above it. */
@@ -1710,7 +1720,7 @@
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw), push = Math.min(1, Math.hypot(ctl.x, ctl.y)), len = Math.hypot(ctl.x, ctl.y) || 1;
       this.running = Boolean(ctl.run && ctl.y > 0.35 && !this.scoped);
       /* In the air you keep most of the speed you jumped with. */
-      const speed = 3.5 * this.mods.speed * (this.game.quick || 1) * push * (this.chill > 0 ? 0.55 : 1) * (this.load ? CS.TEAM.load : 1) * (this.gun.def.swift || 1) * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass && !this.gun.def.fitted ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : this.flung > 0 ? 0.35 : 4;
+      const speed = 3.5 * this.mods.speed * this.game.paceOf(this) * push * (this.chill > 0 ? 0.55 : 1) * (this.load ? CS.TEAM.load : 1) * (this.gun.def.swift || 1) * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1) * (this.scoped ? (this.gun.def.glass && !this.gun.def.fitted ? 0.45 : 0.65) : this.running ? 1.6 : 1), sx = ctl.x / len, sy = ctl.y / len, grip = this.grounded ? 12 : this.flung > 0 ? 0.35 : 4;
       if (this.skidWish > 0 && this.grounded && this.canSkid) this.startSkid(s, c);
       if (this.skidding > 0) {
         const d = this.skidDir, v = (SKID.end + (d.v - SKID.end) * (this.skidding / SKID.time)) * this.mods.speed * (this.spun > 0.1 ? this.gun.def.slow || 1 : 1);
@@ -1731,16 +1741,16 @@
       if (this.tug) { mx += this.tug.x * dt; mz += this.tug.z * dt; this.tug = null; }
       if (this.zip) mx = mz = 0;
       const far = Math.hypot(mx, mz), cuts = Math.max(1, Math.ceil(far / 0.2)), x0 = this.x, z0 = this.z;
-      for (let i = 0; i < cuts && !this.zip; i++) { this.x += mx / cuts; this.z += mz / cuts; this.game.slide(this, 0.36, this.y); }
+      for (let i = 0; i < cuts && !this.zip; i++) { this.x += mx / cuts; this.z += mz / cuts; this.game.slide(this, this.girth, this.y); }
       /* It ends when the time is up, against a wall, and off an edge. */
       if (this.skidding > 0 && ((this.skidding -= dt) <= 0 || Math.hypot(this.x - x0, this.z - z0) < far * 0.35 || (!this.grounded && this.off > 0.1))) this.endSkid();
       this.low = damp(this.low, this.skidding > 0 ? 1 : 0, this.skidding > 0 ? 17 : 9, dt);
       for (const f of this.game.foes) {
-        const e = CS.ENEMIES[f.kind], dx = this.x - f.x, dz = this.z - f.z, d = Math.hypot(dx, dz), room = e.size + 0.34;
-        if (this.zip || f.dead || e.flies || d >= room || f.y - this.y > 1.5 || this.y - f.y > e.height * 0.8) continue;
+        const e = CS.ENEMIES[f.kind], dx = this.x - f.x, dz = this.z - f.z, d = Math.hypot(dx, dz), k0 = f.big || 1, room = e.size * (f.big ? 1.7 : 1) + (this.big ? 0.6 : 0.34);
+        if (this.zip || f.dead || e.flies || d >= room || f.y - this.y > 1.5 || this.y - f.y > e.height * 0.8 * k0) continue;
         const k = ((room - d) * Math.min(1, dt * 14)) / (d || 1);
         this.x += (dx || 0.01) * k; this.z += dz * k;
-        this.game.slide(this, 0.36, this.y);
+        this.game.slide(this, this.girth, this.y);
       }
       if (this.zip) this.glide(dt); else this.leap(dt);
       const { spin } = this.gun.def, was = this.spun;
@@ -1798,7 +1808,7 @@
       this.y = Math.max(0, lerp(from[1], to[1], k) + 0.45 * Math.min(1, (1 - k) * 8, k * 8) - sag);
       this.vx = ((to[0] - from[0]) / len) * q.v; this.vz = ((to[2] - from[2]) / len) * q.v;
       this.grounded = false;
-      this.eye = (1.45 - SKID.drop * this.low) * (this.game.grown || 1) + this.y;
+      this.eye = (1.45 - SKID.drop * this.low) * this.game.sizeOf(this) + this.y;
       if (q.d >= len - 0.5) this.letGo();
     }
 
@@ -1824,7 +1834,7 @@
         this.wish = 0;
         /* Jumping out of a slide keeps its speed. */
         if (this.skidding > 0) this.endSkid();
-        this.vy = LEAP;
+        this.vy = LEAP * (this.big ? 1.3 : 1);
         this.grounded = false;
         this.off = 1;
         game.emit('jump', { by: this.id });
@@ -1859,7 +1869,8 @@
           else { this.vy = 0; this.grounded = true; this.on = on; if (this.y > floor - 0.2) this.y = floor; if (fast < -2.5) game.emit('landed', { fast: -fast }); }
         }
       }
-      this.eye = (1.45 - SKID.drop * this.low) * (this.game.grown || 1) + this.y;
+      this.eye = (1.45 - SKID.drop * this.low) * this.game.sizeOf(this) + this.y;
+      if (this.big) this.eye = game.duck(this, dt);
     }
 
     /* Lava does not wait: get off it, or jump over it. */
@@ -1902,6 +1913,7 @@
       if (!this.alive || game.phase === 'over' || (game.mode !== 'survival' && game.phase !== 'fight')) return false;
       if (this.cool > 0) { if (this.cool < 0.16) this.queued = { ray, slack, until: game.time + 0.2 }; return false; }
       if (def.reach) return this.slash(ray, def);
+      if (def.pitch) return this.pitchIt(ray, slack, def);
       if (g.mag <= 0 && this.reloading > 0) return false;
       if (g.mag <= 0) {
         if (!this.reload()) { const next = this.guns[1]; game.emit('empty', {}); if (this.slot === 0 && next && next.mag + next.spare > 0) this.equip(1); else this.swap('pistol'); }
@@ -1936,7 +1948,7 @@
       const base = !this.scoped ? def.spread : def.scoped !== undefined ? def.scoped : def.spread * (def.pellets ? 0.75 : 0.45), wide = (def.draw ? (1 - this.taut) * def.wild : 0) + base + this.bloom * (this.scoped ? 0.6 : 1) + Math.min(0.02, Math.hypot(this.vx, this.vz) * 0.0018);
       const lines = [], tally = new Map(), deep = def.draw && this.taut < 1 ? 1 : def.pierce || 1;
       for (let i = 0; i < (def.pellets || 1); i++) {
-        const d = this.scatter(ray.d, wide), hit = game.trace(ray.o, d, { slack: def.assist * slack * (def.pellets ? 0.5 : 1), pierce: deep });
+        const d = this.scatter(ray.d, wide), hit = game.trace(ray.o, d, { slack: def.assist * slack * (def.pellets ? 0.5 : 1), pierce: deep, ...(def.far ? { range: def.far } : {}) });
         lines.push({ end: hit.hits.length && deep < 2 ? hit.hits[0].at : hit.end, hit: hit.hits.length > 0, wall: hit.wall });
         for (const h of hit.hits) {
           const t = tally.get(h.foe) || { dmg: 0, best: h };
@@ -1994,10 +2006,10 @@
       let any = 0;
       for (const f of game.foes.slice()) {
         if (f.dead) continue;
-        const e = CS.ENEMIES[f.kind], dx = f.x - this.x, dz = f.z - this.z, dist = Math.hypot(dx, dz) || 0.001;
-        if (dist - e.size > def.reach || Math.abs(wrap(Math.atan2(dx, dz) - Math.atan2(fx, fz))) > def.arc + e.size / dist) continue;
-        const mid = clamp(this.eye, f.y + 0.2, f.y + e.height);
-        if (mid > this.y + 3.1 || mid < this.y - 0.9 || !game.clear(this.x, this.y + 1.3, this.z, f.x, Math.max(0.6, mid - 0.3), f.z)) continue;
+        const e = CS.ENEMIES[f.kind], k = f.kind === 'human' ? game.sizeOf(f) : 1, mine = Math.max(1, game.sizeOf(this)), dx = f.x - this.x, dz = f.z - this.z, dist = Math.hypot(dx, dz) || 0.001;
+        if (dist - e.size * k > def.reach || Math.abs(wrap(Math.atan2(dx, dz) - Math.atan2(fx, fz))) > def.arc + (e.size * k) / dist) continue;
+        const mid = clamp(this.eye, f.y + 0.2, f.y + e.height * k);
+        if (mid > this.y + 3.1 * mine || mid < this.y - 0.9 || !game.clear(this.x, this.y + 1.3 * mine, this.z, f.x, Math.max(0.6, mid - 0.3), f.z)) continue;
         any++;
         game.hurtFoe(f, def.dmg * this.mods.dmg, { part: 'body', at: [f.x - (dx / dist) * e.size, mid - 0.25, f.z - (dz / dist) * e.size], dir: [fx, 0.1, fz], by: this.id, weapon: this.gun.id });
         if (def.push && game.host && !f.dead && !f.remote && f.kind !== 'boss' && !e.flies) { const k = def.push * (f.kind === 'brute' ? 0.4 : 1); f.shove = { x: (dx / dist) * k, z: (dz / dist) * k }; }

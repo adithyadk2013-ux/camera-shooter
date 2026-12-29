@@ -1,10 +1,10 @@
 /* What the tests of the battles share: one battle on its own, and a room full of phones that play one together. */
 globalThis.window = globalThis;
-for (const f of ['data', 'lands', 'progress', 'rules', 'teams', 'last', 'hide', 'lava', 'mix', 'net']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'progress', 'rules', 'teams', 'last', 'hide', 'lava', 'mix', 'toss', 'giant', 'paint', 'snow', 'own', 'net']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, T = CS.TEAM, DT = 1 / 60, LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };
 
-function battle({ kind = 'fight', size = 2, world = 'arena', seat = 0, seed = 3, level = 1, luck = 1 } = {}) {
-  const g = new CS.Game({ world, mode: 'team', kind, size, seed, level, luck }), log = [], me = new CS.Player(g, LOAD);
+function battle({ kind = 'fight', size = 2, world = 'arena', seat = 0, seed = 3, level = 1, luck = 1, own = 0 } = {}) {
+  const g = new CS.Game({ world, mode: 'team', kind, size, seed, level, luck, own }), log = [], me = new CS.Player(g, LOAD);
   g.on((t, d) => log.push([t, d]));
   g.players.push(me);
   g.sitDown(seat);
@@ -25,14 +25,14 @@ function room({ lag = 0.09 } = {}) {
       joined(n) { this.log.push('+' + n); }, left(n) { this.log.push('-' + n); }, crowded() { this.log.push('full'); }, finish() {},
       start(opt) {
         this.net.leave(); this.opt = opt; this.ended = null; this.playing = true;
-        const g = (this.game = new CS.Game({ world: opt.world || 'arena', mode: 'team', kind: opt.kind, size: opt.size, luck: opt.luck, seed: 5 + phones.length, level: 1 }));
+        const g = (this.game = new CS.Game({ world: opt.world || 'arena', mode: 'team', kind: opt.kind, size: opt.size, luck: opt.luck, own: opt.own, seed: 5 + phones.length, level: 1 }));
         this.me = new CS.Player(g, LOAD, id, id); g.players.push(this.me); g.sitDown(opt.seat || 0);
         this.felled = []; this.flagged = [];
         g.on((t, d) => { if (this.game !== g) return; if (t === 'felled') this.felled.push(d.victim.n + '<' + (d.killer ? d.killer.n : '-')); if (t === 'flag') this.flagged.push(d.what); if (t === 'teamover') this.ended = d; });
         this.net.enter(g, opt);
       },
       open(opt = {}) { this.start({ net: 'team', gid: 'g' + id + hub.now.toFixed(1), kind: 'fight', size: 2, ...opt }); },
-      joinBattle(side) { const b = this.net.battle(); if (!b || b.full) return b ? 'full' : 'none'; this.start({ net: 'team', guest: true, gid: b.gid, kind: b.kind, size: b.size, luck: b.luck, world: b.world, seat: this.net.freeSeat(b, side) }); return 'in'; },
+      joinBattle(side) { const b = this.net.battle(); if (!b || b.full) return b ? 'full' : 'none'; this.start({ net: 'team', guest: true, gid: b.gid, kind: b.kind, size: b.size, luck: b.luck, own: b.own, world: b.world, seat: this.net.freeSeat(b, side) }); return 'in'; },
     };
     app.net = new CS.Net(app); app.net.link = link; app.net.born = born || 1000 + phones.length;
     const p = { app, link, seen, mail: [], gone: false, get g() { return app.game; }, get me() { return app.me; }, seat: (n) => app.game.seats[n], leave() { this.gone = true; for (const q of phones) q.seen.delete(id); } };

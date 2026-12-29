@@ -5,7 +5,7 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, saver: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, saver: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, house: [], own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
@@ -151,7 +151,7 @@
       this.fit();
     }
     /* Get the first use of everything over with now, so nothing stutters later. */
-    warm() { const mine = CS.openGuns(this.progress()); this.view.warm(CS.WEAPON_IDS.filter((id) => !CS.locked(id) || mine.includes(id))); }
+    warm() { const mine = CS.openGuns(this.progress()); this.view.warm(CS.WEAPON_IDS.filter((id) => !CS.WEAPONS[id].hidden && (!CS.locked(id) || mine.includes(id)))); }
     /* The map behind the menu follows your choice. Building one takes a moment, so let the button light up first. */
     showPlace() {
       clearTimeout(this.placeT);
@@ -203,7 +203,10 @@
       const { me, pics } = this;
       if (!me) return;
       /* Gun game and Infection give you one weapon, so there is nothing to change to. */
-      $('change').hidden = $('kit').hidden = Boolean(me.only);
+      $('change').hidden = Boolean(me.only); $('kit').hidden = Boolean(me.only) && !me.kit.def.hidden;
+      $('reload').hidden = Boolean(me.only) && !me.gun.def.mag;
+      this.picture(me.gun.id, me.kit.id);
+      if (pics[me.kit.id]) $('kit').querySelector('img').src = pics[me.kit.id];
       $('slots').hidden = Boolean(me.only) && !pics[me.gun.id];
       for (const b of $('slots').querySelectorAll('[data-slot]')) { const i = +b.dataset.slot, g = me.guns[i]; b.hidden = !g; if (!g) continue; if (pics[g.id]) b.querySelector('img').src = pics[g.id]; b.setAttribute('aria-label', g.def.name); b.setAttribute('aria-pressed', i === me.slot); }
       const all = me.arsenal;
@@ -297,7 +300,7 @@
       size = Math.min(size, Math.max(...CS.TEAM.sizesOf(kind)));
       if (this.busy) return;
       this.busy = true;
-      try { await this.ready(false); await this.start({ mode: 'team', kind, size, world, level, seat: side * size, ...(this.net.ready ? { net: 'team', gid: Math.random().toString(36).slice(2, 10) } : {}) }); } finally { this.busy = false; }
+      try { await this.ready(false); await this.start({ mode: 'team', kind, size, world, level, seat: side * size, own: kind === 'own' ? CS.ownCode(this.house) : 0, ...(this.net.ready ? { net: 'team', gid: Math.random().toString(36).slice(2, 10) } : {}) }); } finally { this.busy = false; }
     }
     /* Take a bot's place in the battle that is on. */
     async joinBattle(side) {
@@ -306,7 +309,7 @@
       const b = this.net.battle();
       if (!b || b.full) { this.menu.toast(b ? 'That battle is full.' : 'That battle is over.'); return; }
       this.busy = true;
-      try { const wait = this.ready(false); await wait; await this.start({ mode: 'team', net: 'team', guest: true, gid: b.gid, kind: b.kind, size: b.size, luck: b.luck, world: b.world, level: b.level, seat: this.net.freeSeat(b, side) }); } finally { this.busy = false; }
+      try { const wait = this.ready(false); await wait; await this.start({ mode: 'team', net: 'team', guest: true, gid: b.gid, kind: b.kind, size: b.size, luck: b.luck, own: b.own, world: b.world, level: b.level, seat: this.net.freeSeat(b, side) }); } finally { this.busy = false; }
     }
     crowded() { this.menu.toast('That battle is full.'); this.exit(); }
     /* Quick match: into any battle that is on, or a new one with bots until somebody comes. */
@@ -332,7 +335,7 @@
         if (off()) { this.quickOver(); return; }
         this.seeking = null;
         const one = (list) => list[Math.floor(Math.random() * list.length)];
-        if (b && !b.full) await this.start({ mode: 'team', net: 'team', quick: true, guest: true, gid: b.gid, kind: b.kind, size: b.size, luck: b.luck, world: b.world, level: b.level, seat: net.freeSeat(b) });
+        if (b && !b.full) await this.start({ mode: 'team', net: 'team', quick: true, guest: true, gid: b.gid, kind: b.kind, size: b.size, luck: b.luck, own: b.own, world: b.world, level: b.level, seat: net.freeSeat(b) });
         else await this.start({ mode: 'team', quick: true, kind: one(CS.TEAM.kinds.filter((k) => !CS.TEAM.late(k))), size: 3, world: one(CS.PLACES), level: 1, seat: 0, ...(alone ? {} : { net: 'team', gid: Math.random().toString(36).slice(2, 10) }) });
         this.hud.tip(alone ? 'You are offline, so you play with bots' : b && !b.full ? `You joined ${b.host.name}` : 'Bots fill in until somebody joins', 4);
       } finally { this.busy = false; }
@@ -368,7 +371,7 @@
       document.body.classList.toggle('real', real);
       if (this.view.kind !== opt.world) { await this.build(opt.world); this.warm(); } else if (this.stale) this.clothe();
 
-      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS, kind: opt.kind, size: opt.size, luck: opt.guest && opt.luck ? opt.luck : 1 + Math.floor(Math.random() * 1e6), play: opt.mode === 'survival' ? opt.play || '' : '', twist: opt.mode === 'range' || opt.cup ? '' : this.twist });
+      const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS, kind: opt.kind, size: opt.size, luck: opt.guest && opt.luck ? opt.luck : 1 + Math.floor(Math.random() * 1e6), own: opt.own || 0, play: opt.mode === 'survival' ? opt.play || '' : '', twist: opt.mode === 'range' || opt.cup ? '' : this.twist });
       if (!this.rows) this.missions();
       const range = opt.mode === 'range', mine = this.progress(), load = { ...this.set.loadout, earned: range ? Object.keys(CS.WEAPONS) : CS.openGuns(mine), gear: CS.owned(mine).filter((id) => CS.good(id).kind === 'gear'), parts: this.parts };
       if (opt.mode !== 'survival') load.utility = 'grenade';
@@ -405,7 +408,7 @@
       if (opt.bot) game.spawn('human', CS.DUEL_SPOTS[2], { name: opt.bot, look: (this.set.look + 3) % 8, hat: CS.hatAt([...opt.bot].reduce((n, c) => n + c.charCodeAt(0), 0) % 15) });
       /* One life, or a place to hide: friends in your room get a moment to join before it starts. */
       if (opt.mode === 'team' && opt.net && !opt.guest && CS.TEAM.late(opt.kind)) { game.clock = 10; this.hud.tip('Friends in your room can join now', 5); }
-      if (opt.mode === 'team') this.hud.banner(CS.TEAM.names[game.kind], { fight: `First team to ${game.goal} points`, flag: `Bring their flag home ${game.goal} times`, guns: `Beat somebody and you get the next gun. ${game.goal} guns to go`, infect: 'One of you is about to turn into a zombie', last: `${game.seats.length} players, one life each. Stay inside the zone`, hide: `${CS.seekersOf(game.size) > 1 ? 'Two of you have' : 'One of you has'} to find the others`, lava: 'Climb the towers, and knock the others down', mix: game.mixed ? `First: ${game.mixed.name}. ${game.mixed.line}` : '' }[game.kind], game.kind === 'mix' ? 4 : 2.6);
+      if (opt.mode === 'team') this.hud.banner(CS.TEAM.names[game.kind], { fight: `First team to ${game.goal} points`, flag: `Bring their flag home ${game.goal} times`, guns: `Beat somebody and you get the next gun. ${game.goal} guns to go`, infect: 'One of you is about to turn into a zombie', last: `${game.seats.length} players, one life each. Stay inside the zone`, hide: `${CS.seekersOf(game.size) > 1 ? 'Two of you have' : 'One of you has'} to find the others`, lava: 'Climb the towers, and knock the others down', mix: game.mixed ? `First: ${game.mixed.name}. ${game.mixed.line}` : '' }[game.kind] || this.openWords(game), game.kind === 'mix' || game.kind === 'own' ? 4 : 2.6);
       if (opt.mode === 'duel') this.hud.banner(opt.bot || (this.net.people.get(opt.rival) || {}).name || 'Duel', game.rounds > 1 ? game.rounds + ' rounds. Get ready' : 'Get ready', 1.5);
       if (range) this.rangeKit(me, opt.trying);
       /* What is in your hands, on the buttons. */
@@ -830,6 +833,7 @@
     on_turned({ seat, first, mine }) {
       const { game } = this, left = game.uncaught().length;
       if (game.kind === 'hide') { this.hideTurned(seat, first, mine, left); return; }
+      if (game.kind === 'giant') { this.giantTurned(seat, mine); return; }
       if (mine) { this.hands(); this.hud.banner(first ? 'You are the zombie' : 'You are a zombie now', first ? 'Catch everybody else' : 'Help to catch the others', 3); this.buzz([60, 40, 90]); } else if (first) this.hud.banner(`${seat.name} is the zombie`, 'Do not get caught', 3);
       else if (left === 1 && game.uncaught()[0] === game.mySeat) this.hud.banner('Only you are left', 'Hold out until the time is up', 3);
       else this.hud.tip(`${seat.name} is a zombie now. ${left} ${left === 1 ? 'person' : 'people'} left`, 3);
@@ -880,7 +884,7 @@
         const f = game.foes.find((q) => q.kind === 'human' && !q.dead);
         return f ? { id: f.id, name: f.name || this.rivalName, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true } : null;
       }
-      if (this.opt.mode === 'team') { const k = game.seatOf(me.slain), f = k && game.standing(k); if (f && f !== me) return { id: f.id, name: k.name, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true }; }
+      if (this.opt.mode === 'team') { const on = this.lateWatch(); if (on !== undefined) return on; const k = game.seatOf(me.slain), f = k && game.standing(k); if (f && f !== me) return { id: f.id, name: k.name, x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, orbit: true }; }
       if (CS.TEAM.once(game.kind)) return this.watchLast();
       if (game.core) return { id: 'core', name: 'Your base', x: game.core.x, y: 0, z: game.core.z, yaw: me.yaw, orbit: true, far: 7 };
       const up = game.players.filter((p) => !p.me && p.alive), p = up.find((q) => q.id === this.watchId) || up.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
@@ -889,7 +893,7 @@
       return { id: p.id, name: p.name, x: p.x, y: p.y || 0, z: p.z, yaw: p.yaw, many: up.length > 1 };
     }
     watchNext() {
-      if (CS.TEAM.once(this.game.kind)) { this.watchLast(true); return; }
+      if (this.game.outs) { this.watchLast(true); return; }
       const up = this.game.players.filter((p) => !p.me && p.alive), i = up.findIndex((p) => p.id === this.watchId);
       if (up.length > 1) this.watchId = up[(i + 1) % up.length].id;
     }
@@ -898,7 +902,8 @@
       if (this.ended || !this.game) return;
       this.ended = r;
       const { game, me, set } = this, duel = this.opt.mode === 'duel', team = this.opt.mode === 'team', rush = game.play === 'rush', base = Boolean(game.core), waves = !duel && !team && !rush && !base, rival = this.rivalName;
-      if (team && game.party) { if (r.won) { if (game.kind === 'guns') { this.tally('gunwins'); this.award('Gun Master'); } else if (CS.TEAM.late(game.kind)) this.lateWin(r); else if (r.left && !game.side) { this.tally('survived'); this.award('Never Caught'); } } } else if (team && r.won) { this.tally('teams'); this.award('Team Player'); }
+      const words = game.party || CS.TEAM.late(game.kind);
+      if (team && words) { if (r.won) { if (game.kind === 'guns') { this.tally('gunwins'); this.award('Gun Master'); } else if (CS.TEAM.late(game.kind)) this.lateWin(r); else if (r.left && !game.side) { this.tally('survived'); this.award('Never Caught'); } } } else if (team && r.won) { this.tally('teams'); this.award('Team Player'); }
       if (this.opt.testing) { this.menu.toast(`Wave ${game.wave || 1} got you`); this.exit(); return; }
       if (duel) game.phase = 'over';
       if (duel && r.won) { set.total.duels++; this.day('duels'); }
@@ -922,7 +927,7 @@
         this.cover('over');
         /* On two phones the last round can turn into a draw a moment later. */
         const { won, lost } = game, even = !r.left && won === lost, up = r.left || won > lost;
-        if (team && game.party) this.partyOver(r, aim, paid);
+        if (team && words) this.partyOver(r, aim, paid);
         else if (team) { const a = game.points[game.side], b = game.points[1 - game.side], me2 = game.mySeat || { downs: 0 }; this.menu.result({ head: r.draw ? 'A draw' : r.won ? 'Your team wins' : 'They win', line: `${CS.TEAM.names[game.kind]}: ${a} to ${b}.`, facts: [['Takedowns', me.kills], ['Went down', this.run.downs || me2.downs], ...(game.kind === 'flag' ? [['Flags', this.run.flags]] : []), ['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], sides: [0, 1].map((k) => game.seats.filter((q) => (q.side === game.side) === !k).map((q) => ({ name: q.name, kills: q === game.mySeat ? me.kills : q.kills, me: q === game.mySeat }))), canShare: false }); }
         else if (duel) this.menu.result({ head: even ? 'A draw' : up ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : game.rounds > 1 ? `Rounds: you ${won}, ${rival} ${lost}.` : up ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : even ? 'You got each other.' : `${rival} got you.`, facts: [['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
         else if (base) this.baseOver(paid);
@@ -991,7 +996,7 @@
       view.render(me.alive && !me.thing && !this.forge && !(view.stage > 0.3), this.vault);
       if (this.overlay === 'perks') { $('perkclock').textContent = this.net.mode ? `Next wave in ${Math.max(0, Math.ceil(game.clock))}` : ''; if (still) return; }
       if (this.game.mode === 'range') this.rangeStep();
-      const line = this.vault ? this.vaultLine() : this.game.mode === 'range' ? 'Practice range' : this.opt.mode === 'team' ? game.party ? this.partyLine() : (game.kind === 'fight' ? `Team fight to ${game.goal}` : `First to ${game.goal} flags`) : this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.core ? this.baseLine() : game.play === 'rush' ? (game.phase === 'rest' ? (game.wave ? 'Next boss in ' : 'First boss in ') + Math.max(1, Math.ceil(game.clock)) : `Boss ${Math.max(1, game.wave)} of ${CS.RUSH.length}. ${CS.clock(game.raced)}`) : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
+      const line = this.vault ? this.vaultLine() : this.game.mode === 'range' ? 'Practice range' : this.opt.mode === 'team' ? game.party || CS.TEAM.late(game.kind) ? this.partyLine() : (game.kind === 'fight' ? `Team fight to ${game.goal}` : `First to ${game.goal} flags`) : this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.core ? this.baseLine() : game.play === 'rush' ? (game.phase === 'rest' ? (game.wave ? 'Next boss in ' : 'First boss in ') + Math.max(1, Math.ceil(game.clock)) : `Boss ${Math.max(1, game.wave)} of ${CS.RUSH.length}. ${CS.clock(game.raced)}`) : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
       if (this.stripOn && (this.stripFor -= dt) <= 0) this.strip(false);
       this.hud.update({ me, game: this.quiet || game, find: this.find, view, dt, line, locked: this.locked, watch, forge: this.forge, hurry: this.canHurry(), back: game.core ? game.phase === 'over' ? '' : 'Back in ' + Math.max(1, Math.ceil(me.backIn || 0)) : this.opt.mode === 'team' ? (game.phase === 'fight' && game.mySeat && game.mySeat.down ? this.backIn(game) : '') : this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : input.isPad ? 'Shoot' : 'Click'} to see another friend` : '') : '' });
     }

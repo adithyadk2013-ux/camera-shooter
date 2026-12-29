@@ -59,8 +59,8 @@
         if (type === 'hurt' && d.foe.seat !== undefined && this.host && !d.foe.remote && d.info.dir) { this.knock(d.foe, d.info.dir[0], d.info.dir[2]); d.foe.hitBy = { by: d.info.by, at: this.time }; }
       });
     },
-    knock(p, x, z) {
-      const len = Math.hypot(x, z), { push, hop } = CS.LAVA;
+    knock(p, x, z, push = CS.LAVA.push, hop = CS.LAVA.hop) {
+      const len = Math.hypot(x, z);
       if (len < 0.05) return;
       if (p === this.me) {
         if (p.zip) p.letGo(0);

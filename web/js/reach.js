@@ -99,7 +99,7 @@
         this.vx = q.way[0] * q.v; this.vz = q.way[2] * q.v;
         if (q.d >= q.len) this.arrive();
       }
-      this.eye = (1.45 - 0.62 * this.low) * (this.game.grown || 1) + this.y;
+      this.eye = (1.45 - 0.62 * this.low) * this.game.sizeOf(this) + this.y;
     },
     arrive() {
       const q = this.zip;

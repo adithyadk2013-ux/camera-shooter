@@ -442,6 +442,7 @@ body:not(.playing):not(.placing) #hud, body:not(.playing) #glass { display: none
 .mouse #strip.lots { max-height: 62vh; }
 .mouse #strip.lots button { width: 92px; min-height: 54px; font-size: 12.5px; }
 .mouse #strip.lots img { height: 31px; }
+#ownrows { display: contents; }
 #strip[hidden], #strip button[hidden], #slots button[hidden] { display: none; }
 /* Emotes and quick signals. */
 #wheel { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, 100vw - 24px); max-height: calc(100% - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 12px; background: rgba(17, 21, 23, .9); border-radius: 8px; pointer-events: auto; color: #fff; }

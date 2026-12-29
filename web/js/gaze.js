@@ -83,7 +83,7 @@
       if (!host || !world || !CS.MAPS[world]) return null;
       const at = { gid: s.g, mode, play, world, level: 1 };
       if (mode === 'coop') at.level = whole(w[5], 0, 2, 1);
-      if (mode === 'team') Object.assign(at, { kind: CS.TEAM.kinds[whole(w[4], 0, CS.TEAM.kinds.length - 1, 0)], size: whole(w[5], 2, 4, 2), level: whole(w[6], 0, 2, 1), luck: whole(w[9], 0, 1e9, 1) });
+      if (mode === 'team') Object.assign(at, { kind: CS.TEAM.kinds[whole(w[4], 0, CS.TEAM.kinds.length - 1, 0)], size: whole(w[5], 2, 4, 2), level: whole(w[6], 0, 2, 1), luck: whole(w[9], 0, 1e9, 1), own: whole(w[10], 0, 2 ** 40, 0) });
       return at;
     },
     look(game, at, to) {
@@ -128,7 +128,7 @@
       if (!at || at.ask) { net.gaze = null; menu.watchSay(`${name} is not playing any more.`, true); return; }
       this.gazeClear();
       if (this.view.kind !== at.world) { await this.build(at.world); this.warm(); if (off()) { if (this.idle && this.menu.at !== 'watch') this.gazeHome(); return; } }
-      const team = at.mode === 'team', game = new CS.Game({ world: at.world, mode: team ? 'team' : 'survival', seed: 1, level: at.level, rounds: 1, kind: at.kind, size: at.size, luck: at.luck, play: at.mode === 'coop' ? at.play : '', twist: this.twist });
+      const team = at.mode === 'team', game = new CS.Game({ world: at.world, mode: team ? 'team' : 'survival', seed: 1, level: at.level, rounds: 1, kind: at.kind, size: at.size, luck: at.luck, own: at.kind === 'own' ? at.own : 0, play: at.mode === 'coop' ? at.play : '', twist: this.twist });
       this.demo = this.walkers = null;
       this.view.restart(game);
       this.view.world.setMood(CS.moodFor(1), true);
@@ -192,7 +192,7 @@
       const s = (friend && friend.raw) || {}, over = game.phase === 'over' || (g.gone > 4 && g.t > 5);
       let line = '';
       if (at.mode === 'coop') line = at.play === 'rush' ? `Boss ${game.wave || 1} of ${CS.RUSH.length}` : game.phase === 'rest' ? (game.wave ? `Wave ${game.wave} is done` : 'It starts in a moment') : `Wave ${game.wave}${game.left ? `, ${game.left} to beat` : ''}`;
-      else if (at.mode === 'team') line = CS.TEAM.names[game.kind] + (game.party ? (game.kind === 'infect' || game.kind === 'hide' ? `, ${game.uncaught().length} left` : CS.TEAM.once(game.kind) ? `, ${game.inGame().length} left` : '') : `. Blue ${game.points[0]}, red ${game.points[1]}`);
+      else if (at.mode === 'team') line = CS.TEAM.names[game.kind] + (game.party ? (game.kind === 'infect' || game.kind === 'hide' ? `, ${game.uncaught().length} left` : game.kind === 'giant' ? `, ${game.small().filter((q) => !q.out).length} left` : game.outs ? `, ${game.inGame().length} left` : '') : game.kind === 'paint' ? `. Blue ${game.points[0]}%, red ${game.points[1]}%` : `. Blue ${game.points[0]}, red ${game.points[1]}`);
       else { const two = all.map((q) => { const p = net.people.get(q.id), them = [...net.people.values()].find((o) => o !== p && o.inGame), lost = (n) => { let k = 0; for (; n; n >>>= 1) k += n & 1; return k; }; return `${q.name} ${q.won !== undefined ? q.won : them ? lost(whole(them.mask, 0, 1 << 20, 0) || whole((them.raw.r || [])[1], 0, 1 << 20, 0)) : 0}`; }); line = 'Duel. ' + two.join(', '); }
       if (s.pa && !over) line = s.pa === 2 ? `${g.name} picks an upgrade` : `${g.name} has paused the game`;
       if (over) line = 'This game is over';

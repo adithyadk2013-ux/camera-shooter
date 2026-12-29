@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '3.8.0';
+  CS.VERSION = '3.9.0';
   /* Whose game this is: a name to show. What the owner may do is decided in the database, not here. */
   CS.OWNER = 'BLOXER';
 
@@ -84,6 +84,14 @@
        draw   seconds until the string is all the way back. The further, the harder it hits */
     bow: { slot: 'primary', shop: true, vs: 0.62, name: 'Bow', dmg: 250, draw: 0.62, rate: 0.22, mag: 1, spare: 45, reload: 0.42, spread: 0.0015, wild: 0.05, zoom: 1.6, pierce: 2, bloom: 0, assist: 0.034, kick: 0.012, shake: 0.12, blurb: 'Hold to pull the string, let go to shoot' },
     hook: { slot: 'utility', shop: true, name: 'Grappling hook', short: 'Hook', rate: 2.6, count: Infinity, max: Infinity, pulls: true, blurb: 'Pulls you up onto roofs, again and again' },
+    /* These came with version 3.9. The game hands them out in its new modes, so nobody can choose them.
+       pitch  how fast it leaves your hand: you throw it, see toss.js
+       far    how far it reaches                                      */
+    snowball: { slot: 'melee', hidden: true, name: 'Snowballs', dmg: 100, pitch: 19, rate: 0.5, auto: true, assist: 0.02, kick: 0, shake: 0.05, blurb: 'One hit and they are a snowman' },
+    paintgun: { slot: 'primary', hidden: true, name: 'Paint gun', dmg: 21, rate: 0.13, auto: true, far: 14, mag: 45, spare: 999, reload: 1.1, spread: 0.012, zoom: 1.25, bloom: 0.002, assist: 0.03, kick: 0.004, shake: 0.06, blurb: 'Paint the floor, and them' },
+    paintbomb: { slot: 'utility', hidden: true, name: 'Paint bomb', dmg: 40, radius: 2.7, rate: 0.7, count: 2, max: 2, throws: 'paint', blurb: 'A big splash' },
+    club: { slot: 'melee', hidden: true, name: 'Giant club', dmg: 75, rate: 0.95, reach: 4.2, arc: 0.95, assist: 0, kick: 0, shake: 0.5, blurb: 'Sends them flying' },
+    boulder: { slot: 'utility', hidden: true, name: 'Rock', dmg: 46, radius: 2.7, rate: 3, count: Infinity, max: Infinity, throws: 'rock', blurb: 'As big as a car tyre' },
   };
   CS.WEAPON_IDS = Object.keys(CS.WEAPONS); /* Their order travels between phones, so only add at the end. */
   CS.EARNED = CS.WEAPON_IDS.filter((id) => CS.WEAPONS[id].earn);

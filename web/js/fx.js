@@ -621,7 +621,7 @@
     /* A blow that runs outwards over the ground: jump when it gets to you. */
     rings(list) {
       for (const o of list) {
-        const n = Math.round(clamp(o.r * 9, 24, 90) * (0.55 + 0.45 * this.many)), k = clamp((16 - o.r) / 5, 0, 1);
+        const n = Math.round(clamp(o.r * 9, 24, 90) * (0.55 + 0.45 * this.many)), k = clamp(((o.far || 16) - o.r) / 5, 0, 1);
         for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + o.r; this.dot(o.x + Math.sin(a) * o.r, o.y + 0.12, o.z + Math.cos(a) * o.r, 0.3, [1.7, 1.5, 0.35], 0.55 * k); }
         for (let i = 0; i < 5 * this.many; i++) { const a = rand(0, 6.28); this.puff(o.x + Math.sin(a) * o.r, o.y + 0.1, o.z + Math.cos(a) * o.r, [Math.sin(a), 0.5, Math.cos(a)], 1, this.soil, 0.36, 0.4, 1); }
       }

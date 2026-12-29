@@ -27,7 +27,7 @@
   CS.readCard = (q) => {
     if (!q || typeof q !== 'object') return null;
     const w = CS.WEAPONS[q.g], known = Boolean(w) && w.slot !== 'utility' && !w.hidden, has = (id, like) => (like.test(id) && CS.good(id) ? id : '');
-    return { look: whole(q.l, 999) < CS.JACKETS.length ? whole(q.l, 999) : 0, hat: has(q.h, HATTED), pack: has(q.p, PACKED), gun: known ? q.g : 'rifle', mark: known ? whole(q.m, CS.MASTERY.length - 1) : 0, with: known ? whole(q.k, 1e9) : 0, kills: whole(q.q, 1e9), jobs: whole(q.j, 9999) };
+    return { look: whole(q.l, 999) < CS.JACKETS.length && whole(q.l, 999) !== CS.TEAM.troll ? whole(q.l, 999) : 0, hat: has(q.h, HATTED), pack: has(q.p, PACKED), gun: known ? q.g : 'rifle', mark: known ? whole(q.m, CS.MASTERY.length - 1) : 0, with: known ? whole(q.k, 1e9) : 0, kills: whole(q.q, 1e9), jobs: whole(q.j, 9999) };
   };
 
   (CS.ACCOUNT_ADDONS = CS.ACCOUNT_ADDONS || []).push({

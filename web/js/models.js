@@ -281,7 +281,9 @@
     /* For holidays: a shirt full of colours, and the sleeves of Santa (treats.js). */
     '#f4f1ea', '#c4161f',
     /* Version 3.8. */
-    '#4b2f1c', '#f4f1e8'];
+    '#4b2f1c', '#f4f1e8',
+    /* The giant of version 3.9 (ogre.js). Never for sale: whoever is the giant looks like this. */
+    '#7a4a2c'];
   const camo = (a, b, c) => (x, y, z) => { const n = Math.sin(x * 31 + y * 9) * Math.sin(y * 23 + 1.7) + Math.sin(z * 27 + y * 14); return { color: n > 0.45 ? a : n < -0.5 ? b : c }; };
   const STYLE = {
     8: { cloth: { paint: camo('#4a5530', '#2d3322', '#7d7a4e') }, legs: '#4f5636', cap: '#4a5233' },

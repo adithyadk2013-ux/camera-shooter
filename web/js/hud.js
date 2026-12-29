@@ -100,7 +100,7 @@
       this.basePanel(s);
       this.text('score', me.score.toLocaleString('en'));
       this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
-      const melee = Boolean(gun.def.reach), clip = me.magSize();
+      const melee = Boolean(gun.def.reach || gun.def.pitch), clip = me.magSize();
       if (this.shown.down !== !me.alive) { this.shown.down = !me.alive; document.body.classList.toggle('down', !me.alive); }
       const key = melee ? 'blade' : gun.mag + '/' + (gun.spare === Infinity || me.only ? '∞' : gun.spare) + (me.reloading > 0 ? 'r' : '');
       if (this.shown.ammo !== key && !this.shown.price) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity || me.only ? '∞' : gun.spare); }
@@ -181,7 +181,7 @@
       for (const f of game.foes) {
         const rival = f.kind === 'human', def = CS.ENEMIES[f.kind], since = view.t - (f.seenHurt === undefined ? -9 : f.seenHurt);
         if (CS.veiled(f, view.t) || f.kind === 'boss' || (!rival && f.kind !== 'dummy' && since > 2.6) || f.y < -0.5) continue;
-        const p = view.place(f.x, f.y + def.height * ((rival && game.grown) || 1) + 0.28, f.z);
+        const p = view.place(f.x, f.y + def.height * (rival && game.sizeOf ? game.sizeOf(f) : 1) + 0.28, f.z);
         if (!p) continue;
         if (rival && s.watch && view.watchK > 0 && (s.watch.id === f.id || game.mode !== 'team')) continue;
         if (rival && !game.clear(view.eye.x, view.eye.y, view.eye.z, f.x, f.y + 1.5, f.z)) continue;
@@ -191,8 +191,8 @@
         if (rival) this.write(f.name || 'Rival', p.x, p.y - 8 * u, 14 * u, 700, game.mode === 'team' ? RED : '#fff');
       }
       for (const q of game.players) {
-        if (q.me || (s.watch && view.watchK > 0 && s.watch.id === q.id)) continue;
-        const p = view.place(q.x, (q.y || 0) + (q.alive ? (q.thing === undefined ? 1.82 : 1.05) : 0.6) + 0.3, q.z);
+        if (q.me || (s.watch && view.watchK > 0 && s.watch.id === q.id) || (!q.alive && game.kind === 'snow')) continue;
+        const p = view.place(q.x, (q.y || 0) + (q.alive ? (q.thing === undefined ? 1.82 * (game.sizeOf ? game.sizeOf(q) : 1) : 1.05) : 0.6) + 0.3, q.z);
         if (!p) continue;
         this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true, game.mode === 'team' && BLUE);
         this.write(q.alive ? q.name : q.name + ' is down', p.x, p.y - 8 * u, 14 * u, 700, !q.alive ? '#ff9a8a' : game.mode === 'team' ? BLUE : '#fff');

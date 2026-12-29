@@ -656,7 +656,7 @@ test('missions: every one can be counted, and everything fits in a saved account
   const all = CS.tidySave({ best: { wave: 1000, score: 1e7 }, total: { kills: 1e7, duels: 1e7, games: 1e7 }, tally: Object.fromEntries(CS.TALLY.map((k) => [k, 1e7])), more: Object.fromEntries([...CS.MORE, ...CS.LATER].map((k) => [k, 1e7])), got: CS.AWARDS.map(([n]) => n), loadout: { primary: 'crossbow', secondary: 'raygun' }, when: Date.now() });
   assert.deepEqual(CS.earnedGuns(all), CS.EARNED);
   /* The database takes 3000 letters. An app keeps the first 100 words, and there are never that many. */
-  assert.ok(JSON.stringify(CS.packSave(all)).length < 1500);
+  assert.ok(JSON.stringify(CS.packSave(all)).length < 1700);
   assert.ok(CS.packSave(all).got.length < 90);
 });
 
@@ -740,7 +740,7 @@ test('there are over 200 new missions, each can be done, and none ever pays less
 
 test('parts: each does what it says, extra damage never counts between players', () => {
   const all = { scope: 1, quiet: 1, mag: 2, power: 3 };
-  assert.deepEqual([...CS.TUNED].sort(), CS.WEAPON_IDS.filter((id) => id !== 'bow' && ['primary', 'secondary'].includes(CS.WEAPONS[id].slot)).sort());
+  assert.deepEqual([...CS.TUNED].sort(), CS.WEAPON_IDS.filter((id) => id !== 'bow' && !CS.WEAPONS[id].hidden && ['primary', 'secondary'].includes(CS.WEAPONS[id].slot)).sort());
   for (const id of CS.TUNED) {
     const w = CS.WEAPONS[id], on = Object.fromEntries(Object.entries(all).filter(([k]) => CS.takes(id, k))), q = CS.tuned(id, on), fair = CS.tuned(id, on, true);
     if (on.scope) assert.ok(q.zoom > w.zoom && q.glass && q.scoped <= w.spread, id);

@@ -536,7 +536,7 @@
           if (b.asked !== want) { const { stepN } = f; this.store(b); b = this.borrow('human', want); this.bodies.set(f, b); f.stepN = stepN; }
           b.wear(this.hatOf(f), f.look, this.packOf(f));
           b.rise = damp(b.rise || 0, clamp((f.y - (b.wasY === undefined ? f.y : b.wasY)) / Math.max(dt, 1e-3), -9, 9), 9, dt); b.wasY = f.y; f.flying = Math.abs(b.rise) > 0.9;
-          this.sizeUp(b);
+          this.sizeUp(b, f);
           this.arm(b, f, act);
         }
         else if (!f.dead) b.wear(CS.season ? CS.feastHat(f) : '');
@@ -544,7 +544,7 @@
         if (!(f.ice > 0 && b.own.uIce.value > 0.4)) CS.pose(b, f.showing ? { ...f, act: f.showing } : f.act ? { ...f, act: null } : f, t + (f.look % 50));
         b.root.position.set(f.x, f.y, f.z);
         b.root.rotation.y = f.yaw;
-        b.own.uFlash.value = f.flash > 0 ? 0.5 * clamp(f.flash / 0.1, 0, 1) : 0;
+        b.own.uFlash.value = f.flash > 0 ? (b.big > 1.7 ? 0.1 : 0.5) * clamp(f.flash / 0.1, 0, 1) : 0;
         b.own.uIce.value = damp(b.own.uIce.value, f.ice > 0 ? 1 : 0, f.ice > 0 ? 20 : 9, dt);
         if (f.fire && dt) fx.burning(f, CS.ENEMIES[f.kind].height, CS.ENEMIES[f.kind].size * 0.6);
         if (f.kind === 'human' && f.guard) fx.bubble(f.x, f.y, f.z);
@@ -608,7 +608,7 @@
         if (!q) { q = { body: this.borrow('human', look), look, pace: 0, x: p.x, z: p.z, speed: 0 }; this.peers.set(p.id, q); }
         q.body.wear(p.hat, p.look || 0, p.pack);
         q.rise = damp(q.rise || 0, clamp(((p.y || 0) - (q.wasY === undefined ? p.y || 0 : q.wasY)) / Math.max(dt, 1e-3), -9, 9), 9, dt); q.wasY = p.y || 0;
-        this.sizeUp(q.body);
+        this.sizeUp(q.body, p);
         this.arm(q.body, p, act);
         const went = Math.hypot(p.x - q.x, p.z - q.z);
         q.x = p.x; q.z = p.z;

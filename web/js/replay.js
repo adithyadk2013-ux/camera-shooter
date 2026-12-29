@@ -8,7 +8,7 @@
   /* What moves smoothly between two pictures of the tape. */
   const SMOOTH = ['x', 'y', 'z', 'up', 'pace', 'speed', 'pitch', 'low', 'spin', 'r', 'age', 'life', 'fuse', 't', 'pan', 'tip'];
   /* What happened, as far as you can see or hear it. */
-  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire']);
+  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'giantup', 'thawed']);
   const ease = (k) => k * k * (3 - 2 * k), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   /* ================= how good was that? ================= */
@@ -94,13 +94,14 @@
     }
     snap() {
       const { game, me } = this, seat = game.mySeat;
-      const you = { id: 'you', name: me.name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, alive: me.alive, holds: me.gun ? me.gun.id : '', low: me.low || 0, skid: me.skidding > 0 ? 1 : 0, guard: Boolean(me.guard), act: me.act || null, slash: this.slash, thing: me.thing && seat ? seat.thing : undefined, rot: me.rot, ...this.face() };
+      const you = { id: 'you', name: me.name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, alive: me.alive, holds: me.gun ? me.gun.id : '', low: me.low || 0, skid: me.skidding > 0 ? 1 : 0, guard: Boolean(me.guard), act: me.act || null, slash: this.slash, thing: me.thing && seat ? seat.thing : undefined, rot: me.rot, big: me.big, ...this.face() };
       const f = { at: this.clock, time: game.time, phase: game.phase, me: you, foes: game.foes.filter((q) => !q.dead).map((q) => [q, { ...q }]), pals: game.players.filter((p) => p !== me).map((p) => [p, { ...p }]) };
       for (const k of LISTS) f[k] = (game[k] || []).map((q) => [q, { ...q }]);
       if (game.flags && game.flags.length) f.flags = game.flags.map((q) => ({ ...q }));
       if (game.zone) f.zone = game.zoneNow();
       if (game.towers) f.lava = game.lavaNow();
       if (game.mixed) f.mixed = game.mixed;
+      if (game.kind === 'snow') f.icies = game.seats.filter((s) => s.icy && !game.standing(s)).map((s) => ({ ...s.icy, n: s.n, side: s.side }));
       if (this.lifts.length) f.lifts = this.lifts.map((s) => [s.y0, s.y1]);
       this.frames.push(f);
     }
@@ -137,6 +138,7 @@
       if (game.zone) own('zoneNow', () => this.zone);
       if (game.towers) own('lavaNow', () => this.lava);
       if (game.mixed) own('mixed', game.mixed);
+      if (game.kind === 'snow') own('icies', []);
       this.you = this.ghost('you');
       /* How everybody looked when the tape first saw them. */
       for (const f of clip.frames) for (const l of ['foes', 'pals']) for (const [real, a] of f[l]) if (!this.ghosts.has(real)) this.ghosts.set(real, { ...a });
@@ -180,6 +182,7 @@
       g.flags = A.flags || [];
       if (A.lava) this.lava = { ...A.lava, y: lerp(A.lava.y, B.lava.y, k) };
       if (A.mixed) g.mixed = A.mixed;
+      if (A.icies) g.icies = A.icies;
       if (A.zone) this.zone = { ...A.zone, r: lerp(A.zone.r, B.zone.r, k) };
       if (A.lifts) this.clip.lifts.forEach((s, i) => { const q = this.ghost(s); q.y0 = lerp(A.lifts[i][0], B.lifts[i][0], k); q.y1 = lerp(A.lifts[i][1], B.lifts[i][1], k); });
     }
