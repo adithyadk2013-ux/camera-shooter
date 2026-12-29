@@ -96,7 +96,7 @@
     /* What the page says from the start. */
     wayWords(file, ways) {
       const thing = /^image/.test(file.type) ? 'photos' : 'videos';
-      return ways.old ? `This app file is too old to save ${thing}. Install the newest Camera Shooter file once, over the old one. Your progress stays. Or open the game in Chrome, there it works.` : !ways.send && !ways.save ? `This page cannot download ${thing}. Open the game in your browser instead.` : file.name.endsWith('webm') ? 'Some apps do not take videos from this browser. Chrome, Edge and Safari make better ones.' : '';
+      return ways.old ? `The game is new, but the app file on this phone is still ${this.appFile}, and that one cannot save ${thing}. "Look for an update" only changes the game. Install the newest app file over it once, your progress stays. Or play in Chrome, there Download works.` : !ways.send && !ways.save ? `This page cannot download ${thing}. Open the game in your browser instead.` : file.name.endsWith('webm') ? 'Some apps do not take videos from this browser. Chrome, Edge and Safari make better ones.' : '';
     },
     /* In pieces, because the app takes only words. */
     async handOver(file) {
@@ -115,7 +115,7 @@
     },
     /* Puts it on the device. Always gives back something to say, and whether it is there now. It never throws. */
     async saveFilm(file) {
-      try { const text = await (AN ? this.keepAndroid(file) : this.kind === 'claude' ? this.keepClaude(file) : this.keepWeb(file)); return { ok: /^Download(ed|ing)/.test(text), text }; }
+      try { const text = await (AN ? this.keepAndroid(file) : this.kind === 'claude' ? this.keepClaude(file) : this.keepWeb(file)); return { ok: /^Download(ed|ing)/.test(text), text, brief: AN && (await this.ways(file)).old ? `The app file on this phone is still ${this.appFile}. It is too old for this.` : text }; }
       catch (e) { console.warn('Not saved:', e); return { ok: false, text: `That did not work (${String((e && (e.message || e.name)) || 'no reason given').slice(0, 80)}). Try it again.` }; }
     },
     async keepAndroid(file) {
@@ -223,7 +223,7 @@
     /* The buttons that give a video or a photo away. Whatever happens, you see that something happens: on the button,
        next to it, and in a line on top of everything.                                                              */
     giver(q) {
-      const { app } = this, save = $(q.save), word = save.lastElementChild, say = (text) => { $(q.note).textContent = text; if (text) this.toast(text, 4500); };
+      const { app } = this, save = $(q.save), word = save.lastElementChild, say = (text, brief = text) => { $(q.note).textContent = text; if (text) this.toast(brief, 4500); };
       const calm = (b, fn) => async () => { if (b.disabled) return; app.sound.wake(); this.tap(); b.disabled = true; try { await fn(); } catch (e) { console.warn(e); say('That did not work. Try it again.'); } finally { b.disabled = false; if (document.activeElement === document.body) b.focus({ preventScroll: true }); } };
       save.addEventListener('click', calm(save, async () => {
         if (save.dataset.open) { if (!CS.device.openFilm()) { delete save.dataset.open; word.textContent = q.name; say('Open your gallery. It is in the album Camera Shooter.'); } return; }
@@ -231,12 +231,12 @@
         word.textContent = 'Saving'; $(q.note).textContent = '';
         /* One picture first, so that you see the word before the work begins. */
         await new Promise((go) => { requestAnimationFrame(() => setTimeout(go, 30)); setTimeout(go, 300); });
-        const { ok, text } = await CS.device.saveFilm(file);
+        const { ok, text, brief } = await CS.device.saveFilm(file);
         if (q.file() !== file) return;
         if (ok && CS.device.opensFilm) save.dataset.open = '1';
         word.textContent = !ok ? q.name : save.dataset.open ? 'Saved. Open it' : 'Downloaded';
         save.classList.toggle('done', ok);
-        say(text);
+        say(text, brief);
       }));
       $(q.send).addEventListener('click', calm($(q.send), async () => { $(q.note).textContent = ''; say(await CS.device.sendFilm(q.file(), q.words())); }));
       $(q.out).addEventListener('click', () => { this.tap(); location.href = CS.CONFIG.site; });

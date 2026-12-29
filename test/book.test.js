@@ -94,7 +94,8 @@ function phone({ AN, UA = 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile', s
   const log = [], links = [], nav = { userAgent: UA, maxTouchPoints: touches, ...(share ? { canShare: () => true, share } : {}) };
   const box = { console, setTimeout: (f, ms) => (ms < 1000 ? setTimeout(f, ms) : 0), Uint8Array, btoa, Blob, Promise, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, navigator: nav, HTMLCanvasElement: class {}, CS: { clamp: CS.clamp, CONFIG: { site: 'https://example.test/' }, Sound: class {}, device: { kind, touch: true, use: async () => uses } }, CSAndroid: AN && AN(log),
     document: { getElementById: () => null, createElement: () => ({ click() { links.push(this.download); }, remove() {} }), body: { append() {} }, addEventListener() {}, removeEventListener() {} } };
-  box.window = box; require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../web/js/film.js'), 'utf8'), box);
+  box.window = box; const vm = require('node:vm'), stand = box.CS.device; box.matchMedia = () => ({ matches: true }); vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../web/js/device.js'), 'utf8'), box);
+  Object.assign(box.CS.device, stand); vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../web/js/film.js'), 'utf8'), box);
   return { box, log, links, device: box.CS.device };
 }
 const film = (type = 'video/mp4', name = 'v.mp4') => Object.assign(new Blob([new Uint8Array(900000)], { type }), { name });
@@ -109,7 +110,7 @@ test('in the Android app the download goes to the gallery, or where you say', as
   for (const [how, want, ok] of [['yes', /^Downloaded!/, true], ['no', /did not save/, false], ['', /^Not saved yet/, false]]) { const b = phone({ kind: 'android', AN: app((log) => ({ filmSaves: () => false, photos: () => true, filmKeep: () => { log.push('keep'); setTimeout(() => b.box.onAndroidKept(how), 5); return true; } })) }); await saved(b, film(), want, ok); assert.ok(b.log.includes('keep')); }
   /* The app files of 3.6 and 3.7 on Android 9: the list of apps. */
   const c = phone({ kind: 'android', AN: app(() => ({ filmSaves: () => false })) }); await saved(c, film(), /^Choose where/, false); assert.equal(c.log.at(-1), 'send');
-  await saved(c, film('image/jpeg', 'p.jpg'), /newest Camera Shooter file/, false);
+  await saved(c, film('image/jpeg', 'p.jpg'), /still 3\.6\.0.*newest app file/, false);
 });
 test('whatever goes wrong while downloading, there is always something to read', async () => {
   const boom = () => { throw new Error('Java exception was raised'); }, quiet = console.warn; console.warn = () => {};
@@ -128,7 +129,12 @@ test('after a download the newest app can open it, older ones do not offer that'
 });
 test('an app file from before that says what to do, and never nothing', async () => {
   const a = phone({ kind: 'android', AN: () => ({ share() {} }) }), v = film(), ways = await a.device.ways(v); assert.ok(ways.save && ways.old && !ways.send);
-  assert.match(a.device.wayWords(v, ways), /newest Camera Shooter file.*progress stays.*Chrome/); assert.equal((await a.device.saveFilm(v)).text, a.device.wayWords(v, ways));
+  assert.match(a.device.wayWords(v, ways), /still 2\.7\.1.*newest app file.*progress stays.*Chrome/); const q = await a.device.saveFilm(v); assert.equal(q.text, a.device.wayWords(v, ways)); assert.match(q.brief, /still 2\.7\.1/); assert.equal(q.ok, false);
+});
+test('the game knows which app file is around it, because only a newer file can save more', () => {
+  const film = { filmSend() {} }, is = (AN) => { const q = phone({ kind: AN ? 'android' : 'web', AN: AN && (() => AN) }).device; return [q.appFile, q.appFileOld]; };
+  assert.deepEqual(is(), ['', false]); assert.deepEqual(is({}), ['2.7.1', true]); assert.deepEqual(is(film), ['3.6.0', true]); assert.deepEqual(is({ ...film, photos() {} }), ['3.8.0', false]);
+  assert.deepEqual(is({ ...film, photos() {}, filmOpen() {} }), ['3.9.1', false]); assert.deepEqual(is({ ...film, photos() {}, filmOpen() {}, version: () => '4.2.0' }), ['4.2.0', false]);
 });
 test('in a browser on a phone the file is downloaded, an iPhone gets its list, and little browsers say so', async () => {
   const a = phone(), v = film(); await saved(a, v, /^Downloading/); assert.equal(a.links.length, 1); assert.match(a.links[0], DATED);

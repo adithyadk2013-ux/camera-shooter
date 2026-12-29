@@ -16,6 +16,14 @@
     kind: window.claude && window.claude.use ? 'claude' : AN ? 'android' : 'web',
     touch,
     sensors: false,
+    /* The Android app file around the game. The game in it renews itself, the file only when you install a newer one.
+       Old ones do not say which they are, but every one can do something that the one before could not.              */
+    get appFile() {
+      if (!AN) return '';
+      try { if (AN.version) return String(AN.version()); } catch (e) { /* work it out */ }
+      return AN.filmOpen ? '3.9.1' : AN.photos ? '3.8.0' : AN.filmSend ? '3.6.0' : '2.7.1';
+    },
+    get appFileOld() { return Boolean(AN) && !AN.photos; },
 
     async use(name) {
       if (this.kind !== 'claude') return null;

@@ -117,6 +117,23 @@ public class Checks extends Instrumentation {
                 box.delete(all, null, null);
             }
         });
+        check("the page itself saves a video and a photo to the gallery", () -> {
+            /* The real device.js and film.js of the game, without its 3D world. */
+            String page = "<script>window.CS={clamp:(v,a,b)=>Math.min(b,Math.max(a,v)),Sound:function(){},CONFIG:{site:''}}</script><script src=js/device.js></script><script src=js/film.js></script>"
+                + "<script>(async()=>{const say=[CS.device.kind,CS.device.appFile,CS.device.appFileOld];for(const type of ['video/mp4','image/jpeg']){const f=new File([new Uint8Array(2500000).fill(9)],type[0]==='v'?'camera-shooter-best-moment.mp4':'camera-shooter-photo.jpg',{type});"
+                + "const w=await CS.device.ways(f);say.push(JSON.stringify(w));const r=await CS.device.saveFilm(f);say.push(r.ok+' '+r.text)}window.SAID=say.join('\\n')})().catch(e=>{window.SAID='broke: '+e})</script>";
+            ContentResolver box = app.getContentResolver();
+            box.delete(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, null); box.delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null);
+            main(() -> app.web.loadDataWithBaseURL(Files.HOME, page, "text/html", "utf-8", null));
+            String[] said = {"null"};
+            for (int i = 0; i < 120 && "null".equals(said[0]); i++) { Thread.sleep(500); main(() -> app.web.evaluateJavascript("window.SAID||null", v -> said[0] = v)); }
+            report.append("        ").append(said[0].replace("\\n", "\n        ")).append('\n');
+            for (Uri all : new Uri[] {MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Images.Media.EXTERNAL_CONTENT_URI}) {
+                try (Cursor c = box.query(all, new String[] {"_display_name", "_size"}, null, null, null)) { same(1, c.getCount()); c.moveToFirst(); report.append("        ").append(c.getString(0)).append("  ").append(c.getLong(1)).append(" bytes\n"); same(2500000L, c.getLong(1)); }
+                box.delete(all, null, null);
+            }
+            main(() -> app.web.loadUrl("about:blank"));
+        });
         check("every file the page asks for is in the app", () -> {
             StringBuilder page = new StringBuilder();
             byte[] part = new byte[8192];

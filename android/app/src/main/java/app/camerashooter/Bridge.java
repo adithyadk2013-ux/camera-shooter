@@ -7,6 +7,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -35,6 +36,12 @@ final class Bridge {
     @JavascriptInterface public void started() { app.updates.started(); }
     @JavascriptInterface public void look() { app.look(); }
     @JavascriptInterface public void renew() { app.runOnUiThread(app::renew); }
+
+    /** Which app file this is. The game inside can be newer. */
+    @JavascriptInterface
+    public String version() {
+        try { return app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { return ""; }
+    }
 
     @JavascriptInterface
     @SuppressWarnings("deprecation")
