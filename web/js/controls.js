@@ -15,6 +15,7 @@
     { id: 'fire', name: 'Shoot, besides left click', key: ['', ''] }, { id: 'aim', name: 'Aim, besides right click', key: ['', ''] },
     { id: 'about', name: 'Turn around', key: ['', ''] }, { id: 'pause', name: 'Pause, besides Esc', key: ['KeyP', 'P'] },
     { id: 'emote', name: 'Emotes and signals', key: ['KeyT', 'T'] }, { id: 'build', name: 'Build (in Build your base)', key: ['KeyB', 'B'] },
+    { id: 'behind', name: 'See yourself from behind', key: ['KeyV', 'V'] },
   ];
   /* These always work too, unless you gave the key another job. */
   const SPARE = { ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', ShiftRight: 'run', Digit4: 'kit', Numpad1: 'gun1', Numpad2: 'gun2', Numpad3: 'gun3' };
@@ -28,9 +29,9 @@
   CS.readKeys = (kept, slide) => {
     const keys = CS.plainKeys(), fits = (k) => Array.isArray(k) && typeof k[0] === 'string' && typeof k[1] === 'string' && (k[0] === '' ? k[1] === '' : k[1].trim() && !CS.keyProblem(k[0]));
     if (kept && typeof kept === 'object') { for (const a of CS.ACTIONS) if (fits(kept[a.id])) keys[a.id] = [kept[a.id][0], kept[a.id][1].slice(0, 11)]; }
-    else if (fits(slide) && slide[0] && slide[0] !== 'KeyC' && !CS.ACTIONS.some((a) => a.key[0] === slide[0])) keys.slide = [slide[0], slide[1].slice(0, 11)];
-    /* Emotes came later, and building even later. If you had already given their key to something else, they take one that is free. */
-    for (const id of ['emote', 'build']) if (!(kept && fits(kept[id])) && CS.ACTIONS.some((a) => a.id !== id && keys[a.id][0] === keys[id][0])) keys[id] = [...'BVXZHJKNMUYIOL'].map((c) => ['Key' + c, c]).find(([c]) => !CS.ACTIONS.some((a) => keys[a.id][0] === c)) || ['', ''];
+    else if (fits(slide) && slide[0] && slide[0] !== 'KeyC' && !CS.ACTIONS.some((a) => a.id !== 'behind' && a.key[0] === slide[0])) keys.slide = [slide[0], slide[1].slice(0, 11)];
+    /* Emotes came later, then building, then seeing yourself. If you had already given their key to something else, they take one that is free. */
+    for (const id of ['emote', 'build', 'behind']) if (!(kept && fits(kept[id])) && CS.ACTIONS.some((a) => a.id !== id && keys[a.id][0] === keys[id][0])) keys[id] = [...'BVXZHJKNMUYIOL'].map((c) => ['Key' + c, c]).find(([c]) => !CS.ACTIONS.some((a) => keys[a.id][0] === c)) || ['', ''];
     const used = Object.values(keys).map((k) => k[0]).filter(Boolean);
     return new Set(used).size === used.length ? keys : CS.plainKeys();
   };
@@ -44,8 +45,8 @@
   /* ---------- the buttons on a phone ----------
      A place is how far across and down the middle of the button is, from 0 to 1, and its size.
      Held upright and held sideways each have their own.                                        */
-  CS.SPOTS = ['stick', 'fire', 'kit', 'reload', 'scope', 'jump', 'slide', 'run', 'about', 'slots', 'ammo', 'pausebtn', 'emote', 'build'];
-  CS.SPOT_NAMES = { stick: 'Walking', fire: 'Fire', kit: 'Throw', reload: 'Reload', scope: 'Aim', jump: 'Jump', slide: 'Slide', run: 'Sprint', about: 'Turn around', slots: 'Weapons', ammo: 'Bullets', pausebtn: 'Pause', emote: 'Emotes', build: 'Build' };
+  CS.SPOTS = ['stick', 'fire', 'kit', 'reload', 'scope', 'jump', 'slide', 'run', 'about', 'slots', 'ammo', 'pausebtn', 'emote', 'build', 'behind'];
+  CS.SPOT_NAMES = { stick: 'Walking', fire: 'Fire', kit: 'Throw', reload: 'Reload', scope: 'Aim', jump: 'Jump', slide: 'Slide', run: 'Sprint', about: 'Turn around', slots: 'Weapons', ammo: 'Bullets', pausebtn: 'Pause', emote: 'Emotes', build: 'Build', behind: 'See yourself' };
   CS.readSpots = (kept) => {
     const out = { wide: {}, tall: {} }, n = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
     for (const way of ['wide', 'tall']) for (const id of CS.SPOTS) { const s = kept && kept[way] && kept[way][id]; if (Array.isArray(s) && n(s[0], 0, 1) && n(s[1], 0, 1)) out[way][id] = [s[0], s[1], n(s[2], 0.6, 1.7) ? s[2] : 1]; }

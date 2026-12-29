@@ -23,7 +23,7 @@
   const JAM = [[0.12, 0.6, 0.2], [0.7, 0.14, 0.42], [0.1, 0.42, 0.75]];
 
   CS.View = class View {
-    /* opt: { renderer, kind, game, quality, sound, hud, color, paint, parts, edge } */
+    /* opt: { renderer, kind, game, quality, sound, hud, wear, paint, parts, edge } */
     constructor(opt) {
       Object.assign(this, opt);
       /* On a map somebody made: which of ours it looks like. */
@@ -33,7 +33,7 @@
       this.camera.rotation.order = 'YXZ';
       this.world = new CS.World({ scene: this.scene, renderer: this.renderer, kind: this.kind, game: this.game, quality: this.quality });
       this.fx = new CS.Fx({ scene: this.scene, world: this.world, quality: this.quality });
-      this.arms = new CS.Arms(this.color, this.paint, this.parts, this.edge);
+      this.arms = new CS.Arms(this.wear, this.paint, this.parts, this.edge);
       this.pool = {};
       this.extras = new Map();
       this.bodies = new Map();
@@ -411,7 +411,7 @@
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
       b.mesh.rotation.x = -1.45; b.mesh.position.y = 0.14;
     }
-    get myLook() { const g = this.game; return g.party ? g.lookOf(g.mySeat || { n: 0, side: g.side }) : this.look || 0; }
+    get myLook() { const g = this.game, s = g.mySeat, now = s && g.guiseOf ? g.guiseOf(s) : undefined; return now === undefined ? this.look || 0 : now; }
     /* In a battle a hat belongs to a place, because bots and people come and go. */
     hatOf(o) { const s = o.seat === undefined ? null : (this.game.seats || [])[o.seat]; return (s ? s.hat : o.hat) || ''; }
     packOf(o) { const s = o.seat === undefined ? null : (this.game.seats || [])[o.seat]; return (s ? s.pack : o.pack) || ''; }

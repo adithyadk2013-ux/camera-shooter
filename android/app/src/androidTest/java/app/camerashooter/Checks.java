@@ -3,14 +3,17 @@ package app.camerashooter;
 import android.Manifest;
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.ContentResolver;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -33,9 +36,12 @@ public class Checks extends Instrumentation {
 
     interface Check { void run() throws Throwable; }
 
-    @Override public void onCreate(Bundle b) { super.onCreate(b); start(); }
+    /** Only the checks with this word in their name: am instrument -w -e only gallery ... */
+    private String only = "";
+    @Override public void onCreate(Bundle b) { super.onCreate(b); if (b != null) only = b.getString("only", ""); start(); }
 
     private void check(String name, Check c) {
+        if (!name.contains(only)) return;
         Throwable[] wrong = new Throwable[1];
         try { c.run(); } catch (Throwable t) { wrong[0] = t; }
         if (wrong[0] != null) bad++;
@@ -72,6 +78,45 @@ public class Checks extends Instrumentation {
         Context phone = getTargetContext();
         app = (MainActivity) startActivitySync(new Intent(phone, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
 
+        if (!only.isEmpty()) try { main(() -> app.web.loadUrl("about:blank")); } catch (Throwable t) { report.append(t).append('\n'); }
+
+        check("a video and a photo go to the gallery, each under its own name, and open from there", () -> {
+            Bridge b = new Bridge(app);
+            if (!b.filmSaves()) return;
+            same(false, b.filmOpen());
+            byte[] raw = new byte[393216];
+            java.util.Arrays.fill(raw, (byte) 7);
+            String piece = android.util.Base64.encodeToString(raw, android.util.Base64.NO_WRAP);
+            ContentResolver box = app.getContentResolver();
+            for (String type : new String[] {"video/mp4", "image/jpeg"}) {
+                boolean still = type.startsWith("image");
+                Uri all = still ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+                box.delete(all, null, null);
+                b.filmStart(type);
+                for (int i = 0; i < 3; i++) same(true, b.filmPart(piece));
+                for (int i = 0; i < 2; i++) { same(true, b.filmSave()); Thread.sleep(1100); }
+                try (Cursor c = box.query(all, new String[] {"_display_name", "relative_path", "_size", "is_pending"}, null, null, null)) {
+                    same(2, c.getCount());
+                    java.util.Set<String> names = new java.util.HashSet<>();
+                    while (c.moveToNext()) {
+                        names.add(c.getString(0));
+                        report.append("        ").append(c.getString(1)).append(c.getString(0)).append("  ").append(c.getLong(2)).append(" bytes\n");
+                        same((still ? "Pictures" : "Movies") + "/Camera Shooter/", c.getString(1));
+                        same(3L * raw.length, c.getLong(2));
+                        same(0, c.getInt(3));
+                    }
+                    same(2, names.size());
+                }
+                IntentFilter show = new IntentFilter(Intent.ACTION_VIEW);
+                show.addDataScheme("content"); show.addDataType(type);
+                ActivityMonitor seen = addMonitor(show, new ActivityResult(Activity.RESULT_OK, null), true);
+                same(true, b.filmOpen());
+                waitForIdleSync();
+                same(1, seen.getHits());
+                removeMonitor(seen);
+                box.delete(all, null, null);
+            }
+        });
         check("every file the page asks for is in the app", () -> {
             StringBuilder page = new StringBuilder();
             byte[] part = new byte[8192];

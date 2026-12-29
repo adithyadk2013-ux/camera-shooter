@@ -405,6 +405,13 @@ body:not(.playing):not(.placing) #hud, body:not(.playing) #glass { display: none
 #about { right: calc(var(--r) + 196px); bottom: calc(var(--b) + 78px); }
 #emote { left: calc(var(--l) + 212px); bottom: calc(var(--b) + 104px); }
 .real #about { display: none; }
+/* Small and out of the way, next to pause: you do not need it in a hurry. */
+#behind { right: calc(var(--r) + 8px); top: calc(var(--t) + 60px); width: 44px; height: 44px; }
+#hud #behind.on { background: #f3f5f0; border-color: #fff; }
+#hud #behind.on svg { fill: var(--rec); }
+#behind.new { animation: look-here .7s ease-in-out infinite alternate; }
+@keyframes look-here { to { transform: scale(1.22); background: rgba(207, 42, 28, .85); } }
+.real #behind, .thing #behind { display: none; }
 /* The menu pictures, as plain white shapes. */
 #kit img, #slots img { filter: brightness(0) invert(1) drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); }
 #kit img { width: 56px; height: 40px; object-fit: contain; }
@@ -562,6 +569,7 @@ body:not(.loading) #load { opacity: 0; pointer-events: none; }
   .lefty #emote { left: auto; right: calc(var(--r) + 14px); }
   #build { right: auto; left: calc(var(--l) + 86px); bottom: calc(var(--b) + 230px); }
   .lefty #build { left: auto; right: calc(var(--r) + 86px); }
+  #behind { top: calc(var(--t) + 122px); }
   #gonow { top: calc(var(--t) + 72px); left: auto; right: calc(var(--r) + 14px); transform: none; }
   /* On a short phone the row of weapons would cover the middle, where you aim. */
   @media (max-height: 719px) { .loud #hint { visibility: hidden; } .touchy #slots { bottom: calc(50% + 30px); } .touchy #ammo { bottom: calc(50% + 82px); } }

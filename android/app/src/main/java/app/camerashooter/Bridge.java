@@ -21,6 +21,9 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /** The things the game asks Android for. In the page it is called CSAndroid. */
 final class Bridge {
@@ -61,6 +64,8 @@ final class Bridge {
     /* The page hands it over in pieces, because only words fit through here. */
     private static final int MOST = 60 * 1024 * 1024;
     private String film = Films.MP4;
+    /** Where the last one went, to open it. */
+    private volatile Uri saved;
 
     /** This app takes photos as well. The page asks, because older ones do not. */
     @JavascriptInterface public boolean photos() { return true; }
@@ -101,7 +106,7 @@ final class Bridge {
         boolean still = Films.JPG.equals(film);
         ContentResolver to = app.getContentResolver();
         ContentValues v = new ContentValues();
-        v.put(MediaStore.MediaColumns.DISPLAY_NAME, film);
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, dated(film));
         v.put(MediaStore.MediaColumns.MIME_TYPE, Films.type(film));
         v.put(MediaStore.MediaColumns.RELATIVE_PATH, (still ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES) + "/Camera Shooter");
         v.put(MediaStore.MediaColumns.IS_PENDING, 1);
@@ -113,11 +118,27 @@ final class Bridge {
             ContentValues ready = new ContentValues();
             ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
             to.update(at, ready, null, null);
+            saved = at;
             return true;
         } catch (IOException | RuntimeException e) {
             if (at != null) try { to.delete(at, null, null); } catch (RuntimeException x) { /* Android clears it up */ }
             return false;
         }
+    }
+
+    /** Every file its own name: Android gives up after some thirty of the same. */
+    private static String dated(String name) {
+        int dot = name.lastIndexOf('.');
+        return name.substring(0, dot) + new SimpleDateFormat("-yyyyMMdd-HHmmss", Locale.US).format(new Date()) + name.substring(dot);
+    }
+
+    /** Shows the one that was just saved, in the gallery or a player. */
+    @JavascriptInterface
+    public boolean filmOpen() {
+        Uri at = saved;
+        if (at == null) return false;
+        Intent show = new Intent(Intent.ACTION_VIEW).setDataAndType(at, Films.type(film)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { app.startActivity(show); return true; } catch (ActivityNotFoundException | SecurityException e) { return false; }
     }
 
     private static void copy(File from, ContentResolver to, Uri at) throws IOException {
@@ -132,13 +153,13 @@ final class Bridge {
     @JavascriptInterface
     public boolean filmKeep() {
         if (Films.file(app, film).length() == 0) return false;
-        Intent ask = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(Films.type(film)).putExtra(Intent.EXTRA_TITLE, film);
+        Intent ask = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(Films.type(film)).putExtra(Intent.EXTRA_TITLE, dated(film));
         app.runOnUiThread(() -> { try { app.startActivityForResult(ask, MainActivity.KEEP); } catch (ActivityNotFoundException e) { app.kept("no"); } });
         return true;
     }
 
     boolean keepIn(Uri at) {
-        try { copy(Films.file(app, film), app.getContentResolver(), at); return true; } catch (IOException | RuntimeException e) { return false; }
+        try { copy(Films.file(app, film), app.getContentResolver(), at); saved = at; return true; } catch (IOException | RuntimeException e) { return false; }
     }
 
     void toast(String text) { Toast.makeText(app, text, Toast.LENGTH_SHORT).show(); }

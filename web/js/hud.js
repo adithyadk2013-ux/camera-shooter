@@ -331,7 +331,8 @@
       if (this.h > this.w && $('hint').textContent) top += 104 * u;
       const flat = this.w > this.h;
       let y = (flat ? 74 : 104) * u + top;
-      const right = this.w - Math.max(14, parseFloat(this.safe.getPropertyValue('--sr')) || 0) - 10 * u, font = `700 ${Math.round(14 * u)}px ${FACE}`;
+      /* On a phone, next to the button for seeing yourself. */
+      const right = this.w - Math.max(14, parseFloat(this.safe.getPropertyValue('--sr')) || 0) - 10 * u - (document.body.classList.contains('mouse') ? 0 : 48), font = `700 ${Math.round(14 * u)}px ${FACE}`;
       g.textAlign = 'right';
       for (const f of this.fed) {
         g.globalAlpha = clamp((4.5 - f.t) * 2, 0, 1);

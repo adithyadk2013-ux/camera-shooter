@@ -456,7 +456,7 @@
         if (s === me) continue;
         const p = who.get(s.n);
         game.giveSeat(s, p ? p.id : 'bot', p && p.name);
-        if (p) { s.hat = p.hat; s.pack = p.pack; }
+        if (p) game.dressSeat(s, p);
         if (p) game.show(s, { x: p.at.x, y: p.at.y, z: p.at.z, yaw: wrap(p.at.yaw + Math.PI), pitch: p.at.pitch, hp: p.hp, max: p.maxHp, alive: p.alive, low: p.low, guard: p.guard, thing: p.thing });
       }
     }

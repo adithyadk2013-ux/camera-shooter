@@ -1937,7 +1937,7 @@
       v.left--;
       v.in += this.gun.def.gap;
       const yaw = this.yaw + (this.veer || 0), pitch = this.pitch + (this.lift || 0), c = Math.cos(pitch);
-      this.shoot({ o: [this.x, this.eye, this.z], d: [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c] }, v.slack);
+      this.shoot(this.sight ? this.sight() : { o: [this.x, this.eye, this.z], d: [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c] }, v.slack);
     }
     shoot(ray, slack) {
       const g = this.gun, def = g.def, game = this.game;

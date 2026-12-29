@@ -157,6 +157,29 @@ test('infection: one starts, everybody caught changes sides, and it ends', () =>
     for (const s of g.seats) if (s.f && !s.f.dead) assert.equal(s.f.look, s.side ? T.zed : g.side ? T.theirs : T.ours);
   }
 });
+test('your costume stays on in every battle, for you and for the others', () => {
+  CS.JACKETS = CS.JACKETS || { length: 40 };
+  const COSTUME = 29;
+  for (const kind of ['fight', 'flag', 'paint', 'snow', 'hide']) {
+    const r = room(), a = r.phone('Ada'), b = r.phone('Bob'), c = r.phone('Cat');
+    a.app.set.look = 21; b.app.set.look = 3; c.app.set.look = COSTUME;
+    a.app.open({ kind, size: 2, seat: 0 }); r.run(1); b.app.joinBattle(0); r.run(1); c.app.joinBattle(1); still(a, b, c); r.run(2);
+    const at = (p, q) => p.seat(q.g.mySeat.n), lookAt = (p, q) => { const s = at(p, q), body = s.f || s.body; assert.equal(s.who, q.link.id, kind); return [p.g.lookOf(s), body ? body.look : p.g.lookOf(s)]; };
+    assert.deepEqual(lookAt(a, b), [3, 3], kind); assert.deepEqual(lookAt(a, c), [COSTUME, COSTUME], kind); assert.deepEqual(lookAt(b, a), [21, 21], kind); assert.deepEqual(lookAt(c, a), [21, 21], kind);
+    /* The bot keeps the jacket of its team. */
+    const bot = a.g.seats.find((s) => s.who === 'bot'); assert.equal(a.g.lookOf(bot), bot.side === a.g.side ? T.ours : T.theirs);
+    /* Somebody changes, and somebody leaves: nobody inherits a costume. */
+    b.app.set.look = 24; r.run(2); assert.deepEqual(lookAt(a, b), [24, 24], kind);
+    const left = b.g.mySeat.n; b.leave(); r.run(16); assert.equal(a.seat(left).who, 'bot'); assert.equal(a.seat(left).wear, undefined, kind); assert.equal(a.g.lookOf(a.seat(left)), a.seat(left).side === a.g.side ? T.ours : T.theirs, kind);
+  }
+});
+test('zombies and the giant still look like zombies and the giant, whatever they wore before', () => {
+  for (const [kind, want] of [['infect', T.zed], ['giant', T.troll]]) {
+    const { g } = battle({ kind, size: 3 }), [, one, two] = g.seats;
+    one.side = 1; g.dressSeat(one, { look: 21, hat: '', pack: '' }); assert.equal(g.lookOf(one), want); assert.equal(g.guiseOf(one), want);
+    two.side = 0; g.dressSeat(two, { look: 21, hat: '', pack: '' }); assert.equal(g.lookOf(two), 21); assert.equal(g.guiseOf(two), undefined);
+  }
+});
 test('infection: when you are caught you get up right there, with claws, and hunt the others', () => {
   const b = calm(battle({ kind: 'infect', size: 2, seat: 0 })), { g, me } = b;
   g.rand = () => 0.9; b.run(5);

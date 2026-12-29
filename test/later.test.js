@@ -281,6 +281,14 @@ test('emotes cost more the rarer they are, and each one is in the shop', () => {
   assert.deepEqual(CS.emotesOf([]).map((e) => e.id), ['wave', 'clap']);
   assert.ok(CS.emotesOf(['e-bow']).some((e) => e.id === 'bow'));
 });
+test('the key to see yourself is V, and gives way to a key you had already chosen', () => {
+  assert.equal(CS.readKeys().behind[0], 'KeyV'); assert.ok(CS.SPOTS.includes('behind'));
+  for (const kept of [{ reload: ['KeyV', 'V'] }, { reload: ['KeyV', 'V'], jump: ['KeyX', 'X'], kit: ['KeyB', 'B'] }]) {
+    const mine = CS.readKeys(kept), used = CS.ACTIONS.map((a) => mine[a.id][0]).filter(Boolean);
+    for (const id in kept) assert.deepEqual(mine[id], kept[id]); assert.ok(mine.behind[0] && mine.behind[0] !== 'KeyV'); assert.equal(new Set(used).size, used.length);
+  }
+  const slid = CS.readKeys(undefined, ['KeyV', 'V']); assert.equal(slid.slide[0], 'KeyV'); assert.ok(slid.behind[0] && slid.behind[0] !== 'KeyV');
+});
 test('the emote key is T, can be changed, and gives way to a key you had already chosen', () => {
   assert.equal(CS.readKeys().emote[0], 'KeyT');
   const mine = CS.readKeys({ reload: ['KeyT', 'T'] });

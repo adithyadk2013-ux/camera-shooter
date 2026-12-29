@@ -11,7 +11,46 @@
   const KEEN = {};
   const keen = (edge, fn) => { const e = CS.EDGES[edge]; if (e) { KEEN.wear = 2; CS.forge.tone = '#' + new T.Color(...e.shine).getHexString(); } try { return fn(); } finally { delete KEEN.wear; CS.forge.tone = ''; } };
   const coat = (on, fn) => { COATED.forEach((l) => { if (on) l.wear = 2; }); try { return fn(); } finally { COATED.forEach((l, i) => { l.wear = PLAIN[i] || 0; }); } };
-  let sleeve = '#c9762b', bare = false;
+  let sleeve = '#c9762b', bare = false, cut = null;
+
+  /* The sleeves of what you wear, cut out of the very model that everybody else sees: with its fur, its bones and its lights.
+     The gloves of an outfit take their colour from its hands. An outfit starts at number 18, a jacket keeps the usual gloves. */
+  const SHOULDER = 1.18, OWN = [{ ...GLOVE }, { ...PAD }], cuts = new Map();
+  function sleeves(look) {
+    if (cuts.has(look)) return cuts.get(look);
+    const g = CS.buildModel('human', look), { position: P, normal: N, color: C, surf: S, skinIndex: B } = g.attributes, I = g.index.array, out = {}, hands = new Map(), at = (v) => new T.Vector3().fromBufferAttribute(P, v);
+    for (const [side, bone, x0] of [['L', 5, 0.2], ['R', 7, -0.2]]) {
+      const seat = new Map(), q = { p: [], n: [], c: [], s: [], i: [] };
+      for (let t = 0; t < I.length; t += 3) {
+        const tri = [I[t], I[t + 1], I[t + 2]];
+        if (tri.some((v) => B.getX(v) !== bone)) continue;
+        const y = tri.map((v) => P.getY(v) - SHOULDER);
+        if (Math.max(...y) < -0.243) {
+          /* The colour that covers the most of the hand, not its claws, bones or fur. */
+          const v = tri[0], c = [C.getX(v), C.getY(v), C.getZ(v)], key = c.map((n) => Math.round(n * 12)).join(), a = at(v), big = at(tri[1]).sub(a).cross(at(tri[2]).sub(a)).length(), h = hands.get(key) || { big: 0, c, rough: S.getX(v), metal: S.getY(v) };
+          h.big += big; hands.set(key, h);
+          continue;
+        }
+        /* The fist of the model is not needed: there is a better one. */
+        if (Math.min(...y) < -0.246) continue;
+        for (const v of tri) {
+          if (!seat.has(v)) { seat.set(v, q.p.length / 3); q.p.push(P.getX(v) - x0, P.getY(v) - SHOULDER, P.getZ(v)); q.n.push(N.getX(v), N.getY(v), N.getZ(v)); q.c.push(new T.Color().setRGB(C.getX(v), C.getY(v), C.getZ(v))); q.s.push([S.getX(v), S.getY(v), S.getZ(v), S.getW(v)]); }
+          q.i.push(seat.get(v));
+        }
+      }
+      out[side] = q;
+    }
+    const best = [...hands.values()].sort((a, b) => b.big - a.big)[0];
+    if (CS.SUITS && CS.SUITS[look] && best) out.gloves = [1, Math.max(...best.c) < 0.05 ? 2.6 : 0.72].map((k) => ({ color: new T.Color().setRGB(...best.c.map((n) => n * k + (k > 1 ? 0.006 : 0))), rough: best.rough, metal: best.metal }));
+    cuts.set(look, out);
+    return out;
+  }
+  /* what: the number of an outfit, or just a colour. */
+  function tailor(what) {
+    cut = typeof what === 'number' ? sleeves(what % CS.BARE) : null;
+    if (typeof what === 'string') sleeve = what;
+    [GLOVE, PAD].forEach((l, i) => { delete l.metal; Object.assign(l, (cut && cut.gloves && cut.gloves[i]) || OWN[i]); });
+  }
 
   /* Three directions into the turn that `place` wants. */
   const facing = (x, y, z) => { const e = new T.Euler().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(...x), new T.Vector3(...y), new T.Vector3(...z))); return [e.x, e.y, e.z]; };
@@ -37,6 +76,14 @@
     if (bare) return;
     const m = (t) => [0, 1, 2].map((i) => lerp(from[i], to[i], t));
     k.tube([from, m(0.12), m(0.2)], [0.025, 0.03, 0.033], { ...GLOVE, seg: 10 });
+    if (cut) {
+      /* The cloth runs from the wrist to the elbow, with its front side up. */
+      const q = to[0] >= from[0] ? cut.R : cut.L, y = new T.Vector3(...to).sub(new T.Vector3(...from)), long = y.length(), z = new T.Vector3(0, 1, 0);
+      y.normalize(); z.addScaledVector(y, -z.dot(y)).normalize();
+      const e = facing(y.clone().cross(z).toArray(), y.toArray(), z.toArray());
+      k.place({ at: m(0.98), rot: e, scale: [1.02, (long * 0.81) / 0.235, 1.02] }, () => k.raw(q.p, q.n, q.i, { wear: 0, paint: (x, h, d, nx, ny, nz, v) => ({ color: q.c[v], rough: q.s[v][0], metal: q.s[v][1], glow: q.s[v][2], wear: q.s[v][3] }) }));
+      return;
+    }
     k.tube([m(0.17), m(0.2), m(0.5), m(0.8), to], [0.037, 0.04, 0.045, 0.051, 0.054], { color: sleeve, rough: 0.88, seg: 11 });
     k.tube([m(0.165), m(0.215)], 0.0415, { color: sleeve, dim: 0.62, rough: 0.9, seg: 11 });
   }
@@ -502,9 +549,9 @@
   };
 
   CS.Arms = class Arms {
-    /* parts: what is on each gun, such as { rifle: { scope: 1, mag: 2 } }. */
-    constructor(color, paint = '', parts = {}, edge = '') {
-      sleeve = color || sleeve;
+    /* wear: the number of what you wear. parts: what is on each gun, such as { rifle: { scope: 1, mag: 2 } }. */
+    constructor(wear, paint = '', parts = {}, edge = '') {
+      tailor(wear);
       this.parts = parts;
       this.paint = CS.PAINTS[paint] ? paint : '';
       this.edge = CS.EDGES[edge] ? edge : '';

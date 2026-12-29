@@ -5,7 +5,7 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, saver: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, house: [], own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, behind: false, saver: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, house: [], own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
@@ -72,7 +72,7 @@
       const { view, set } = this;
       if (!view) return;
       this.stale = false;
-      view.arms.dispose(); view.arms = new CS.Arms(CS.JACKETS[set.look], set.paint, this.parts, set.edge); view.look = set.look; view.hat = set.hat; view.pack = set.pack;
+      view.arms.dispose(); view.arms = new CS.Arms(set.look, set.paint, this.parts, set.edge); view.look = set.look; view.hat = set.hat; view.pack = set.pack;
       this.knowAll();
     }
 
@@ -143,8 +143,9 @@
     async build(kind) {
       const level = this.startPace();
       if (this.view) this.view.dispose();
-      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint, parts: this.parts, edge: this.set.edge });
+      this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, wear: this.set.look, paint: this.set.paint, parts: this.parts, edge: this.set.edge });
       this.view.look = this.set.look; this.view.hat = this.set.hat; this.view.pack = this.set.pack;
+      this.showBehind();
       this.knowAll();
       document.body.classList.toggle('dark', CS.feastDark(CS.season) || ['neon', 'moon', 'deep', 'orbit'].includes(CS.baseOf(kind)));
       this.view.video = $('cam');
@@ -377,6 +378,7 @@
       if (opt.mode !== 'survival') load.utility = 'grenade';
       if (range && (CS.WEAPONS[opt.trying] || {}).slot === 'utility') load.utility = opt.trying;
       const me = new CS.Player(game, load, this.net.myId || 'me', this.name);
+      me.sight = () => this.ray();
       if (opt.net === 'coop') { const n = this.net.people.size; me.x += opt.guest ? 1.4 + (n % 3) : 0; }
       if (opt.mode === 'duel') { me.side = opt.side || 0; me.refill(CS.DUEL_SPOTS[me.side]); }
       game.slide(me, 0.36);
@@ -427,6 +429,7 @@
       if (device.kind === 'web' && !(history.state && history.state.play)) try { history.pushState({ play: 1 }, ''); } catch (e) { /* the back button just leaves */ }
     }
     hints() {
+      this.hintBehind(this.game);
       if (this.me.hops && !this.set.more.daggers) setTimeout(() => { if (this.playing) this.hud.tip('Daggers: jump, then jump again in the air', 4); }, this.set.total.games > 3 ? 3500 : 9500);
       if (this.game.core) { this.hud.banner('Build your base', 'Keep the power core safe', 3); this.forgeHint(); return; }
       if (this.set.total.games > 3) return;
@@ -512,9 +515,9 @@
     ray(x, y) {
       const me = this.me, v = this.view, o = [me.x, me.eye, me.z];
       let yaw = me.yaw + (me.veer || 0), pitch = me.pitch + (me.lift || 0);
-      if (x !== undefined) { const p = new T.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(v.camera).sub(v.camera.position).normalize(); return { o, d: [p.x, p.y, p.z] }; }
-      const c = Math.cos(pitch);
-      return { o, d: [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c] };
+      if (x !== undefined) { const p = new T.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(v.camera).sub(v.camera.position).normalize(), d = [p.x, p.y, p.z]; return v.behind ? v.through(o, d) : { o, d }; }
+      const c = Math.cos(pitch), line = { o, d: [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c] };
+      return v.behind ? v.through(line.o, line.d) : line;
     }
     get slack() { return this.input.isTouch ? 1 : this.input.isPad ? 0.8 : 0.35; }
 
@@ -524,6 +527,7 @@
       if (!this.playing || !me) return '';
       /* Down: every tap or shot shows you somebody else. */
       if (name === 'emote') { this.wheel(!this.wheelOn); return ''; }
+      if (name === 'behind') { this.turnView(); return ''; }
       if (this.vault) return this.actVault(name);
       if (me.thing || me.blind) return this.actThing(name, data);
       if (game.core && me.alive && this.actForge(name, data)) return '';
@@ -990,6 +994,7 @@
       if (this.vault) this.locked = false;
       else if (this.playing && me.alive && (this.lookN = (this.lookN || 0) + 1) % 3 === 0) { const h = game.trace(ray.o, ray.d, { slack: (me.gun.def.assist || 0.02) * this.slack, range: me.gun.def.reach || 60 }); this.locked = !me.thing && h.hits.length > 0 && !CS.veiled(h.hits[0].foe, view.t); }
       if (dt) this.feastStep(dt);
+      view.indoors = Boolean(this.vault);
       view.update(dt, me, { ray, watch, holding: input.holding, turnX: turn.x, turnY: turn.y, roll: view.world.real && input.tilting ? input.roll : 0 });
       if (view.world.real) this.lookRound(dt);
       if (this.vault) this.sound.mood({ wind: 0.08, rain: 0, fear: 0.05 });

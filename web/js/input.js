@@ -73,7 +73,7 @@
       this.stick(null);
       this.sprint(false);
       this.app.wheel(false);
-      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'slide', 'run', 'emote', 'build']) $(id).classList.remove('down');
+      for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'slide', 'run', 'emote', 'build', 'behind']) $(id).classList.remove('down');
     }
 
     /* On a phone one tap starts sprinting and the next one stops it. With keys it lasts while Shift is down. */
@@ -133,6 +133,7 @@
       press('about', 'about');
       press('emote', 'press', () => this.app.act('emote'));
       press('build', 'press', () => this.app.act('build'));
+      press('behind', 'press', () => this.app.act('behind'));
       press('jump', 'press', () => this.app.act('jump'));
       press('slide', 'press', () => this.app.act('slide'));
       press('run', 'press', () => { if (!this.move.run) this.app.act('scope', false); this.sprint(!this.move.run); });
@@ -363,14 +364,15 @@
 
     /* Aim help for thumbs. Close to an enemy you can see, turning gets finer and the sights go
        along with them a little. It never fires, never finds anyone, and never aims at heads.  */
-    aid(dt, me, game, zoom) {
+    aid(dt, me, game, zoom, view) {
       this.aidN = (this.aidN || 0) + 1;
-      const old = this.mark;
+      /* Seen from behind, the middle of the screen is where the camera looks, not your eyes. */
+      const old = this.mark, at = view && view.behind ? view.camera.position : { x: me.x, y: me.eye, z: me.z };
       const look = (f) => {
-        const def = CS.ENEMIES[f.kind], dx = f.x - me.x, dz = f.z - me.z, d = Math.hypot(dx, dz), tall = def.height;
+        const def = CS.ENEMIES[f.kind], dx = f.x - at.x, dz = f.z - at.z, d = Math.hypot(dx, dz), tall = def.height;
         if (f.dead || f.y < -0.6 || d < 0.7 || d > 45) return null;
         const bear = Math.atan2(-dx, -dz), off = wrap(bear - me.yaw), wide = Math.atan(def.size / d), cone = wide + 0.12 / zoom;
-        const low = Math.atan2(f.y + (def.flies ? -0.25 : tall * 0.3) - me.eye, d), high = Math.atan2(f.y + (def.flies ? 0.25 : tall * 0.95) - me.eye, d), up = clamp(me.pitch, low, high) - me.pitch;
+        const low = Math.atan2(f.y + (def.flies ? -0.25 : tall * 0.3) - at.y, d), high = Math.atan2(f.y + (def.flies ? 0.25 : tall * 0.95) - at.y, d), up = clamp(me.pitch, low, high) - me.pitch;
         const near = 1 - Math.abs(off) / cone;
         return near <= 0 || Math.abs(up) > 0.16 / zoom ? null : { f, bear, off, wide, up, near };
       };
@@ -400,7 +402,7 @@
       if (this.isTouch) {
         /* A thumb moves about the same distance on every phone, however it is held. Slow slides
            are for aiming and quick flicks are for turning, so speed decides how far you go.    */
-        const per = Math.max((view.fovBase * RAD * 1.55) / innerHeight, 0.0041) * s.sens, near = s.help && !real ? this.aid(dt, me, game, zoom) : 0;
+        const per = Math.max((view.fovBase * RAD * 1.55) / innerHeight, 0.0041) * s.sens, near = s.help && !real ? this.aid(dt, me, game, zoom, view) : 0;
         this.rush = damp(this.rush, Math.abs(this.turnX) / dt, 30, dt);
         const k = clamp((this.rush - 320) / 1100, 0, 1), flick = k * k * (3 - 2 * k), fine = 1 - (1 - flick) * Math.max(locked ? 0.32 : 0, near * 0.4);
         x = this.turnX * per * (1 + (1.25 * flick) / zoom) * fine;
@@ -414,7 +416,7 @@
         if (this.isPad) {
           /* Thumbs again, so the same help as on a phone. */
           this.rush = 0;
-          const near = s.help && !real ? this.aid(dt, me, game, zoom) : 0, fine = 1 - Math.max(locked ? 0.4 : 0, near * 0.45);
+          const near = s.help && !real ? this.aid(dt, me, game, zoom, view) : 0, fine = 1 - Math.max(locked ? 0.4 : 0, near * 0.45);
           x += this.padX * 3.5 * s.sens * dt * fine;
           y += this.padY * 2.1 * s.sens * dt * fine;
         }

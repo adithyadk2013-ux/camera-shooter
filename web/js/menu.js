@@ -133,7 +133,7 @@
       tick('s-hold', 'hold');
       tick('s-steps', 'steps', (on) => { if (on) app.askMotion(); });
       tick('s-buzz', 'buzz', (on) => { if (on) CS.device.buzz(30); });
-      tick('s-saver', 'saver', () => app.fit()); tick('s-replay', 'replay'); tick('s-seen', 'seen');
+      tick('s-saver', 'saver', () => app.fit()); tick('s-replay', 'replay'); tick('s-seen', 'seen'); tick('s-behind', 'behind', (on) => app.turnView(on));
       tick('s-lefty', 'lefty', () => { set.spots = CS.flipSpots(set.spots); app.save(); app.dress(); });
       this.keyList();
       this.placer();
@@ -786,6 +786,6 @@
       if (this.app.input.locked) this.app.pause();
     }
 
-    toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(this.toastT); this.toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+    toast(text, long = 2600) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(this.toastT); this.toastT = setTimeout(() => t.classList.remove('on'), long); }
   };
 })();

@@ -122,8 +122,8 @@
     sitDown(n) {
       const me = this.me, old = this.mySeat, seat = this.seats[n];
       for (const s of this.seats) this.leaveSeat(s);
-      if (old) { old.who = 'bot'; old.name = T.bots[old.n]; old.hat = T.hats[old.n]; old.pack = T.packs[old.n]; }
-      Object.assign(seat, { who: me.id, name: me.name, hat: '', pack: '', down: false, kills: 0, downs: 0 });
+      if (old) { old.who = 'bot'; old.name = T.bots[old.n]; old.hat = T.hats[old.n]; old.pack = T.packs[old.n]; old.wear = undefined; }
+      Object.assign(seat, { who: me.id, name: me.name, hat: '', pack: '', wear: undefined, down: false, kills: 0, downs: 0 });
       this.side = me.side = seat.side;
       me.refill(this.startOf(seat));
       me.safe = T.safe;
@@ -140,7 +140,15 @@
       if (this.kind === 'giant') this.growMe();
       if (this.kind === 'paint') this.bombMe();
     },
-    lookOf(s) { return this.kind === 'infect' && s.side ? T.zed : this.kind === 'giant' && s.side ? T.troll : T.alone(this.kind) ? T.each[s.n] : s.side === this.side ? T.ours : T.theirs; },
+    /* Zombies and the giant look like nobody else. Everybody else keeps what they wear, and bots get a jacket from the game. */
+    guiseOf(s) { return this.kind === 'infect' && s.side ? T.zed : this.kind === 'giant' && s.side ? T.troll : undefined; },
+    lookOf(s) { const g = this.guiseOf(s); return g !== undefined ? g : s.wear !== undefined ? s.wear : T.alone(this.kind) ? T.each[s.n] : s.side === this.side ? T.ours : T.theirs; },
+    /* What somebody on another phone wears. */
+    dressSeat(s, { look, hat, pack }) {
+      Object.assign(s, { wear: look, hat, pack });
+      const now = this.lookOf(s);
+      for (const p of [s.f, s.body]) if (p && p.look !== now) p.look = now;
+    },
     uncaught() { return this.seats.filter((s) => !s.side); },
     /* Somebody becomes a zombie, a seeker or the giant. There is no way back. */
     turn(s, first = false) {
@@ -175,7 +183,7 @@
     giveSeat(s, who, name) {
       if (s.who === who) { if (who !== 'bot') this.rename(s, name); return; }
       this.leaveSeat(s);
-      Object.assign(s, { who, name: who === 'bot' ? T.bots[s.n] : name, hat: who === 'bot' ? T.hats[s.n] : '', pack: who === 'bot' ? T.packs[s.n] : '', back: 1, kills: 0, downs: 0 });
+      Object.assign(s, { who, name: who === 'bot' ? T.bots[s.n] : name, hat: who === 'bot' ? T.hats[s.n] : '', pack: who === 'bot' ? T.packs[s.n] : '', wear: undefined, back: 1, kills: 0, downs: 0 });
       if (this.host) this.dropFlag(s.n);
     },
     rename(s, name) { if (s.name === name) return; s.name = name; if (s.f) s.f.name = name; if (s.body) s.body.name = name; },

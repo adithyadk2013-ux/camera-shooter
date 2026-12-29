@@ -331,8 +331,7 @@
       addEventListener('resize', () => { if (app.photo && !app.photo.shot) this.photoFit(); });
       /* The finished picture. */
       tap('shotmore', () => app.photoMore()); tap('shotback', () => app.photoMore());
-      tap('shotsend', async () => { $('shotnote').textContent = ''; $('shotsend').disabled = true; try { $('shotnote').textContent = await CS.device.sendFilm(this.shotFile, app.photoWords); } finally { $('shotsend').disabled = false; } });
-      tap('shotsave', async () => { $('shotsave').disabled = true; try { $('shotnote').textContent = await CS.device.saveFilm(this.shotFile); } finally { $('shotsave').disabled = false; } });
+      this.giver({ save: 'shotsave', send: 'shotsend', note: 'shotnote', out: 'shotout', name: 'Download photo', file: () => this.shotFile, words: () => app.photoWords });
       tap('shotcopy', async () => { $('shotnote').textContent = (await CS.device.copy(app.photoWords)) ? 'Copied. Paste it under the picture.' : 'That did not work.'; });
     },
     /* As you stood there, not in the picture at all, or an emote: your own, and for a photo the plain ones as well. */
@@ -366,8 +365,7 @@
       img.src = URL.createObjectURL(file);
       const ways = await CS.device.ways(file);
       if (!app.photo) return;
-      $('shotsend').hidden = !ways.send; $('shotsave').hidden = !ways.save;
-      $('shotnote').textContent = CS.device.wayWords(file, ways);
+      this.giveNew('shotsave', file, ways);
       document.body.classList.remove('replaying', 'posing'); $('photo').hidden = true;
       this.show('shot');
     },
