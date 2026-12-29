@@ -227,8 +227,8 @@
               vec2 s = p * 34.0, cell = floor(s), at = fract(s) - 0.5;
               float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5), h2 = fract(h * 91.7);
               c += vec3(0.75, 0.85, 1.0) * step(0.93, h) * smoothstep(0.16, 0.02, length(at + vec2(h2 - 0.5, fract(h2 * 7.3) - 0.5) * 0.6)) * (0.35 + 0.65 * h2) * open * moon * smoothstep(0.1, 0.4, d.y) * 0.8;
-              float disc = smoothstep(0.99895, 0.99915, near), seas = texture2D(uDetail, d.xy * 9.0).g;
-              c = mix(c, vec3(0.95, 0.97, 1.0) * (0.72 + 0.4 * seas), disc * moon);
+              float wide = max(moon - 1.0, 0.0) * 0.004, disc = smoothstep(0.99895 - wide, 0.99915 - wide, near), seas = texture2D(uDetail, d.xy * 9.0).g;
+              c = mix(c, vec3(0.95, 0.97, 1.0) * (0.72 + 0.4 * seas), disc * min(moon, 1.0));
               c += vec3(0.3, 0.42, 0.62) * (pow(max(near, 0.0), 350.0) * 0.5 + pow(max(near, 0.0), 40.0) * 0.1) * moon;
             }
             /* Northern lights: a slow, folded curtain. */
@@ -398,6 +398,7 @@
     mesh.renderOrder = 30;
     return mesh;
   }
+  CS.weatherMesh = weatherMesh;
 
   /* ================= the fence around the arena ================= */
 
@@ -690,7 +691,7 @@
     }
 
     setMood(name, now = false) {
-      if (CS.season && !this.real && this.moods.party) name = 'party';
+      if (CS.season && !this.real) name = CS.feastMood(this.moods, CS.season, this.base) || name;
       if (this.mood === name) return;
       this.mood = name;
       const m = this.moods[name], old = this.env;
@@ -700,6 +701,18 @@
       this.from = now ? null : { ...this.now, fog: this.now.fog.clone(), glow: this.now.glow.clone(), sky: this.now.sky.clone(), sun: this.now.sun.clone(), top: this.now.top.clone(), under: this.now.under.clone(), sunAt: this.now.sunAt.slice() };
       this.blend = now ? 1 : 0;
       this.apply(now ? 1 : 0);
+    }
+
+    /* Snow on everything that faces up, and on the ground, for as long as it is asked for. */
+    whiten(on) {
+      if (this.real || this.white === on || this.look.snow) return;
+      this.white = on;
+      const old = this.stuff, dirt = this.ground.material, lamp = old.userData.own.uGlow.value;
+      this.stuff = CS.surface({ scale: 0.9, bump: this.look.bump || 1, snow: on }); this.stuff.userData.own.uGlow.value = lamp;
+      this.group.traverse((o) => { if (o.material === old) o.material = this.stuff; });
+      this.ground.material = CS.surface({ scale: 0.55, bump: 1, ground: this.look.ground(this.map, this.quality) + (on ? CS.SNOWED.replace('DRY', this.look.dry || '999.0') : '') });
+      dirt.dispose(); this.old = old;
+      this.soil = on ? [0.5, 0.55, 0.63] : this.look.soil; this.steps = on ? ['snow1', 'snow2'] : this.look.steps;
     }
 
     apply(k) {

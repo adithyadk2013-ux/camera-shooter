@@ -7,10 +7,10 @@
     coins: { name: 'Double coins', text: 'Everybody earns twice the coins.' },
     boss: { name: 'Boss day', text: 'A boss comes in every second wave.' },
     moon: { name: 'Moon jump', text: 'Everybody jumps as high as on the moon.' },
-    newyear: { name: 'New Year party', text: 'Fireworks, lights, a present and special things in the shop.' },
-    /* Not one to start: it keeps the New Year party off on the days it would come by itself. */
-    noparty: { name: '', text: '' },
   };
+  const PLAIN = Object.keys(CS.EVENTS);
+  /* The holidays (days.js). The other word of each is not one to start: it keeps it off on the days it would come by itself. */
+  for (const id of CS.FEAST_IDS) { const { name, text, off } = CS.FEASTS[id]; CS.EVENTS[id] = { name, text }; CS.EVENTS[off] = { name: '', text: '' }; }
   const SHOWN = Object.keys(CS.EVENTS).filter((k) => CS.EVENTS[k].name);
   /* For how long. The weekend ends when Monday begins. */
   const monday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return +d; };
@@ -34,7 +34,8 @@
     },
     eventOn(k) { const q = this.events && this.events[k]; return Boolean(q) && q.u > Date.now(); },
     get twist() { return ['boss', 'moon'].filter((k) => this.eventOn(k)).join(' '); },
-    get eventLine() { const on = SHOWN.filter((k) => this.eventOn(k)); return on.length ? on.map((k) => `${CS.EVENTS[k].name} until ${CS.until(this.events[k].u)}`).join('. ') + '.' : ''; },
+    /* A holiday needs no line: the greeting and the lights say it. */
+    get eventLine() { const on = SHOWN.filter((k) => !CS.FEASTS[k] && this.eventOn(k)); return on.length ? on.map((k) => `${CS.EVENTS[k].name} until ${CS.until(this.events[k].u)}`).join('. ') + '.' : ''; },
     /* Coins are worked out from what you did. While double coins are on, whatever comes in is put on top once more. */
     bank() {
       const { set } = this, now = CS.playedCoins(this.progress()), more = now - this.paidAt;
@@ -57,25 +58,30 @@
       const { app } = this;
       [...$('eventtime').children].forEach((b, i) => b.setAttribute('aria-checked', i === this.eventFor));
       $('eventnote').textContent = app.events === null ? 'This part needs the newest rules in Firebase first.' : 'Everybody gets it within five minutes. It stops by itself.';
-      $('eventlist').replaceChildren(...SHOWN.map((k) => {
-        const q = CS.EVENTS[k], party = k === 'newyear', on = party ? app.festive : app.eventOn(k), byItself = party && on && !app.eventOn(k), go = make('button', { type: 'button', textContent: on ? 'Stop' : 'Start', className: on ? '' : 'main', disabled: app.events === null });
+      const row = (k) => {
+        const q = CS.EVENTS[k], feast = CS.FEASTS[k], on = feast ? app.feastNow === k : app.eventOn(k), byItself = Boolean(feast) && on && !app.eventOn(k), go = make('button', { type: 'button', textContent: on ? 'Stop' : 'Start', className: on ? '' : 'main', disabled: app.events === null });
         go.setAttribute('aria-label', `${go.textContent} ${q.name}`);
         go.addEventListener('click', async () => {
           app.menu.tap(); go.disabled = true;
           try {
             const u = Math.round(TIMES[this.eventFor][1]()), put = (id, until) => this.account.ask('events/' + id, until ? { method: 'PUT', body: { u: until, by: this.account.key, t: NOW } } : { method: 'DELETE' }), now = { ...app.events };
-            /* On the days of New Year it would come back by itself, so say that it should not. */
-            if (party) { const off = on && CS.newYearDays() ? Date.now() + 5 * 864e5 : 0; await put('noparty', off); now.noparty = off ? { u: off } : undefined; }
+            if (feast) {
+              /* On its own days it would come back by itself, so say that it should not. */
+              const off = on && feast.on(new Date()) ? Date.now() + 8 * 864e5 : 0; if (off || app.eventOn(feast.off)) { await put(feast.off, off); now[feast.off] = off ? { u: off } : undefined; }
+              /* One holiday at a time. */
+              if (!on) for (const id of CS.FEAST_IDS) if (id !== k && app.eventOn(id)) { await put(id, 0); now[id] = undefined; }
+            }
             await put(k, on ? 0 : u);
             now[k] = on ? undefined : { u };
             app.events = now;
             app.feast();
             app.menu.toast(on ? `${q.name} is over` : `${q.name} is on until ${CS.until(u)}`);
             this.eventRows();
-          } catch (e) { go.disabled = false; if (party && (e.status === 401 || e.status === 403)) $('eventnote').textContent = 'The switch for the New Year party needs the newest rules in Firebase first.'; else this.fail(e, $('eventnote')); }
+          } catch (e) { go.disabled = false; if (feast && (e.status === 401 || e.status === 403)) $('eventnote').textContent = 'The switch for holidays needs the newest rules in Firebase first.'; else this.fail(e, $('eventnote')); }
         });
-        return make('li', { className: on ? 'on' : '' }, make('b', { textContent: q.name }), make('span', { textContent: byItself ? 'On by itself from 31 December to 2 January.' : on ? `On until ${CS.until(app.events[k].u)}` : q.text }), go);
-      }));
+        return make('li', { className: on ? 'on' : '' }, make('b', { textContent: q.name }), make('span', { textContent: byItself ? `On by itself ${feast.when}.` : on ? `On until ${CS.until(app.events[k].u)}` : feast ? `${q.text} Comes by itself ${feast.when}.` : q.text }), go);
+      };
+      $('eventlist').replaceChildren(...PLAIN.map(row), make('li', { className: 'heading' }, make('h4', { textContent: 'Holidays' }), make('span', { textContent: 'Each comes with its own look for every map, ten hidden things to find, a present, and things in the shop. One at a time.' })), ...CS.FEAST_IDS.map(row));
     },
   });
 })();

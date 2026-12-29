@@ -19,6 +19,7 @@
   const TRI = [[0, 0.034], [0.03, -0.018], [-0.03, -0.018]];
 
   /* make(k) sculpts it, with the middle of the head at [0, 0.12, 0]. turn: how fast a part of it spins, float: it hangs in the air. */
+  CS.HATTER = { hoop, brim, dome };
   CS.HATS = {
     cap: { make(k) { dome(k, { color: '#d8342b', ...FELT }); k.slab([[-0.085, 0], [-0.08, 0.06], [-0.045, 0.1], [0, 0.112], [0.045, 0.1], [0.08, 0.06], [0.085, 0]], 0.012, { at: [0, 0.158, 0.098], rot: [Math.PI / 2 - 0.16, 0, 0], color: '#b0241d', ...FELT, bevel: 0.004 }); k.ball(0.012, { at: [0, 0.287, -0.012], color: '#f4f1e8' }); k.ball([0.036, 0.036, 0.012], { at: [0, 0.212, 0.108], rot: [-0.45, 0, 0], color: '#f4f1e8', rough: 0.7 }); } },
     party: { make(k) { k.loft([[0.21, 0.09, 0.09], [0.235, 0.086, 0.086], [0.5, 0.004, 0.004]], { seg: 24, rough: 0.5, paint: (x, y, z) => ({ color: ['#ff4fa3', '#ffd23c', '#35c4ff'][((Math.floor((Math.atan2(x, z) / TAU) * 6 + (y - 0.2) * 9) % 3) + 3) % 3] }) }); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.012 + i * 0.003; k.ball(0.019, { at: [Math.sin(a) * r, 0.5 + Math.cos(i) * 0.012, Math.cos(a) * r], color: '#ffffff', seg: 7, rows: 5 }); } for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; k.ball(0.014, { at: [Math.sin(a) * 0.092, 0.212, Math.cos(a) * 0.092], color: '#fff2b0', seg: 7, rows: 4 }); } } },
@@ -110,7 +111,7 @@
   const shapes = {}, shape = (id, part) => shapes[id + part] || (shapes[id + part] = (() => { const k = new CS.Sculpt(); CS.HATS[id][part](k); return k.p.length ? k.geometry() : null; })());
   /* Put a hat on somebody, or take it off with ''. A space suit has a big helmet, and a zombie wears none. */
   CS.Body.prototype.wear = function (id = '', look = 0) {
-    const jacket = look % CS.BARE, want = id && this.kind === 'human' && jacket !== CS.TEAM.zed ? id : '', suit = CS.SUITS && CS.SUITS[jacket], big = jacket === 12 ? 12 : suit ? jacket : 0;
+    const jacket = look % CS.BARE, man = this.kind === 'human', want = id && (man ? jacket !== CS.TEAM.zed : this.rig === 'person') ? id : '', suit = man && CS.SUITS && CS.SUITS[jacket], big = man && jacket === 12 ? 12 : suit ? jacket : 0;
     if ((this.hat ? this.hat.id : '') === want && (!want || this.hat.big === big)) return;
     if (this.hat) { this.hat.root.parent.remove(this.hat.root); this.hat.stuff.dispose(); this.hat = null; }
     const def = CS.HATS[want.slice(2)];
@@ -188,5 +189,7 @@
     'b-year': edge([1, 0.85, 0.4], 'float s = step(0.955, fract(sin(dot(floor(vRest.zy * 170.0), vec2(12.9898, 78.233))) * 43758.5453)), tw = 0.5 + 0.5 * sin(uTime * 3.5 + y * 60.0), b = smoothstep(0.3, 0.36, fract(y * 3.0 + z * 2.0)); coat = mix(mix(vec3(0.95, 0.62, 0.16), vec3(0.014, 0.018, 0.07), b), vec3(1.0, 0.9, 0.6), s); lit = 0.08 + s * tw * 2.4;'),
     /* The last prize of the reward road in May. */
     'b-blossom': edge([1, 0.7, 0.85], 'vec2 q = vec2(z * 30.0 + 0.5 * mod(floor(y * 26.0), 2.0), y * 26.0), f = fract(q) - 0.5; float h = fract(sin(dot(floor(q), vec2(12.9898, 78.233))) * 43758.5453), a = atan(f.y, f.x) + h * 6.0, r = length(f), p = 1.0 - smoothstep(0.0, 0.05, r - (0.2 + 0.11 * cos(a * 5.0)) * step(0.25, h)), m = 1.0 - smoothstep(0.05, 0.09, r); coat = mix(mix(vec3(0.62, 0.16, 0.3), vec3(0.3, 0.05, 0.16), big.r), vec3(1.0, 0.72, 0.82), p); coat = mix(coat, vec3(1.0, 0.75, 0.2), m * p); lit = 0.1 + 0.3 * p; surfRough = 0.3; surfMetal = 0.1;'),
+    /* Easter: bands, a zigzag and dots, like on an egg. */
+    'b-egg': edge([1, 0.8, 0.95], 'float v = y * 13.0, n = floor(v), e = fract(v) - 0.5, k = mod(n, 4.0), u = z * 58.0 + vRest.x * 30.0, zz = abs(fract(u * 0.5) - 0.5) * 2.0 - 0.5; vec3 c0 = vec3(0.95, 0.05, 0.2), c1 = vec3(0.02, 0.28, 0.85), c2 = vec3(0.98, 0.5, 0.02), c3 = vec3(0.1, 0.55, 0.06), w = vec3(0.9, 0.86, 0.76); coat = k < 1.0 ? mix(c0, w, 1.0 - smoothstep(0.1, 0.16, abs(e - zz * 0.5))) : k < 2.0 ? mix(w, c1, 1.0 - smoothstep(0.22, 0.28, length(vec2(fract(u * 0.5) - 0.5, e * 1.2)))) : k < 3.0 ? mix(c2, w, 1.0 - smoothstep(0.08, 0.13, abs(abs(e) - 0.2))) : mix(c3, vec3(0.3, 0.07, 0.7), 1.0 - smoothstep(0.1, 0.16, abs(e + zz * 0.5))); surfRough = 0.22; surfMetal = 0.0; lit = 0.12;'),
   };
 })();

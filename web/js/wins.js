@@ -4,7 +4,7 @@
   const CS = window.CS, TAU = Math.PI * 2, { clamp } = CS;
   const rand = (a, b) => a + Math.random() * (b - a), any = (list) => list[Math.floor(Math.random() * list.length)];
   /* Only ever add at the end: which one it is travels to the others as its place in this list. */
-  CS.WINS = ['confetti', 'snow', 'hearts', 'coins', 'stars', 'bolt', 'rocket', 'rainbow', 'hole', 'year', 'glow'];
+  CS.WINS = ['confetti', 'snow', 'hearts', 'coins', 'stars', 'bolt', 'rocket', 'rainbow', 'hole', 'year', 'glow', 'powder', 'bats', 'lamps', 'gifts'];
   const PAPER = [[0.95, 0.02, 0.04], [1, 0.5, 0.01], [0.02, 0.5, 0.08], [0.01, 0.17, 0.95], [0.9, 0.04, 0.45], [0.95, 0.9, 0.8], [0.28, 0.03, 0.9]];
   const SPARK = [[1.8, 0.16, 0.12], [0.12, 0.5, 2], [1.7, 0.95, 0.12], [0.14, 1.4, 0.3], [1.3, 0.2, 1.7], [1.3, 1.35, 1.5]], GOLD = [1.9, 1, 0.2];
   const RAINBOW = [[1.7, 0.1, 0.1], [1.7, 0.6, 0.06], [1.5, 1.2, 0.08], [0.12, 1.3, 0.2], [0.08, 0.75, 1.7], [0.25, 0.2, 1.8], [1.1, 0.14, 1.6]];
@@ -161,7 +161,8 @@
           this.later(0.25, () => { say('bang', { vol: 0.8, rate: 1.2 }); for (const s of [-1, 1]) this.shell(x + s * 1.5, y + 3.3, z + s * 0.4, s < 0 ? GOLD : [1.4, 1.4, 1.5], { n: 34, v: 3.2, life: 1.1, size: 0.09, glitter: 0.6 }); });
           break;
         case 'glow': CS.glowSplash(this, x, y, z, say); break;
-        default:
+        /* What holidays bring: see treats.js. */
+        default: if (CS.TREATS[id]) CS.TREATS[id](this, x, y, z, say);
       }
     }
 
@@ -189,7 +190,5 @@
       this.busy = this.jobs.length + this.glow.list.length + this.solid.list.length > 0;
     }
   };
-  /* The year the fireworks write: until spring it is this one, after that the next. */
-  CS.yearNow = (now = new Date()) => (now.getMonth() < 6 ? now.getFullYear() : now.getFullYear() + 1);
   Object.defineProperty(CS.Fx.prototype, 'show', { get() { return this.shown || (this.shown = new CS.Show(this)); } });
 })();

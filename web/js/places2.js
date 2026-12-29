@@ -838,7 +838,7 @@
   Object.assign(CS.yard, { HASH, stripes, cloth, steps, flag, flock, piece, sprite, bulbs, word });
   Object.assign(CS.looks, {
     ship: {
-      moods: SEA, soil: [0.26, 0.17, 0.1], steps: ['step1', 'step2'], grass: 0, falls: ['rain', 'motes'], bare: () => true, edge: shipEdge, outside: outsideShip, mist: 0,
+      moods: SEA, dry: DECK.toFixed(1), soil: [0.26, 0.17, 0.1], steps: ['step1', 'step2'], grass: 0, falls: ['rain', 'motes'], bare: () => true, edge: shipEdge, outside: outsideShip, mist: 0,
       level: () => 0, land: (x, z, d) => (d > DECK ? -3 : 0),
       ground: (map, q) => shipGround(spots(map, q, [...map.props.filter((p) => p.kind === 'shiplamp').map((p) => [p.x, p.z, '#ff9a3e', 1.7]), ...map.props.filter((p) => p.kind === 'cabin').map((p) => { const [x, , z] = world(p, 1.75, 0, 2.8); return [x, z, '#ff9a4a', 1]; }), ...map.props.filter((p) => p.kind === 'hatch' || p.kind === 'chest').map((p) => [p.x, p.z, '#ffae3a', 0.8])])),
       bulbs: (map) => map.props.filter((p) => p.kind === 'shiplamp').slice(0, 3).map((p) => ({ at: [p.x, 2.5, p.z], color: '#ffa654', power: 20, far: 11, fire: true })),

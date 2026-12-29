@@ -1,4 +1,4 @@
-/* Camera Shooter - the music: a calm tune in the menu, and a fast one while a boss is alive.
+/* Camera Shooter - the music: a calm tune in the menu, and a fast one while a boss is alive. Holidays have their own: see tunes.js.
    Nothing is downloaded. Both are written down here as notes, and the phone turns them into sound by itself,
    in the background, when they are first needed. After that they go round and round.                        */
 (function () {
@@ -135,8 +135,8 @@
     ready(id, up = 0) {
       const key = id + (id === 'boss' ? up : ''), { ac } = this.sound;
       if (this.tapes.has(key) || !ac || this.volume <= 0) return this.tapes.get(key);
-      /* Only one tune for bosses is kept: they are big. */
-      if (id === 'boss') for (const k of this.tapes.keys()) if (k !== 'menu') this.tapes.delete(k);
+      /* Only one tune for bosses and one for the menu are kept: they are big. */
+      for (const k of this.tapes.keys()) if (k.startsWith('boss') === (id === 'boss')) this.tapes.delete(k);
       const tape = record(id, up, ac.sampleRate);
       tape.catch((e) => { this.tapes.delete(key); this.failed = String(e); });
       this.tapes.set(key, tape);
@@ -174,7 +174,7 @@
       this.tuneIn = 0.4;
       const m = this.music || (this.music = new CS.Music(this.sound)), game = this.gaze ? this.gaze.game : this.game, busy = this.gaze || (!this.idle && this.overlay !== 'over' && game);
       m.volume = clamp(Number(this.set.music), 0, 1) || 0;
-      if (!busy) { m.want('menu'); m.soft(false); return; }
+      if (!busy) { m.want(SONGS[CS.season] ? CS.season : 'menu'); m.soft(false); return; }
       const boss = this.reel || game.phase === 'over' ? null : game.foes.find((f) => f.kind === 'boss' && !f.dead);
       const up = keyOf(game.world);
       if (!boss && !this.reel && game.mode === 'survival' && (game.play === 'rush' || game.wave % 5 === 4)) m.ready('boss', up);

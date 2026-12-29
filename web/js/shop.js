@@ -42,7 +42,7 @@
     renderer.setSize(W, H, false);
     ids.forEach((id, n) => {
       /* The small ones from close by, the ones that go up high from further back. */
-      const near = ['confetti', 'snow', 'hearts', 'coins'].includes(id);
+      const near = ['confetti', 'snow', 'hearts', 'coins', 'powder', 'bats', 'gifts'].includes(id);
       cam.position.set(0, near ? 1.9 : 2.3, near ? 5.6 : 8.4); cam.lookAt(0, near ? 1.45 : 2.15, 0);
       const fx = new CS.Fx({ scene, quality: 'high' }), body = new CS.Body('zombie', 3), dead = { body, kind: 'zombie', t: 0, back: -1, spin: 1, y: 0, x: 0, z: 0 };
       fx.eye = cam.position; fx.eyeX = cam.position.x; fx.eyeZ = cam.position.z;
@@ -60,8 +60,10 @@
       scene.remove(body.root); body.dispose(); fx.dispose();
     });
     floor.geometry.dispose(); floor.material.dispose();
+    /* The next picture starts with an empty page again, not with this dark one. */
+    renderer.setClearColor(renderer.getClearColor(new T.Color()), renderer.getClearAlpha());
   };
-  const PEAK = { confetti: 0.34, snow: 0.3, hearts: 0.7, coins: 0.36, stars: 1.1, bolt: 0.1, rocket: 0.86, rainbow: 0.5, hole: 0.8, year: 0.55, glow: 0.75 }, LASTS = 2.3;
+  const PEAK = { confetti: 0.34, snow: 0.3, hearts: 0.7, coins: 0.36, stars: 1.1, bolt: 0.1, rocket: 0.86, rainbow: 0.5, hole: 0.8, year: 0.55, glow: 0.75, powder: 0.62, bats: 0.8, lamps: 1.1, gifts: 0.72 }, LASTS = 2.3;
 
   (CS.MENU_ADDONS = CS.MENU_ADDONS || []).push({
     winPics(list) {
@@ -89,7 +91,7 @@
         requestAnimationFrame(step);
       };
       step();
-      const s = q.win ? [{ confetti: 'popper', snow: 'freeze', coins: 'coin', bolt: 'zap', rocket: 'whistle', hole: 'charge', year: 'popper', glow: 'splash' }[q.win] || 'twinkle'] : CS.EMOTE_SOUND[q.emote]; if (s) app.sound.play(s[0], { vol: 0.5, vary: 0 });
+      const s = q.win ? [{ confetti: 'popper', snow: 'freeze', coins: 'coin', bolt: 'zap', rocket: 'whistle', hole: 'charge', year: 'popper', glow: 'splash', powder: 'poof', bats: 'whirl', lamps: 'whistle', gifts: 'popper' }[q.win] || 'twinkle'] : CS.EMOTE_SOUND[q.emote]; if (s) app.sound.play(s[0], { vol: 0.5, vary: 0 });
     },
     /* The picture of an emote is a button of its own. */
     emoteArt(g) {

@@ -536,6 +536,7 @@
           this.sizeUp(b);
           this.arm(b, f, act);
         }
+        else if (!f.dead) b.wear(CS.season ? CS.feastHat(f) : '');
         if (f.kind === 'human') { f.lean = this.legs(b, f, f.yaw, dt); f.swipe = f.slash === undefined ? -1 : game.time - f.slash; }
         if (!(f.ice > 0 && b.own.uIce.value > 0.4)) CS.pose(b, f.showing ? { ...f, act: f.showing } : f.act ? { ...f, act: null } : f, t + (f.look % 50));
         b.root.position.set(f.x, f.y, f.z);
@@ -687,6 +688,7 @@
     }
 
     dispose() {
+      if (this.feast) this.feast.dispose();
       this.clearThings();
       for (const k in this.pool) for (const b of this.pool[k]) b.dispose();
       for (const [, b] of this.bodies) b.dispose();

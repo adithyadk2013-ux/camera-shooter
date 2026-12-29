@@ -55,7 +55,9 @@
     /* 3.5: enemies you beat with the bow, and roofs the grappling hook pulled you onto. */
     'bow', 'hooks',
     /* 3.6: clan battles that your clan won with you in it. */
-    'clanwins'];
+    'clanwins',
+    /* 3.7: what you found on the maps on holidays, and the last year whose present you opened on each of them. */
+    'hunted', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas'];
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -63,7 +65,7 @@
   CS.rushTime = (n) => (n > 0 ? (SLOWEST - n) / 10 : 0);
   CS.rushMark = (seconds) => Math.max(1, SLOWEST - Math.max(1, Math.round(seconds * 10)));
   /* These keep the best there was. Everything else adds up. */
-  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest'];
+  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas'];
 
   /* ================= missions ================= */
 
@@ -132,6 +134,7 @@
     row('waves', 'clean', 'Spotless', 'Clear {n} waves without being hit', [2, 10, 40, 150]),
     row('waves', 'perks', 'Upgraded', 'Choose {n} upgrades', [5, 30, 120, 400]),
     row('waves', 'boxes', 'Finders keepers', 'Pick up {n} things', [10, 60, 250, 1000]),
+    row('waves', 'hunted', 'Holiday hunter', 'Find {n} hidden things on holidays', [10, 50, 150, 400]),
     ...CS.PLACES.map((id) => row('waves', 'on' + id, CS.MAPS[id].name, `Clear {n} waves ${CS.MAPS[id].where}`, [3, 15, 50])),
     /* The hint is the mission. */
     row('secret', 'secrets', 'Explorer', 'Find {n} secret places', [1, 5, 10, 15], [100, 400, 800, 2000]),
@@ -295,6 +298,13 @@
       ...CS.EMOTES.filter((e) => e.tier === 'owner').map((e) => ['e-' + e.id, 'emote', e.name, { emote: e.id }])].map(([id, kind, name, more]) => ({ id, kind, price: 50000, name, tier: 'owner', owner: true, ...more })),
     /* For clan battles: yours as soon as your clan has won that many with you in it. Never for sale, and never saved, only counted. */
     { id: 'h-laurel', kind: 'hat', price: 3000, name: 'Golden laurel', tier: 'legendary', wars: 1 }, { id: 'k-banner', kind: 'pack', price: 9000, name: 'Battle flag', tier: 'mythic', wars: 3 },
+    /* And these with 3.7: each is only for sale while its holiday is on (days.js). What they look like is in treats.js. */
+    ...[['valentine', 'h-cupid', 'hat', 700, 'Heart boppers', 'rare'], ['valentine', 'k-cupid', 'pack', 1900, 'Cupid wings', 'epic'], ['valentine', 'p-roses', 'paint', 1200, 'Roses'],
+      ['holi', 'j-holi', 'jacket', 900, 'Holi shirt', '', { look: 28 }], ['holi', 'w-powder', 'win', 1700, 'Colour clouds', 'epic', { win: 'powder' }], ['holi', 'p-holi', 'paint', 1200, 'Colour splash'],
+      ['easter', 'h-chick', 'hat', 1500, 'Chick in an egg', 'epic'], ['easter', 'k-basket', 'pack', 900, 'Egg basket', 'rare'], ['easter', 'b-egg', 'edge', 900, 'Painted egg', 'rare'],
+      ['diwali', 'h-diya', 'hat', 1900, 'Crown of lamps', 'epic'], ['diwali', 'w-lamps', 'win', 1900, 'Fountain of light', 'epic', { win: 'lamps' }], ['diwali', 'p-rangoli', 'paint', 1500, 'Rangoli'],
+      ['halloween', 'h-witch', 'hat', 1200, 'Witch hat', 'rare'], ['halloween', 'k-bat', 'pack', 2200, 'Bat wings', 'epic'], ['halloween', 'w-bats', 'win', 2000, 'Bats', 'epic', { win: 'bats' }],
+      ['christmas', 's-santa', 'suit', 3500, 'Santa', 'legendary', { look: 29 }], ['christmas', 'h-santa', 'hat', 700, 'Santa hat', 'rare'], ['christmas', 'k-sack', 'pack', 1400, 'Sack of presents', 'rare'], ['christmas', 'w-gifts', 'win', 1900, 'Surprise present', 'epic', { win: 'gifts' }]].map(([season, id, kind, price, name, tier, more]) => ({ id, kind, price, name, ...(tier ? { tier } : {}), season, ...more })),
   ];  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
   /* What travels to the other phones is the place in this list, so hats only ever join at the end of the shop.
      'h-crown' to the number that travels, and back. 0 is no hat. */
@@ -317,7 +327,7 @@
   CS.PACK_LIST = CS.GOODS.filter((g) => g.kind === 'pack').map((g) => g.id);
   CS.packNo = (id) => CS.PACK_LIST.indexOf(id) + 1;
   CS.packAt = (n) => (Number.isInteger(n) && CS.PACK_LIST[n - 1]) || '';
-  /* The season that is on. newyear.js sets it. */
+  /* The holiday that is on (days.js), or ''. newyear.js sets it. */
   CS.season = '';
   CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['blade', 'Blades'], ['gear', 'Gear'], ['part', 'Upgrades'], ['gadget', 'Gadgets'], ['paints', 'Paint'], ['clothes', 'Clothes'], ['emote', 'Emotes'], ['win', 'Win effects']];
   /* What shares a page in the shop, one under the other. */
@@ -528,7 +538,7 @@
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
   CS.WORN = ['win', 'edge', 'hat', 'pack'];
-  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins');
+  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted');
   const MARKS = [
     { mark: '#', goods: [GOODS_271, goods31], counts: [0, count31], worn: ['win'], coat: true },
     { mark: '$1', goods: [goods31, goods32], counts: [count31, count32], worn: ['edge', 'hat'] },
@@ -538,7 +548,9 @@
     { mark: '$4', goods: [goods34, goods35], counts: [count34, count35], worn: [] },
     { mark: '$5', goods: [goods35, goods36], counts: [count35, count36], worn: ['pack'] },
     /* What you wear of 3.6 stands behind #, $2 and $5, where jackets, hats and backpacks have their place already. */
-    { mark: '$6', goods: [goods36, CS.GOODS.length], counts: [count36, CS.FRESH.length], worn: [] },
+    { mark: '$6', goods: [goods36, goods37], counts: [count36, count37], worn: [] },
+    /* The same goes for 3.7. */
+    { mark: '$7', goods: [goods37, CS.GOODS.length], counts: [count37, CS.FRESH.length], worn: [] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };

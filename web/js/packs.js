@@ -14,13 +14,13 @@
   };
 
   /* Feathers or skin between bones: one wing, from the shoulder outwards. d: 1 is the left one. */
-  function feathers(k, d) {
+  function feathers(k, d, [far, near, tip] = ['#dfe7f4', '#f2f5fb', '#ffffff']) {
     const row = (n, len, wide, z, y0, lift, look) => { for (let i = 0; i < n; i++) { const u = i / (n - 1), x = 0.03 + u * 0.37, y = y0 + Math.sin(u * 2.5) * lift, l = len * (0.6 + 0.55 * u); k.slab([[-wide * 0.7, 0.02], [-wide, -l * 0.4], [-wide * 0.95, -l * 0.75], [-wide * 0.55, -l * 0.94], [0, -l], [wide * 0.55, -l * 0.94], [wide * 0.95, -l * 0.75], [wide, -l * 0.4], [wide * 0.7, 0.02]], 0.01, { at: [d * x, y, z - (i % 2) * 0.007], rot: [0.1, 0, d * (0.02 + u ** 1.3 * 0.95)], ...look, dim: 0.8 + (i % 2) * 0.18, bevel: 0.004 }); } };
-    row(10, 0.52, 0.034, 0, 0.06, 0.18, { color: '#dfe7f4', rough: 0.85 }); for (const s of [1, -1]) { row(8, 0.33, 0.035, s * 0.017, 0.07, 0.18, { color: '#f2f5fb', rough: 0.85 }); row(7, 0.18, 0.034, s * 0.03, 0.08, 0.175, { color: '#ffffff', rough: 0.85, glow: 0.05 }); }
-    k.tube([[0, 0.0, 0], [d * 0.08, 0.135, 0], [d * 0.2, 0.25, 0], [d * 0.32, 0.245, 0], [d * 0.41, 0.165, 0]], [0.034, 0.042, 0.042, 0.036, 0.014], { color: '#ffffff', rough: 0.85, seg: 10 });
+    row(10, 0.52, 0.034, 0, 0.06, 0.18, { color: far, rough: 0.85 }); for (const s of [1, -1]) { row(8, 0.33, 0.035, s * 0.017, 0.07, 0.18, { color: near, rough: 0.85 }); row(7, 0.18, 0.034, s * 0.03, 0.08, 0.175, { color: tip, rough: 0.85, glow: 0.05 }); }
+    k.tube([[0, 0.0, 0], [d * 0.08, 0.135, 0], [d * 0.2, 0.25, 0], [d * 0.32, 0.245, 0], [d * 0.41, 0.165, 0]], [0.034, 0.042, 0.042, 0.036, 0.014], { color: tip, rough: 0.85, seg: 10 });
   }
-  function leather(k, d) {
-    const tips = [[0.74, 0.0, -0.1], [0.62, -0.3, -0.07], [0.4, -0.42, -0.04], [0.15, -0.36, -0.01]], hand = [0.36, 0.3, -0.04], skin = { color: '#7d1420', rough: 0.55 }, bone = { color: '#33121a', rough: 0.5 };
+  function leather(k, d, skin = { color: '#7d1420', rough: 0.55 }, bone = { color: '#33121a', rough: 0.5 }) {
+    const tips = [[0.74, 0.0, -0.1], [0.62, -0.3, -0.07], [0.4, -0.42, -0.04], [0.15, -0.36, -0.01]], hand = [0.36, 0.3, -0.04];
     k.tube([[0, 0.02, 0], [d * 0.14, 0.15, -0.01], [d * hand[0], hand[1], hand[2]]], [0.034, 0.028, 0.026], { ...bone, seg: 9 });
     tips.forEach(([x, y, z], i) => k.tube([[d * hand[0], hand[1], hand[2]], [d * (hand[0] * 0.45 + x * 0.55 + (i ? 0.02 : 0)), hand[1] * 0.45 + y * 0.55 + 0.055, (hand[2] + z) / 2 - 0.02], [d * x, y, z]], [0.02, 0.014, 0.004], { ...bone, seg: 7 }));
     k.can(0.013, 0.001, 0.06, { at: [d * hand[0], hand[1] + 0.035, hand[2]], ...WHITE, seg: 8 });
@@ -33,6 +33,7 @@
   }
 
   /* make: what stays still. parts: what moves, each with its own place and a move(mesh, seconds, body). */
+  CS.PACKER = { feathers, leather };
   CS.PACKS = {
     /* The prize for three clan battles: a flag on a pole that waves in the wind. */
     banner: { make(k) {

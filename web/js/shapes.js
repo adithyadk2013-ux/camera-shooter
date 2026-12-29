@@ -131,6 +131,11 @@
           surfMetal *= 1.0 - lie;
           surfRough = mix(surfRough, 0.92, lie);
           slope *= 1.0 - 0.6 * lie;`;
+  /* The same for the ground: deep in most places, thin where it is trodden, and none where something glows. */
+  CS.SNOWED = `
+          { float far = smoothstep(17.0, 24.0, max(abs(vRest.x), abs(vRest.z))), sn = smoothstep(0.33 - 0.3 * far, 0.6 - 0.3 * far, dw.g * 0.75 + dt.r * 0.32 + 0.1) * (1.0 - clamp(dot(surfLight, vec3(5.0)), 0.0, 1.0)) * step(max(abs(vRest.x), abs(vRest.z)), DRY);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.76, 0.86) * (0.8 + 0.32 * dt.r) * mix(0.62, 1.0, vColor.r), sn * 0.94);
+          surfMetal *= 1.0 - sn; surfRough = mix(surfRough, 0.95, sn); slope *= 1.0 - 0.5 * sn; }`;
   CS.surface = function ({ scale = 1.6, rim = 0, bump = 1, material = {}, ground = '', snow = false } = {}) {
     const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...material });
     const own = { uFlash: { value: 0 }, uGone: { value: 0 }, uRim: { value: new T.Color(rim) }, uScale: { value: scale }, uBump: { value: bump }, uGlow: { value: 1 }, uIce: { value: 0 }, uMark: { value: 0 }, uSweep: { value: 0 } };

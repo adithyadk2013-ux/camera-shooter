@@ -147,7 +147,7 @@
       this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint, parts: this.parts, edge: this.set.edge });
       this.view.look = this.set.look; this.view.hat = this.set.hat; this.view.pack = this.set.pack;
       this.knowAll();
-      document.body.classList.toggle('dark', Boolean(CS.season) || ['neon', 'moon', 'deep', 'orbit'].includes(CS.baseOf(kind)));
+      document.body.classList.toggle('dark', CS.feastDark(CS.season) || ['neon', 'moon', 'deep', 'orbit'].includes(CS.baseOf(kind)));
       this.view.video = $('cam');
       this.level = level;
       this.fit();
