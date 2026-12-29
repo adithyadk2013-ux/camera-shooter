@@ -153,7 +153,7 @@ test('a hat and a painted blade travel to the account and back, and everything h
   assert.equal(CS.coins(a), CS.coins(b)); assert.equal(sent.hat, undefined);
   const all = CS.packSave(CS.tidySave({ ...a, own: CS.GOODS.map((g) => g.id), cuts: Object.fromEntries(CS.GOODS.map((g) => [g.id, 3])), more: Object.fromEntries(CS.COUNTED.map((k) => [k, 9999999])) }));
   assert.ok(all.got.every((g) => g.length < 40)); assert.ok(JSON.stringify(all).length < 3000, String(JSON.stringify(all).length));
-  assert.equal(CS.tidySave(all).own.length, CS.GOODS.filter((g) => !g.owner && !g.wars).length); assert.equal(CS.tidySave(all).more.oncandy, 9999999);
+  assert.equal(CS.tidySave(all).own.length, CS.GOODS.filter((g) => !g.owner && !g.wars && !g.pages && !g.days).length); assert.equal(CS.tidySave(all).more.oncandy, 9999999);
 });
 
 test('version 3.0 finds its own words where they were, and none of the new ones among them', () => {
@@ -163,8 +163,8 @@ test('version 3.0 finds its own words where they were, and none of the new ones 
   for (const w of hash) { if (w[1] === 'o') assert.ok(w.length <= 3 + Math.ceil(11 / 6)); if (w[1] === '1') assert.ok(w.length <= 2 + 5 * 4); assert.ok(w[1] !== '2'); if (w[1] === 'w') assert.equal(w.split('.').length, 4); }
   assert.deepEqual(CS.tidySave(old30(sent)), CS.tidySave(sent));
   /* The same for whatever comes after this version. */
-  const later = CS.tidySave({ ...sent, got: [...sent.got, '$8o00A', '$8wabc.1'] });
-  assert.ok(later.got.includes('$8o00A') && CS.packSave(later).got.includes('$8wabc.1'));
+  const later = CS.tidySave({ ...sent, got: [...sent.got, '$9o00A', '$9wabc.1'] });
+  assert.ok(later.got.includes('$9o00A') && CS.packSave(later).got.includes('$9wabc.1'));
   /* Two of one kind: the best of both, and the newest choice. */
   const x = CS.packSave(dressed({ own: ['h-cap'], hat: 'h-cap', edge: '', win: '' })), y = CS.packSave(dressed({ own: ['h-ufo'], hat: 'h-ufo', edge: '', win: '', when: 1798453354000 })), both = CS.tidySave({ ...y, got: [...x.got, ...y.got] });
   assert.deepEqual(both.own.filter((id) => id.startsWith('h-')), ['h-cap', 'h-ufo']); assert.equal(both.hat, 'h-ufo');

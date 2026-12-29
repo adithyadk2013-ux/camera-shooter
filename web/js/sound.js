@@ -77,6 +77,7 @@
     /* The hook: a bang of air, iron on stone, and the winch. */
     hookshot: [0.4, (o, n, r) => { wind(o, r, { len: 0.3, a: 2600, b: 700, low: 200, shape: 14, vol: 1.6 }); tone(o, r, { len: 0.12, a: 300, b: 80, bend: 36, shape: 28, vol: 1 }); for (let i = 0; i < 9; i++) wind(o, r, { from: 0.06 + i * 0.034, len: 0.02, a: 5200, low: 1600, shape: 180, vol: 0.45 }); }],
     hookbite: [0.35, (o, n, r) => { for (const [f, v] of [[1460, 0.5], [2210, 0.35], [3170, 0.25], [690, 0.6]]) tone(o, r, { len: 0.32, a: f, shape: 17, vol: v }); wind(o, r, { len: 0.03, a: 9000, low: 1800, shape: 120, vol: 1.2 }); }],
+    shutter: [0.3, (o, n, r) => { for (const [t, a, v] of [[0, 5200, 1], [0.012, 2400, 0.7], [0.13, 3800, 0.8], [0.145, 1700, 0.5]]) { wind(o, r, { from: t, len: 0.03, a, low: a * 0.3, shape: 130, vol: v }); } tone(o, r, { from: 0.03, len: 0.1, a: 880, b: 620, vol: 0.1 }); }],
     reel: [0.9, (o, n, r) => { for (let i = 0; i < 30; i++) { const t = (i / 30) ** 0.8 * 0.85; wind(o, r, { from: t, len: 0.02, a: 3800, low: 1000, shape: 160, vol: 0.55 }); tone(o, r, { from: t, len: 0.02, a: 420 + i * 9, shape: 150, vol: 0.35, kind: 'square' }); } wind(o, r, { len: 0.85, a: 900, b: 2200, low: 400, shape: 1.2, vol: 0.35 }); }],
     raygun: [0.4, (o, n, r) => { tone(o, r, { len: 0.34, a: 1900, b: 190, bend: 11, shape: 9, vol: 0.9, kind: 'saw' }); tone(o, r, { len: 0.3, a: 2600, b: 320, bend: 13, shape: 11, vol: 0.5 }); tone(o, r, { len: 0.18, a: 160, b: 60, bend: 20, shape: 18, vol: 0.9 }); wind(o, r, { len: 0.12, a: 7000, low: 2200, shape: 30, vol: 0.5 }); }],
     gold: [0.75, (o, n, r) => { wind(o, r, { len: 0.7, a: 4300, b: 340, shape: 10, vol: 1.8 }); wind(o, r, { len: 0.03, a: 12500, low: 2500, shape: 140, vol: 2.6 }); tone(o, r, { len: 0.42, a: 215, b: 40, bend: 22, shape: 10, vol: 1.5 }); tone(o, r, { from: 0.02, len: 0.6, a: 2093, shape: 8, vol: 0.12 }); crush(o, 2.8); }],
@@ -241,7 +242,7 @@
     /* o: vol, rate, vary, x/z (where it happens), far (how far it carries), echo */
     play(id, o = {}) {
       const ac = this.ac;
-      if (!ac || !this.on || ac.state !== 'running' || !RECIPE[id]) return;
+      if (!ac || !this.on || this.hush || ac.state !== 'running' || !RECIPE[id]) return;
       const now = ac.currentTime, gap = o.gap === undefined ? 0.03 : o.gap;
       if (now - (this.last[id] || -9) < gap) return;
       let vol = (o.vol === undefined ? 1 : o.vol) * 0.5, pan = 0, dull = 0;

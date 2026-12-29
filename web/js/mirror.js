@@ -137,11 +137,11 @@
       if (slot) list.push({ id: '', name: kind === 'hat' ? 'No hat' : CS.SUITS[set.look] ? 'No backpack' : 'Plain bag', mine: true });
       if (kind === 'jacket') for (let i = 0; i < 8; i++) list.push({ id: 'free' + i, look: i, name: 'Colour ' + (i + 1), mine: true });
       const goods = CS.GOODS.filter((g) => g.kind === kind).map((g) => ({ ...g, g, mine: own.includes(g.id) }));
-      list.push(...goods.filter((q) => q.mine), ...goods.filter((q) => !q.mine && (CS.offerOf(q.g).open || q.road !== undefined || q.secret || q.wars)));
+      list.push(...goods.filter((q) => q.mine), ...goods.filter((q) => !q.mine && (CS.offerOf(q.g).open || q.road !== undefined || CS.wonOnly(q))));
       for (const q of list) {
         const img = make('img', { alt: '', decoding: 'async' }), b = make('button', { type: 'button', className: q.mine ? '' : 'not' }, img, make('b', { textContent: q.name }));
         b.setAttribute('role', 'radio');
-        if (!q.mine) b.append(q.road !== undefined ? make('span', { textContent: 'Reward road' }) : q.secret || q.wars ? make('span', { textContent: q.wars ? 'Clan battles' : 'Secret prize' }) : coins(CS.offerOf(q.g).price));
+        if (!q.mine) b.append(q.road !== undefined ? make('span', { textContent: 'Reward road' }) : CS.wonOnly(q) ? make('span', { textContent: q.wars ? 'Clan battles' : q.pages ? 'Monster book' : q.days ? `Present ${q.days}` : 'Secret prize' }) : coins(CS.offerOf(q.g).price));
         const tier = q.tier && CS.TIERS[q.tier]; if (tier) b.style.setProperty('--tier', tier.color);
         b.worn = () => { const on = m.on; return q.look !== undefined ? on.look === q.look : on[kind] === q.id; };
         b.addEventListener('click', () => {
@@ -168,7 +168,7 @@
       const { open, price } = CS.offerOf(g), short = price - app.coins, info = make('p', {}, make('b', { textContent: CS.goodName(g) }), make('span', { textContent: tier ? tier.name : 'You are trying it on' }));
       if (tier) info.style.setProperty('--tier', tier.color);
       bar.append(info);
-      if (!open) { bar.append(make('span', { className: 'note', textContent: g.wars ? `Your clan has to win ${g.wars === 1 ? 'a clan battle' : g.wars + ' clan battles'} with you` : g.secret ? `Hidden in ${g.secret} secret rooms` : g.road !== undefined ? 'You get it on the reward road' : 'Not in the shop today' })); return; }
+      if (!open) { bar.append(make('span', { className: 'note', textContent: g.pages ? `Open ${g.pages === CS.PAGES.length ? 'all ' : ''}${g.pages} pages of the monster book` : g.days ? `It is in present of the day number ${g.days}` : g.wars ? `Your clan has to win ${g.wars === 1 ? 'a clan battle' : g.wars + ' clan battles'} with you` : g.secret ? `Hidden in ${g.secret} secret rooms` : g.road !== undefined ? 'You get it on the reward road' : 'Not in the shop today' })); return; }
       const sure = this.asking === g.id, go = make('button', { className: short > 0 ? 'short' : 'main' });
       if (short > 0 && sure) go.append(`You need ${short.toLocaleString('en')} more`); else if (sure) go.append('Tap again to buy'); else go.append('Buy', coins(price));
       go.setAttribute('aria-label', `Buy ${CS.goodName(g)} for ${price} coins`);
@@ -201,6 +201,6 @@
   });
 
   (CS.ADDONS = CS.ADDONS || []).push({
-    mirrorStep(dt) { this.mirror.step(Math.min(dt, 0.05), $($('card').hidden ? 'lookstage' : 'cardstage').getBoundingClientRect()); },
+    mirrorStep(dt) { this.mirror.step(Math.min(dt, 0.05), $(this.mirror.place || ($('card').hidden ? 'lookstage' : 'cardstage')).getBoundingClientRect()); },
   });
 })();

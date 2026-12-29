@@ -118,7 +118,7 @@
       const { app } = this;
       $('card').hidden = true;
       document.body.classList.remove('peek');
-      if (this.at !== 'look') this.lookAway();
+      if (this.at !== 'look' && this.at !== 'book') this.lookAway();
       app.dirty = true;
     },
     async report(r) {

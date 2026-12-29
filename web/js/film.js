@@ -82,12 +82,19 @@
   /* ---------- giving it to somebody ---------- */
   const text64 = (buf) => { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
   Object.assign(CS.device, {
-    /* How a video can leave from here: 'send' opens the list of apps, 'save' puts it on the device. */
+    /* How a video or photo can leave from here: 'send' opens the list of apps, 'save' puts it on the device. old: an app file
+       from before that. Its button stays, and says what is the matter. */
     async ways(file) {
-      if (AN) return { send: Boolean(AN.filmSend), save: Boolean(AN.filmSave && AN.filmSaves && AN.filmSaves()), old: !AN.filmSend };
+      const still = /^image/.test(file.type);
+      if (AN) { const can = still ? Boolean(AN.photos && AN.photos()) : Boolean(AN.filmSend); return { send: can, save: true, old: !can }; }
       if (this.kind === 'claude') { this.saver = this.saver || (await this.use('downloads')); return { send: false, save: Boolean(this.saver) }; }
       let send = false; try { send = Boolean(navigator.canShare && navigator.share && navigator.canShare({ files: [file] })); } catch (e) { /* not here */ }
       return { send, save: true };
+    },
+    /* What the page says from the start. */
+    wayWords(file, ways) {
+      const thing = /^image/.test(file.type) ? 'photos' : 'videos';
+      return ways.old ? `To download ${thing}, this app needs its newest file. Ask whoever gave you the app for it, or play in Chrome.` : !ways.send && !ways.save ? `This page cannot download ${thing}. Open the game in your browser instead.` : file.name.endsWith('webm') ? 'Some apps do not take videos from this browser. Chrome, Edge and Safari make better ones.' : '';
     },
     /* In pieces, because the app takes only words. */
     async handOver(file) {
@@ -104,11 +111,25 @@
       try { await navigator.share(navigator.canShare(all) ? all : { files: [file] }); return ''; } catch (e) { return e && e.name === 'AbortError' ? '' : 'That did not work. Save it, then send it from your gallery.'; }
     },
     async saveFilm(file) {
-      if (AN) return (await this.handOver(file)) && AN.filmSave() ? 'Saved. You find it with your other videos.' : 'That did not work. Try again.';
-      if (this.kind === 'claude') { try { await this.saver.save({ filename: file.name, data: file }); return 'Saved. Now you can send it from your gallery or your downloads.'; } catch (e) { return !e || ['declined', 'rate_limited'].includes(e.code) ? '' : e.code === 'host_unavailable' ? 'The Claude app on this phone cannot save files. Open this page in your browser, then it works.' : 'That did not work here. Try it again.'; } }
+      const still = /^image/.test(file.type), it = still ? 'photo' : 'video', sad = 'That did not work. Try again.';
+      if (AN) {
+        const ways = await this.ways(file);
+        if (ways.old) return this.wayWords(file, ways);
+        if (!(await this.handOver(file))) return sad;
+        if (AN.filmSaves() && AN.filmSave()) return `Downloaded! Open your gallery: the ${it} is in the album Camera Shooter.`;
+        /* Android 9 and older: Android asks where it should go. */
+        if (AN.filmKeep) { const how = await new Promise((done) => { window.onAndroidKept = done; if (!AN.filmKeep()) done('no'); }); return how === 'yes' ? `Downloaded! The ${it} is where you put it.` : how === 'no' ? sad : ''; }
+        return AN.filmSend(CS.CONFIG.site) ? `Choose where the ${it} should go.` : sad;
+      }
+      if (this.kind === 'claude') { try { await this.saver.save({ filename: file.name, data: file }); return `Downloaded! You find the ${it} in your gallery or your downloads.`; } catch (e) { return !e || ['declined', 'rate_limited'].includes(e.code) ? '' : e.code === 'host_unavailable' ? 'The Claude app on this phone cannot download files. Open this page in your browser, then it works.' : 'That did not work here. Try it again.'; } }
+      const UA = navigator.userAgent;
+      /* The little browsers inside other apps drop downloads without a word. */
+      if (/; wv\)|FBAN|FBAV|Instagram/.test(UA)) return `This little browser cannot download. Open the game in ${/iPhone|iPad|iPod/.test(UA) ? 'Safari' : 'Chrome'}, then it works.`;
+      /* On an iPhone only this way ends among your own videos and photos. */
+      if (/iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1)) try { if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return `Did you tap "Save ${still ? 'Image' : 'Video'}"? Then it is in your Photos app.`; } } catch (e) { if (e && e.name === 'AbortError') return `Tap Download again, then "Save ${still ? 'Image' : 'Video'}" in the list.`; }
       const url = URL.createObjectURL(file), a = Object.assign(document.createElement('a'), { href: url, download: file.name });
-      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-      return this.touch ? 'Saved. You find it in your downloads.' : 'Saved in your downloads. Now you can put it into WhatsApp.';
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 600000);
+      return this.touch ? `Downloading. Look in your gallery or in Files, under Downloads.` : `The ${it} is in your downloads. Now you can put it into WhatsApp.`;
     },
   });
 
@@ -184,8 +205,7 @@
       box.src = URL.createObjectURL(file);
       box.classList.toggle('tall', innerHeight > innerWidth);
       $('filmsend').hidden = !ways.send; $('filmsave').hidden = !ways.save;
-      $('filmsave').classList.toggle('main', !ways.send);
-      $('filmnote').textContent = ways.old ? 'To send videos, this app needs its newest file. Ask whoever gave you the app for it, or play in Chrome.' : !ways.send && !ways.save ? 'This page cannot save videos. Open the game in your browser instead.' : file.name.endsWith('webm') ? 'Some apps do not take videos from this browser. Chrome, Edge and Safari make better ones.' : '';
+      $('filmnote').textContent = CS.device.wayWords(file, ways);
       this.open('clip');
       box.play().catch(() => { /* a tap starts it */ });
     },

@@ -1,5 +1,6 @@
 package app.camerashooter;
 
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
@@ -56,14 +57,17 @@ final class Bridge {
                 new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)));
     }
 
-    /* ---------- your best moment as a video ---------- */
+    /* ---------- your best moment as a video, and photos ---------- */
     /* The page hands it over in pieces, because only words fit through here. */
     private static final int MOST = 60 * 1024 * 1024;
     private String film = Films.MP4;
 
+    /** This app takes photos as well. The page asks, because older ones do not. */
+    @JavascriptInterface public boolean photos() { return true; }
+
     @JavascriptInterface
     public synchronized void filmStart(String type) {
-        film = "video/mp4".equals(type) ? Films.MP4 : Films.WEBM;
+        film = Films.name(type);
         File f = Films.file(app, film), box = f.getParentFile();
         if (box != null && !box.isDirectory() && !box.mkdirs()) return;
         try (FileOutputStream out = new FileOutputStream(f)) { out.flush(); } catch (IOException e) { /* the next piece tells */ }
@@ -76,7 +80,7 @@ final class Bridge {
         try (FileOutputStream out = new FileOutputStream(f, true)) { out.write(Base64.decode(piece, Base64.DEFAULT)); return true; } catch (IOException | IllegalArgumentException e) { return false; }
     }
 
-    /** Opens the list of apps that take a video. */
+    /** Opens the list of apps that take a video or a photo. */
     @JavascriptInterface
     public boolean filmSend(String text) {
         if (Films.file(app, film).length() == 0) return false;
@@ -87,28 +91,25 @@ final class Bridge {
         return true;
     }
 
-    /** From Android 10 on an app may put a video of its own among the others without asking. */
+    /** From Android 10 on an app may put a video or photo of its own among the others without asking. */
     @JavascriptInterface public boolean filmSaves() { return Build.VERSION.SDK_INT >= 29; }
 
     @JavascriptInterface
     public boolean filmSave() {
         File f = Films.file(app, film);
         if (Build.VERSION.SDK_INT < 29 || f.length() == 0) return false;
+        boolean still = Films.JPG.equals(film);
         ContentResolver to = app.getContentResolver();
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, film);
         v.put(MediaStore.MediaColumns.MIME_TYPE, Films.type(film));
-        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Camera Shooter");
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, (still ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES) + "/Camera Shooter");
         v.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri at = null;
         try {
-            at = to.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+            at = to.insert(still ? MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
             if (at == null) return false;
-            try (FileInputStream in = new FileInputStream(f); OutputStream out = to.openOutputStream(at)) {
-                if (out == null) throw new IOException();
-                byte[] b = new byte[65536];
-                for (int n; (n = in.read(b)) > 0;) out.write(b, 0, n);
-            }
+            copy(f, to, at);
             ContentValues ready = new ContentValues();
             ready.put(MediaStore.MediaColumns.IS_PENDING, 0);
             to.update(at, ready, null, null);
@@ -117,6 +118,27 @@ final class Bridge {
             if (at != null) try { to.delete(at, null, null); } catch (RuntimeException x) { /* Android clears it up */ }
             return false;
         }
+    }
+
+    private static void copy(File from, ContentResolver to, Uri at) throws IOException {
+        try (FileInputStream in = new FileInputStream(from); OutputStream out = to.openOutputStream(at)) {
+            if (out == null) throw new IOException();
+            byte[] b = new byte[65536];
+            for (int n; (n = in.read(b)) > 0;) out.write(b, 0, n);
+        }
+    }
+
+    /** For Android 7 to 9, and whenever the other way fails: Android asks where to keep it. The answer comes to MainActivity. */
+    @JavascriptInterface
+    public boolean filmKeep() {
+        if (Films.file(app, film).length() == 0) return false;
+        Intent ask = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(Films.type(film)).putExtra(Intent.EXTRA_TITLE, film);
+        app.runOnUiThread(() -> { try { app.startActivityForResult(ask, MainActivity.KEEP); } catch (ActivityNotFoundException e) { app.kept("no"); } });
+        return true;
+    }
+
+    boolean keepIn(Uri at) {
+        try { copy(Films.file(app, film), app.getContentResolver(), at); return true; } catch (IOException | RuntimeException e) { return false; }
     }
 
     void toast(String text) { Toast.makeText(app, text, Toast.LENGTH_SHORT).show(); }

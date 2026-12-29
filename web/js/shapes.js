@@ -136,8 +136,16 @@
           { float far = smoothstep(17.0, 24.0, max(abs(vRest.x), abs(vRest.z))), sn = smoothstep(0.33 - 0.3 * far, 0.6 - 0.3 * far, dw.g * 0.75 + dt.r * 0.32 + 0.1) * (1.0 - clamp(dot(surfLight, vec3(5.0)), 0.0, 1.0)) * step(max(abs(vRest.x), abs(vRest.z)), DRY);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.76, 0.86) * (0.8 + 0.32 * dt.r) * mix(0.62, 1.0, vColor.r), sn * 0.94);
           surfMetal *= 1.0 - sn; surfRough = mix(surfRough, 0.95, sn); slope *= 1.0 - 0.5 * sn; }`;
+  /* For the slowest phones: one look at the pattern instead of three, no small dents, and a simpler way to catch the light. */
+  const QUICK = `
+          vec4 detail(float k) {
+            vec3 w = abs(vRestN), q = vRest * k;
+            bumps = vec3(0.0);
+            return texture2D(uDetail, w.y > w.x && w.y > w.z ? q.xz + 0.31 : w.x > w.z ? q.zy : q.xy + 0.67);
+          }`;
   CS.surface = function ({ scale = 1.6, rim = 0, bump = 1, material = {}, ground = '', snow = false } = {}) {
-    const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...material });
+    const quick = CS.quick && !material.envMap;
+    const m = quick ? new T.MeshLambertMaterial({ vertexColors: true, ...material }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...material });
     const own = { uFlash: { value: 0 }, uGone: { value: 0 }, uRim: { value: new T.Color(rim) }, uScale: { value: scale }, uBump: { value: bump }, uGlow: { value: 1 }, uIce: { value: 0 }, uMark: { value: 0 }, uSweep: { value: 0 } };
     m.userData.own = own;
     m.onBeforeCompile = (sh) => {
@@ -165,7 +173,7 @@
           varying vec3 vRest;
           varying vec3 vRestN;
           vec3 bumps;
-          vec4 detail(float k) {
+          ${quick ? QUICK : `vec4 detail(float k) {
             vec3 w = pow(abs(vRestN), vec3(5.0));
             w /= w.x + w.y + w.z + 1e-4;
             vec3 q = vRest * k;
@@ -173,7 +181,7 @@
             vec2 sa = a.ba - 0.5, sb = b.ba - 0.5, sc = c.ba - 0.5;
             bumps = vec3(0.0, sa.y, sa.x) * w.x + vec3(sb.x, 0.0, sb.y) * w.y + vec3(sc.x, sc.y, 0.0) * w.z;
             return a * w.x + b * w.y + c * w.z;
-          }`)
+          }`}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec4 dw = detail(uScale * 0.31);
           vec3 slope = bumps * 0.7;
@@ -201,7 +209,7 @@
           ${ground}`)
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(mix(surfRough, surfRough * 0.35, uWet * (0.25 + 0.75 * surfUp)), 0.06, 1.0);`)
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfMetal;')
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        .replace('#include <normal_fragment_maps>', quick ? '' : `#include <normal_fragment_maps>
           {
             vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
             float det = dot(px, r1) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -220,7 +228,7 @@
           }
           #include <opaque_fragment>`);
     };
-    const key = 'surface' + (snow ? ' snow ' : '') + ground;
+    const key = (quick ? 'quick' : 'surface') + (snow ? ' snow ' : '') + ground;
     m.customProgramCacheKey = () => key;
     return m;
   };
@@ -453,6 +461,39 @@
     }
   }
   CS.Sculpt = Sculpt;
+
+  /* A big shape in pieces, so the parts behind you are never drawn and what is close is drawn first.
+     cell: metres to a side. Beyond `rim` metres from the middle the pieces are slices, like a cake. */
+  CS.pieces = function (geo, { cell = 9, rim = 20, slices = 12 } = {}) {
+    const I = geo.index.array, P = geo.attributes.position.array, bins = new Map(), names = Object.keys(geo.attributes);
+    if (I.length < 9000) return [geo];
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, x = (P[a] + P[b] + P[c]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
+      const key = Math.hypot(x, z) > rim ? 1e4 + Math.floor((Math.atan2(x, z) / 6.28319 + 0.5) * slices * 0.99999) : (Math.floor(x / cell) + 50) * 100 + Math.floor(z / cell) + 50;
+      const bin = bins.get(key); if (bin) bin.push(t); else bins.set(key, [t]);
+    }
+    const seat = new Int32Array(P.length / 3), out = [];
+    for (const list of bins.values()) {
+      seat.fill(-1);
+      const from = [], index = [];
+      for (const t of list) for (let k = 0; k < 3; k++) { const v = I[t + k]; if (seat[v] < 0) { seat[v] = from.length; from.push(v); } index.push(seat[v]); }
+      const g = new T.BufferGeometry();
+      for (const n of names) {
+        const { array, itemSize: w } = geo.attributes[n], part = new Float32Array(from.length * w);
+        for (let i = 0; i < from.length; i++) for (let k = 0; k < w; k++) part[i * w + k] = array[from[i] * w + k];
+        g.setAttribute(n, new T.BufferAttribute(part, w));
+      }
+      g.setIndex(index);
+      out.push(g);
+    }
+    return out;
+  };
+  /* The same, as one thing to put in the scene. */
+  CS.spread = function (geo, stuff, { cast = false, catches = cast, ...how } = {}) {
+    const root = new T.Group();
+    for (const g of CS.pieces(geo, how)) { const m = new T.Mesh(g, stuff); m.castShadow = cast; m.receiveShadow = catches; m.matrixAutoUpdate = false; root.add(m); }
+    return root;
+  };
 
   /* A soft round picture on a canvas: glows, smoke, shadows. */
   CS.drawTexture = function (w, h, draw, srgb = true) {

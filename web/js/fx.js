@@ -194,7 +194,7 @@
       this.scene = scene;
       this.world = world;
       this.soil = (world && world.soil) || [0.18, 0.155, 0.12];
-      this.many = quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
+      this.many = quality === 'tiny' ? 0.3 : quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
       this.group = new T.Group();
       scene.add(this.group);
       const tex = (this.tex = atlas());

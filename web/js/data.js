@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '3.7.0';
+  CS.VERSION = '3.8.0';
   /* Whose game this is: a name to show. What the owner may do is decided in the database, not here. */
   CS.OWNER = 'BLOXER';
 

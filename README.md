@@ -33,8 +33,8 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Real weapons in hand:** everybody holds what they are really using, from the bat to the rocket launcher.
 - **Bow and grappling hook:** hold to pull the string and let go to shoot; the longer you pull, the harder the arrow hits. The hook pulls you up onto roofs in wave games, again and again.
 - **Weapon mastery:** the more enemies you beat with a weapon, the cooler it looks: bronze, silver, gold, glowing, legend. Friends see it too.
-- **My look:** a page where you turn your character around and try things on before you buy them: 9 full outfits from a banana to a dinosaur, 13 backpacks from a school bag to dragon wings, jackets and hats.
-- **Hats and blade paint:** 36 hats from a baseball cap to a little UFO, and 15 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
+- **My look:** a page where you turn your character around and try things on before you buy them: 11 full outfits from a banana to a walking present, 14 backpacks from a school bag to dragon wings, jackets and hats.
+- **Hats and blade paint:** 38 hats from a baseball cap to a little UFO, and 15 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
 - **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
 - **Seven holidays:** Valentine's Day, Holi, Easter, Diwali, Halloween, Christmas and New Year. Each comes by itself on its own days (`web/js/days.js`) and changes every map: the sky, lights, snow, balloons or bats, hats for the zombies and its own tune. There is a present, things in the shop that are only there on those days, and ten hidden things to find on every map in a wave game. Super admins can start each one on any day or stop it.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.
@@ -43,7 +43,11 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Clans and clan battles:** a team with its own name and colour, and a leaderboard for clans. The leader can challenge another clan, or the robots: for two days every game in waves counts, and the five best of each clan are added up. Everybody who played gets coins, and winners get a golden laurel and a battle flag.
 - **Watch a friend play** and cheer for them, from the friends list or from a room. You can switch it off for yourself in Settings.
 - **Player pages:** tap a name in a list and see what that player wears, their best score, their clan and the gun they like best.
-- **Your best moment as a video,** to send or to save.
+- **Your best moment as a video,** with a button to download it and one to send it. How that works on each kind of phone is in `web/js/film.js`.
+- **Photo mode:** stop a game, or open it on the last page, and move the camera around: go back a few seconds, change the colours, do an emote, put a frame around it, then download or send the picture (`web/js/photo.js`).
+- **Monster book:** a page for all 11 enemies and 15 bosses, with a tip for each. Beat one to open its page, beat more for its stars. Half the book and the whole book have prizes nobody can buy (`web/js/book.js`).
+- **A present every day:** each one is better than the one before, with something to wear in every seventh. Whoever misses a day loses nothing (`web/js/daily.js`).
+- **Smooth on old phones:** the game looks at the phone, picks how detailed the picture is, and makes it lighter when it stutters. There is a Fastest picture and a switch to save battery in Settings (`web/js/pace.js`).
 - **The rarest things in the game:** a glow in the dark set that only the owner of the game has and can give away.
 - **Tournaments:** super admins start one on a map with a prize. Everybody plays the same map alone, and the best score wins the prize.
 - **Presents:** buy something with your own coins and send it to a friend, up to five a day.
@@ -56,7 +60,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
-- **Missions:** 502 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
+- **Missions:** 509 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
 - **Daggers:** while they are your blade you can jump a second time in mid air. It is ready again when you land.
 - **Upgrades:** scopes, silencers, bigger magazines and more damage for your guns, bought with coins. More damage only counts in waves.
 - **Shop:** coins buy guns, blades, gadgets, gear for waves, paint for guns and blades, jackets, outfits, backpacks and hats. There is no real money anywhere.
@@ -108,7 +112,7 @@ Scores are worked out on each player's own phone. The rules stop anyone from cha
 
 ## After changing the game
 
-    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js test/glow.test.js test/feasts.test.js
+    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js test/glow.test.js test/feasts.test.js test/book.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.

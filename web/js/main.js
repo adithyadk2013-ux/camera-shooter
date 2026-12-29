@@ -5,7 +5,7 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, saver: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
@@ -87,7 +87,7 @@
       renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.pause(); this.dead = true; this.menu.toast('The picture was lost. Reloading.'); setTimeout(() => location.reload(), 1600); });
       const chip = (() => { try { const g = renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); } catch (e) { return ''; } })();
       const mem = navigator.deviceMemory || 8, cores = navigator.hardwareConcurrency || 8;
-      this.guess = /swiftshader|llvmpipe|software|basic render/i.test(chip) || mem <= 2 ? 'low' : device.touch && (mem <= 4 || cores <= 6 || /mali-[gt][0-7]\d?\b|adreno.*[3-5]\d\d/i.test(chip)) ? 'medium' : 'high';
+      this.guess = CS.guessTier({ chip, mem, cores, touch: device.touch });
       await step(0.2, 'Laying out the weapons');
       this.pics = CS.takePictures(renderer, undefined, '', {}, '', this.knowAll()); this.pics.marked = { ...this.marks };
       await step(0.4, CS.MAPS[this.place].load);
@@ -103,7 +103,7 @@
       this.fit();
       this.idleGame();
       this.last = performance.now();
-      const loop = (now) => { requestAnimationFrame(loop); if (!this.dead) this.frame(now); };
+      const loop = (now) => { requestAnimationFrame(loop); if (!this.dead && this.due(now)) this.frame(now); };
       requestAnimationFrame(loop);
       await step(1);
       document.body.classList.remove('loading');
@@ -141,15 +141,13 @@
     sensorNote() { $('sensornote').textContent = device.kind === 'claude' && !device.can('motion') ? "Claude's phone app does not let pages use the camera or motion. Open this page in your phone's browser for those." : ''; }
 
     async build(kind) {
-      const level = this.set.quality === 'auto' ? this.guess : this.set.quality;
+      const level = this.startPace();
       if (this.view) this.view.dispose();
-      this.scale = 1;
       this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, color: CS.JACKETS[this.set.look], paint: this.set.paint, parts: this.parts, edge: this.set.edge });
       this.view.look = this.set.look; this.view.hat = this.set.hat; this.view.pack = this.set.pack;
       this.knowAll();
       document.body.classList.toggle('dark', CS.feastDark(CS.season) || ['neon', 'moon', 'deep', 'orbit'].includes(CS.baseOf(kind)));
       this.view.video = $('cam');
-      this.level = level;
       this.fit();
     }
     /* Get the first use of everything over with now, so nothing stutters later. */
@@ -165,8 +163,8 @@
       const w = innerWidth, h = innerHeight;
       if (!this.view || !w || !h) return;
       const q = CS.QUALITY[this.level];
-      this.view.resize(w, h, Math.min(devicePixelRatio || 1, q.ratio) * this.scale);
-      this.hud.resize(w, h);
+      this.view.resize(w, h, Math.min(devicePixelRatio || 1, this.set.saver ? Math.min(q.ratio, 1.25) : q.ratio) * this.scale);
+      this.hud.resize(w, h, { tiny: 1.2, low: 1.5 }[this.level] || (this.set.saver ? 1.6 : 2));
       this.input.place();
       this.dirty = true;
     }
@@ -383,6 +381,7 @@
       if (opt.mode === 'team') game.sitDown(opt.seat || 0);
       this.game = game; this.me = me;
       this.idle = false;
+      this.menu.dailyAway();
       this.demo = this.walkers = null;
       this.ended = null;
       this.offer = null;
@@ -458,6 +457,7 @@
       this.cover('pause');
       $('pausenote').textContent = this.net.mode ? (this.opt.mode === 'team' ? 'The battle goes on. You can be hurt while this is open.' : 'Your friends are still playing. You can be hurt while this is open.') : '';
       $('restart').hidden = Boolean(this.net.mode);
+      $('topause').hidden = !this.canPhoto;
       this.menu.show('pause');
     }
     resume() { if (this.idle) return; this.sound.wake(); if (this.offer) { this.cover('perks'); this.offerAgain(); return; } this.uncover(); device.awake(true); if (device.touch) device.fill(); }
@@ -495,6 +495,7 @@
     goBack() {
       if (!$('card').hidden) { this.menu.cardOff(); return true; }
       if (this.reel) { this.reelSkip(); return true; }
+      if (this.photo) { if (this.photo.shot) this.photoMore(); else this.photoBack(); return true; }
       if (this.playing) { this.pause(); return true; }
       if (this.menu.at === 'pause') { this.resume(); return true; }
       if (this.menu.at === 'perks') return true;
@@ -750,7 +751,7 @@
       if (foe.kind === 'human') return;
       if (this.game.mode === 'range') { if (info.by === me.id) this.sound.play('dead', { vol: 0.5 }); return; }
       /* You beat the big one together. */
-      if (foe.kind === 'boss' && !this.ended) { this.tally('boss'); this.tally('boss' + (this.game.play ? foe.base : this.game.world)); this.award('Boss Down'); if (CS.PLACES.filter((p) => this.set.more['boss' + p]).length >= 6) this.award('Big Game Hunter'); this.missions(); }
+      if (foe.kind === 'boss' && !this.ended) { this.tally('boss'); const den = 'boss' + (this.game.play ? foe.base : this.game.world); this.tally(den); this.pageNews(den); this.award('Boss Down'); if (CS.PLACES.filter((p) => this.set.more['boss' + p]).length >= 6) this.award('Big Game Hunter'); this.missions(); }
       if (info.by !== me.id) return;
       const head = info.part === 'head' || info.part === 'eye', points = me.credit(foe, info);
       this.sound.play('dead', { vol: 0.6 });
@@ -765,7 +766,7 @@
       if (foe.kind === 'drone') this.tally('drones');
       const far = Math.hypot(foe.x - me.x, foe.z - me.z), KIND = { zombie: 'zombies', runner: 'runners', brute: 'brutes', spitter: 'spitters', riot: 'riots', leaper: 'leapers', exploder: 'exploders', ghost: 'ghosts', medic: 'medics', splitter: 'jellies' };
       if (info.weapon && info.weapon !== 'icebomb') { this.tally(info.weapon); this.mastered(info.weapon); }
-      if (KIND[foe.kind]) this.tally(KIND[foe.kind]);
+      if (KIND[foe.kind]) { this.tally(KIND[foe.kind]); this.pageNews(foe.kind); }
       if (foe.kind === 'ghost' && this.set.more.ghosts >= 25) this.award('Ghost Hunter');
       if (!me.grounded) this.tally('air');
       if (me.skidding > 0) this.tally('slick');
@@ -955,6 +956,7 @@
       this.input.poll(dt);
       this.tuneStep(dt);
       if (this.idle) { if (this.mirror) this.mirrorStep(dt); else if (this.gaze) this.gazeStep(dt); else if (this.demo) this.idleStep(dt); return; }
+      if (this.photo && !this.net.mode) { this.photoStep(dt); return; }
       const { game, me, view, input } = this, still = this.overlay && !this.net.mode && !this.reel && this.overlay !== 'over';
       if (still && this.mirror) { this.mirrorStep(dt); return; }
       if (still) { if (!this.dirty && this.overlay !== 'perks') return; dt = 0; this.dirty = false; }
@@ -974,6 +976,7 @@
         if (!waits) this.tapeStep(dt);
       }
       if (this.reel) { this.reelStep(dt); return; }
+      if (this.photo) { this.photoStep(dt); return; }
       if (this.mirror) { this.mirrorStep(dt); return; }
       const ray = this.ray(), watch = this.watched();
       if (dt) this.forgeStep(dt);
@@ -1014,20 +1017,6 @@
         this.view.world.setRoom(s[0] / 16320, s[1] / 16320, s[2] / 16320);
       } catch (e) { /* keep the last light */ }
       if (v.videoWidth !== this.vw) { this.vw = v.videoWidth; this.fit(); }
-    }
-
-    /* Slower phones get a slightly softer picture rather than a stutter. */
-    pace(raw) {
-      if (this.set.quality !== 'auto' || document.hidden || raw > 0.5) return;
-      const s = this.slow;
-      s.n++; s.ms += raw * 1000;
-      if (s.ms < 1600) return;
-      const each = s.ms / s.n;
-      s.n = s.ms = 0;
-      s.bad = each > 23 ? s.bad + 1 : 0;
-      if (s.bad < 2) return;
-      s.bad = 0;
-      if (this.scale > 0.62) { this.scale = Math.max(0.6, this.scale - 0.15); this.fit(); } else if (this.level !== 'low') { this.level = this.level === 'high' ? 'medium' : 'low'; this.view.world.trim(this.level); this.scale = 0.85; this.fit(); }
     }
   }
 

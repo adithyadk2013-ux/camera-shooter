@@ -57,7 +57,9 @@
     /* 3.6: clan battles that your clan won with you in it. */
     'clanwins',
     /* 3.7: what you found on the maps on holidays, and the last year whose present you opened on each of them. */
-    'hunted', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas'];
+    'hunted', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas',
+    /* 3.8: photos you took, and how many presents of the day you opened. */
+    'photos', 'gifts'];
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -65,7 +67,7 @@
   CS.rushTime = (n) => (n > 0 ? (SLOWEST - n) / 10 : 0);
   CS.rushMark = (seconds) => Math.max(1, SLOWEST - Math.max(1, Math.round(seconds * 10)));
   /* These keep the best there was. Everything else adds up. */
-  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas'];
+  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas', 'gifts'];
 
   /* ================= missions ================= */
 
@@ -112,6 +114,7 @@
     row('foes', 'ghosts', 'Ghosts', 'Beat {n} ghosts', [5, 25, 100, 400]),
     row('foes', 'medics', 'Healers', 'Beat {n} healers', [5, 25, 100, 400]),
     row('foes', 'jellies', 'Jellies', 'Beat {n} big jellies', [10, 50, 200, 750]),
+    row('foes', 'pages', 'Monster book', 'Fill {n} pages of the monster book', [5, 13, 26], [100, 400, 1500]),
     row('foes', 'boss', 'The big ones', 'Beat {n} bosses', [2, 5, 15, 50], [100, 200, 500, 1500]),
     ...CS.PLACES.map((id) => row('foes', 'boss' + id, CS.BOSSES[id].name, `Beat the ${CS.BOSSES[id].name} {n} times`, [1, 5, 20], [100, 250, 800])),
     row('skill', 'heads', 'Sharp eye', 'Make {n} headshots', [50, 250, 1000, 4000]),
@@ -155,6 +158,7 @@
     row('play', 'mixwins', 'Full of surprises', 'Win Surprise mode {n} times', [1, 5, 20], [100, 300, 900]),
     row('play', 'zips', 'High wire', 'Ride {n} zip lines', [5, 25, 100, 400]),
     row('play', 'hooks', 'Up we go', 'Land on {n} roofs with the grappling hook', [5, 25, 100, 400]),
+    row('play', 'photos', 'Photographer', 'Take {n} photos', [1, 10, 50, 200], [30, 100, 300, 1000]),
     row('play', 'emotes', 'Show off', 'Use {n} emotes', [3, 25, 100, 400]),
     row('play', 'dailies', 'Day by day', 'Finish {n} daily missions', [3, 15, 60, 200], [60, 150, 400, 1200]),
     row('play', 'parts', 'Gunsmith', 'Put {n} parts on your guns', [1, 5, 15, 40], [50, 150, 400, 1200]),
@@ -168,13 +172,21 @@
     row('play', 'awards', 'Trophy shelf', 'Earn {n} awards', [3, 8, 15], [100, 250, 750]),
     row('play', 'owned', 'Good customer', 'Own {n} things from the shop', [1, 5, 15, 30], [30, 100, 300, 1000]),
   ];
-  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place') : r.text).replace('{n}', num(n)); });
+  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo') : r.text).replace('{n}', num(n)); });
   CS.MISSION_COUNT = CS.ROWS.reduce((s, r) => s + r.ns.length, 0) + Object.values(CS.MISSIONS).reduce((s, l) => s + l.length, 0);
 
   /* On how many maps you have been in the secret room. */
   CS.secretsIn = (save) => Object.keys(CS.SECRETS).filter((id) => ((save.more || {})['sec' + id] || 0) > 0).length;
+  /* The monster book: a page for everything you can meet. k counts how many of them you beat, at: the map a big one lives on.
+     A page opens with the first one, and gets a star for each number in stars. */
+  CS.PAGES = [
+    ...[['zombie', 'zombies'], ['runner', 'runners'], ['drone', 'drones'], ['brute', 'brutes'], ['spitter', 'spitters'], ['riot', 'riots'], ['leaper', 'leapers'], ['exploder', 'exploders'], ['ghost', 'ghosts'], ['medic', 'medics'], ['splitter', 'jellies']].map(([id, k]) => ({ id, kind: id, k, look: 0, stars: [1, 25, 150] })),
+    ...CS.PLACES.map((at, look) => ({ id: 'boss' + at, kind: 'boss', k: 'boss' + at, look, at, stars: [1, 5, 15] })),
+  ];
+  CS.pageOf = (save, p) => { const n = (CS.TALLY.includes(p.k) ? save.tally : save.more || {})[p.k] || 0; return { n, stars: p.stars.filter((q) => n >= q).length }; };
+  CS.pagesIn = (save) => CS.PAGES.filter((p) => CS.pageOf(save, p).stars > 0).length;
   /* Every number a mission can ask for. save: { best, total, tally, more, own, got } */
-  const have = (save) => ({ ...save.more, ...save.tally, ...save.total, wave: save.best.wave, awards: CS.awardsIn(save.got), owned: (save.own || []).length, parts: CS.partCount(save.parts), secrets: CS.secretsIn(save) });
+  const have = (save) => ({ ...save.more, ...save.tally, ...save.total, wave: save.best.wave, awards: CS.awardsIn(save.got), owned: (save.own || []).length, parts: CS.partCount(save.parts), secrets: CS.secretsIn(save), pages: CS.pagesIn(save) });
   /* How far along each mission of a gun is. */
   CS.progressOf = (id, save) => {
     const all = have(save);
@@ -305,6 +317,11 @@
       ['diwali', 'h-diya', 'hat', 1900, 'Crown of lamps', 'epic'], ['diwali', 'w-lamps', 'win', 1900, 'Fountain of light', 'epic', { win: 'lamps' }], ['diwali', 'p-rangoli', 'paint', 1500, 'Rangoli'],
       ['halloween', 'h-witch', 'hat', 1200, 'Witch hat', 'rare'], ['halloween', 'k-bat', 'pack', 2200, 'Bat wings', 'epic'], ['halloween', 'w-bats', 'win', 2000, 'Bats', 'epic', { win: 'bats' }],
       ['christmas', 's-santa', 'suit', 3500, 'Santa', 'legendary', { look: 29 }], ['christmas', 'h-santa', 'hat', 700, 'Santa hat', 'rare'], ['christmas', 'k-sack', 'pack', 1400, 'Sack of presents', 'rare'], ['christmas', 'w-gifts', 'win', 1900, 'Surprise present', 'epic', { win: 'gifts' }]].map(([season, id, kind, price, name, tier, more]) => ({ id, kind, price, name, ...(tier ? { tier } : {}), season, ...more })),
+    /* And these with 3.8, never for sale and never saved, only counted: pages is for that many pages of the monster book, days for
+       that many presents of the day. What they look like is in prizes.js. */
+    { id: 'h-ranger', kind: 'hat', price: 2600, name: 'Monster hat', tier: 'epic', pages: 13 }, { id: 's-ranger', kind: 'suit', price: 9000, name: 'Monster hunter', tier: 'mythic', look: 30, pages: 26 },
+    { id: 'h-gift', kind: 'hat', price: 1500, name: 'Surprise box', tier: 'rare', days: 7 }, { id: 'p-wrap', kind: 'paint', price: 2500, name: 'Wrapping paper', tier: 'epic', days: 14 },
+    { id: 'k-balloons', kind: 'pack', price: 3500, name: 'Balloons', tier: 'legendary', days: 21 }, { id: 's-gift', kind: 'suit', price: 9000, name: 'Walking present', tier: 'mythic', look: 31, days: 28 },
   ];  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
   /* What travels to the other phones is the place in this list, so hats only ever join at the end of the shop.
      'h-crown' to the number that travels, and back. 0 is no hat. */
@@ -342,8 +359,10 @@
   CS.GIFTS = [...CS.WEAPON_IDS.filter((id) => CS.locked(id) && !CS.WEAPONS[id].hidden), ...CS.GOODS.filter((g) => !CS.WEAPONS[g.id] && !g.owner).map((g) => g.id), ...CS.TUNED.map((id) => 'u-' + id)];
   /* What the owner of the game has on top of that. */
   CS.CROWN = CS.GOODS.filter((g) => g.owner).map((g) => g.id);
+  /* Never for sale: you get it for something you did. */
+  CS.wonOnly = (g) => Boolean(g.secret || g.wars || g.pages || g.days);
   /* What you have from the shop: bought, given, or from a secret place. */
-  CS.owned = (save) => { const found = CS.secretsIn(save), more = [...(save.given || []).filter((id) => CS.good(id)), ...CS.GOODS.filter((g) => g.secret <= found || g.wars <= ((save.more || {}).clanwins || 0)).map((g) => g.id)]; return more.length ? [...new Set([...save.own, ...more])] : save.own; };
+  CS.owned = (save) => { const found = CS.secretsIn(save), more = [...(save.given || []).filter((id) => CS.good(id)), ...CS.GOODS.filter((g) => g.secret <= found || g.wars <= ((save.more || {}).clanwins || 0) || g.days <= ((save.more || {}).gifts || 0) || (g.pages && g.pages <= CS.pagesIn(save))).map((g) => g.id)]; return more.length ? [...new Set([...save.own, ...more])] : save.own; };
   CS.allParts = (gun) => Object.fromEntries(CS.PARTS.filter((q) => CS.takes(gun, q.id)).map((q) => [q.id, q.price.length]));
   CS.partsWith = (save) => { const all = (save.given || []).filter((id) => id.startsWith('u-')).map((id) => id.slice(2)); return all.length ? { ...save.parts, ...Object.fromEntries(all.map((gun) => [gun, CS.allParts(gun)])) } : save.parts || {}; };
   CS.looksOf = (own) => [...Array(FREE_LOOKS).keys(), ...CS.GOODS.filter((g) => g.look !== undefined && own.includes(g.id)).map((g) => g.look)];
@@ -361,7 +380,7 @@
     if (!(day > 0)) return [];
     if (!sales.has(day)) {
       /* What came with 3.1 joins on a day of its own, so that the four of today do not change with an update. */
-      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : CS.GOODS).filter((g) => g.road === undefined && !g.secret && !g.owner && !g.wars);
+      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : CS.GOODS).filter((g) => g.road === undefined && !g.owner && !CS.wonOnly(g));
       const plain = all.filter((g) => !g.daily && !g.season && g.kind !== 'emote'), pools = [plain.filter((g) => g.price < 1000), plain.filter((g) => g.price >= 1000), all.filter((g) => g.kind === 'emote'), all.filter((g) => g.daily)];
       sales.set(day, pools.map((pool, i) => {
         const n = pool.length, r = CS.random(Math.floor(day / n) * 89 + i * 37 + 11), order = pool.map((_, j) => j);
@@ -374,10 +393,16 @@
     return sales.get(day);
   };
   /* What it costs you now, and how much is off. Things for the shop of the day cannot be bought on other days. */
-  CS.offerOf = (g, day = CS.today()) => { const s = CS.salesOf(day).find((q) => q.id === g.id), cut = s ? s.cut : 0; return { cut, price: CS.priceOf(g, cut), open: g.road !== undefined || g.secret || g.owner || g.wars ? false : g.season ? g.season === CS.season : Boolean(s) || !g.daily }; };
-  /* Free coins once a day, and more of them for every day in a row. gift: { d: the day you last took it, n: how many days in a row } */
+  CS.offerOf = (g, day = CS.today()) => { const s = CS.salesOf(day).find((q) => q.id === g.id), cut = s ? s.cut : 0; return { cut, price: CS.priceOf(g, cut), open: g.road !== undefined || g.owner || CS.wonOnly(g) ? false : g.season ? g.season === CS.season : Boolean(s) || !g.daily }; };
+  /* A present for every day you play, and each is better than the one before. Whoever misses a day goes on where they stopped.
+     Every seventh one holds something you cannot buy, and after the last of those a pile of coins.
+     gift: { d: the day you last took it, n: how many you have had } */
   const NO_GIFT = () => ({ d: 0, n: 0 });
-  CS.giftNow = (q, day = CS.today()) => { const n = q && q.d === day - 1 ? q.n + 1 : 1; return { ready: !q || q.d < day, d: day, n, coins: 50 + Math.min(6, n - 1) * 25 }; };
+  CS.WEEK = 7;
+  CS.giftOf = (n) => { const thing = CS.GOODS.find((g) => g.days === n); return { n, id: thing ? thing.id : '', coins: n % CS.WEEK ? Math.min(500, 50 + (n - 1) * 25) : thing ? 500 : 1000 }; };
+  CS.giftNow = (q, day = CS.today()) => ({ ready: !q || q.d < day, d: day, ...CS.giftOf(((q && q.n) || 0) + 1) });
+  /* The seven presents of the week that number n is in. */
+  CS.giftWeek = (n) => { const from = Math.floor((n - 1) / CS.WEEK) * CS.WEEK; return [...Array(CS.WEEK).keys()].map((i) => CS.giftOf(from + i + 1)); };
   const tidyGift = (q) => { if (!q || typeof q !== 'object') return NO_GIFT(); const d = count(q.d); return !d || d > CS.today() + 1 ? NO_GIFT() : { d, n: Math.max(1, Math.min(count(q.n), 9999)) }; };
   const meetGifts = (a, b) => (a.d === b.d ? { d: a.d, n: Math.max(a.n, b.n) } : a.d > b.d ? a : b);
   const tidyCuts = (cuts, own) => Object.fromEntries(CS.GOODS.map((g) => [g.id, Math.min(CS.CUTS.length - 1, count(cuts && cuts[g.id]))]).filter(([id, n]) => n && own.includes(id)));
@@ -416,7 +441,7 @@
   CS.roadName = (m) => ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m % 12];
   CS.roadEnds = (m) => new Date(Math.floor(m / 12), (m % 12) + 1, 1);
   /* Only what there was in 3.1, so that a road does not change halfway a month. What comes later joins from a month of its own. */
-  const roads = new Map(), PRIZES = CS.GOODS.filter((g) => ['paint', 'emote', 'win', 'edge', 'hat', 'jacket'].includes(g.kind) && !g.daily && !g.season && !g.secret && !g.owner && !g.wars && g.road === undefined);
+  const roads = new Map(), PRIZES = CS.GOODS.filter((g) => ['paint', 'emote', 'win', 'edge', 'hat', 'jacket'].includes(g.kind) && !g.daily && !g.season && !g.owner && !CS.wonOnly(g) && g.road === undefined);
   CS.roadPrizes = (m) => {
     if (!roads.has(m)) {
       const list = COINS.map((c, i) => {
@@ -538,7 +563,7 @@
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
   CS.WORN = ['win', 'edge', 'hat', 'pack'];
-  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted');
+  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted'), goods38 = CS.GOODS.findIndex((g) => g.pages), count38 = CS.FRESH.indexOf('photos');
   const MARKS = [
     { mark: '#', goods: [GOODS_271, goods31], counts: [0, count31], worn: ['win'], coat: true },
     { mark: '$1', goods: [goods31, goods32], counts: [count31, count32], worn: ['edge', 'hat'] },
@@ -550,7 +575,9 @@
     /* What you wear of 3.6 stands behind #, $2 and $5, where jackets, hats and backpacks have their place already. */
     { mark: '$6', goods: [goods36, goods37], counts: [count36, count37], worn: [] },
     /* The same goes for 3.7. */
-    { mark: '$7', goods: [goods37, CS.GOODS.length], counts: [count37, CS.FRESH.length], worn: [] },
+    { mark: '$7', goods: [goods37, goods38], counts: [count37, count38], worn: [] },
+    /* And for 3.8. */
+    { mark: '$8', goods: [goods38, CS.GOODS.length], counts: [count38, CS.FRESH.length], worn: [] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };
@@ -621,7 +648,7 @@
       total: { kills: count(total.kills), duels: count(total.duels), games: count(total.games) },
       tally: Object.fromEntries(CS.TALLY.map((k) => [k, count(tally[k])])),
       more: Object.fromEntries(CS.COUNTED.map((k) => [k, count(more[k])])),
-      own: Array.isArray(p.own) ? p.own.filter((id) => { const g = CS.good(id); return g && !g.owner && !g.wars; }) : [],
+      own: Array.isArray(p.own) ? p.own.filter((id) => { const g = CS.good(id); return g && !g.owner && !g.wars && !g.pages && !g.days; }) : [],
       /* From an admin. Kept here for when there is no internet; the account itself does not store them. */
       given: Array.isArray(p.given) ? [...CS.GIFTS, ...CS.CROWN].filter((id) => p.given.includes(id)) : [], present: count(p.present),
       parts: Object.fromEntries(CS.TUNED.map((id) => [id, tidyParts(id, (p.parts || {})[id])]).filter(([, on]) => Object.keys(on).length)),
@@ -639,6 +666,8 @@
     unlast(s, words.filter((g) => g[0] === '*' && g.length > 2), p);
     for (const m of MARKS) unfresh(s, words.filter((g) => g.startsWith(m.mark) && g.length > m.mark.length + 1), p, m);
     unway(s, words.filter((g) => /^\$2[rf]/.test(g)));
+    /* Nobody starts from the beginning again: not after a day without playing, and not after an old version of the app. */
+    s.more.gifts = s.gift.n = Math.max(s.more.gifts, s.gift.n);
     s.free = CS.GOODS.filter((g) => s.free.includes(g.id)).map((g) => g.id);
     s.own = CS.GOODS.filter((g) => s.own.includes(g.id) || s.free.includes(g.id)).map((g) => g.id);
     s.road.s = Math.min(s.road.s, CS.starsOf(s));

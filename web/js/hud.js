@@ -26,9 +26,9 @@
       this.time = 0;
       this.text('hint', '');
     }
-    resize(w, h) {
+    resize(w, h, top = 2) {
       this.w = w; this.h = h;
-      this.k = Math.min(2, window.devicePixelRatio || 1);
+      this.k = Math.min(top, window.devicePixelRatio || 1);
       this.cv.width = Math.round(w * this.k);
       this.cv.height = Math.round(h * this.k);
       this.u = clamp(Math.min(w, h) / 420, 0.85, 1.5);

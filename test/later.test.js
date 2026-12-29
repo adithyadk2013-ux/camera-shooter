@@ -215,16 +215,16 @@ test('four offers a day: the same for everybody, cheaper, and each thing comes r
     assert.equal(s.length, 4); assert.equal(new Set(s.map((q) => q.id)).size, 4);
     for (const q of s) { const g = CS.good(q.id), o = CS.offerOf(g, d); seen.add(q.id); assert.ok(o.open && o.cut >= 1 && o.price < g.price && o.price > g.price * 0.45 && Number.isInteger(o.price), q.id); }
   }
-  for (const g of CS.GOODS.filter((q) => !q.season && !q.secret && !q.owner && !q.wars && q.road === undefined)) assert.ok(seen.has(g.id), g.id + ' is never on offer');
+  for (const g of CS.GOODS.filter((q) => !q.season && !q.owner && !CS.wonOnly(q) && q.road === undefined)) assert.ok(seen.has(g.id), g.id + ' is never on offer');
   const only = CS.GOODS.filter((g) => g.daily);
   assert.ok(only.length >= 6 && only.some((g) => !CS.offerOf(g, day).open), 'some things are only there now and then');
   for (const g of CS.GOODS) if (!CS.salesOf(day).some((q) => q.id === g.id)) assert.equal(CS.offerOf(g, day).price, g.price);
 });
-test('free coins once a day, more for days in a row, and from the start again after a gap', () => {
+test('a present once a day, a better one every time, and a gap costs nothing', () => {
   const d = CS.today(); let q = null; const got = [];
   for (let i = 0; i < 9; i++) { const g = CS.giftNow(q, d + i); assert.ok(g.ready); got.push(g.coins); q = { d: g.d, n: g.n }; assert.ok(!CS.giftNow(q, d + i).ready); }
-  assert.deepEqual(got, [50, 75, 100, 125, 150, 175, 200, 200, 200]);
-  assert.equal(CS.giftNow(q, d + 20).coins, 50);
+  assert.deepEqual(got, [50, 75, 100, 125, 150, 175, 500, 225, 250]);
+  assert.equal(CS.giftNow(q, d + 20).n, 10); assert.equal(CS.giftNow(q, d + 20).coins, 275);
   assert.ok(!CS.giftNow(q, d).ready, 'a clock turned back gives nothing');
   assert.equal(CS.tidySave({ gift: { d: d + 400, n: 9 } }).gift.d, 0, 'nor does one far ahead');
 });
@@ -236,7 +236,7 @@ test('everything new gets to the account and back, and coins stay the same', () 
   assert.ok(sent.look < 14, 'an older app gets a jacket it knows');
   const full = CS.tidySave({ own: CS.GOODS.map((g) => g.id), cuts: Object.fromEntries(CS.GOODS.map((g) => [g.id, 3])), gift: { d: CS.today(), n: 9999 }, more: Object.fromEntries(CS.COUNTED.map((k) => [k, 1e7])) }), all = CS.packSave(full);
   assert.ok(all.got.filter((w) => /^[~+=*]/.test(w)).every((w) => w.length < 40));
-  assert.deepEqual(CS.tidySave(all).cuts, full.cuts); assert.equal(CS.tidySave(all).own.length, CS.GOODS.filter((g) => !g.owner && !g.wars).length);
+  assert.deepEqual(CS.tidySave(all).cuts, full.cuts); assert.equal(CS.tidySave(all).own.length, CS.GOODS.filter((g) => !g.owner && !g.wars && !g.pages && !g.days).length);
   assert.ok(JSON.stringify(all).length < 3000, 'it fits into an account: ' + JSON.stringify(all).length);
 });
 test('what came with 2.7.1 gets to the account and back too, also when an older app was used in between', () => {

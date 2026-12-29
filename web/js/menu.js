@@ -116,13 +116,13 @@
       this.presentStart();
       this.updateStart();
       this.modeStart();
-      this.clanStart(); this.cardStart(); this.codeStart(); this.filmStart(); this.watchStart();
+      this.clanStart(); this.cardStart(); this.codeStart(); this.filmStart(); this.photoStart(); this.watchStart(); this.bookStart(); this.dailyStart();
       this.choice(maps, () => app.spot, (v) => { set.world = v; pickPlace(v); this.back(); });
       for (const box of document.querySelectorAll('.places')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }
       for (const n of CS.TEAM.sizes) { const b = make('button'); b.dataset.v = n; b.setAttribute('role', 'radio'); $('teamsize').append(b); }
       this.choice($('teamsize'), () => String(this.teamSize()), (v) => { set.size = +v; app.save(); this.teams(); });
-      this.choice($('s-quality'), () => set.quality, (v) => { set.quality = v; app.save(); app.requality(); });
+      this.choice($('s-quality'), () => set.quality, (v) => { set.quality = v; app.forgetPace(); app.save(); app.requality(); });
       const slide = (id, key, then) => { const e = $(id); e.value = set[key]; e.addEventListener('input', () => { set[key] = +e.value; app.save(); if (then) then(); }); };
       slide('s-sens', 'sens');
       slide('s-sound', 'sound', () => { app.sound.volume = set.sound; app.sound.apply(); });
@@ -133,7 +133,7 @@
       tick('s-hold', 'hold');
       tick('s-steps', 'steps', (on) => { if (on) app.askMotion(); });
       tick('s-buzz', 'buzz', (on) => { if (on) CS.device.buzz(30); });
-      tick('s-replay', 'replay'); tick('s-seen', 'seen');
+      tick('s-saver', 'saver', () => app.fit()); tick('s-replay', 'replay'); tick('s-seen', 'seen');
       tick('s-lefty', 'lefty', () => { set.spots = CS.flipSpots(set.spots); app.save(); app.dress(); });
       this.keyList();
       this.placer();
@@ -321,10 +321,11 @@
       if ((this.at === 'placing') !== (id === 'placing')) this.placing(id === 'placing');
       this.at = id;
       for (const s of document.querySelectorAll('#menu > .screen')) s.hidden = s.id !== id;
-      if (id !== 'look' && this.app.mirror) this.lookAway();
+      if (id !== 'look' && id !== 'book' && this.app.mirror) this.lookAway();
       if (id !== 'clip') this.filmAway();
       if (id === 'watch') this.watchPage(); else this.app.gazeOff();
       if (id === 'look') this.lookPage();
+      if (id === 'book') this.bookPage();
       if (id === 'arms') this.rack();
       if (id === 'awards') this.awards();
       if (id === 'road') this.roadPage();
@@ -352,6 +353,7 @@
       if (id === 'chief') this.staff.boss();
       if (id === 'over') this.rank();
       if (id === 'home') this.home();
+      this.dailyAsk();
       const s = $(id);
       if (s) s.scrollTop = 0;
     }
@@ -574,6 +576,7 @@
       guns.textContent = ul.textContent = dl.textContent = box.textContent = '';
       $('jobcount').textContent = `${CS.missionsDone(save)} of ${CS.MISSION_COUNT} missions done`;
       $('jobcoins').replaceChildren(cash(this.app.coins));
+      $('tobook').textContent = `Monster book: ${CS.pagesIn(save)} of ${CS.PAGES.length}`;
       guns.hidden = job !== 'unlock'; box.hidden = job === 'unlock' || job === 'awards'; box.classList.toggle('today', job === 'today'); ul.hidden = dl.hidden = job !== 'awards';
       const left = this.dayLeft();
       $('jobnote').textContent = job === 'today' ? `Three new missions every day, and ${CS.DAY_BONUS} more coins if you finish all three. The next ones come in ${left}.` : job === 'unlock' ? 'Finish all the missions of a gun and it is yours to keep, in every game mode.' : job === 'secret' ? 'Every map hides a small golden camera. Shoot it when you play waves, and a secret door opens in the ground. Here is where to look.' : job === 'awards' ? `${CS.awardsIn(got)} of ${CS.AWARDS.length} awards. Each one gives you 100 coins.` : 'Each one pays coins the moment you finish it.';
@@ -676,6 +679,7 @@
       $('brag').hidden = !canShare;
       $('rewatch').hidden = !this.app.clip;
       $('filmgo').hidden = !this.app.canFilm;
+      $('toover').hidden = !this.app.canPhoto;
       const dl = $('result');
       dl.textContent = '';
       const stars = this.app.run ? CS.starsOf(this.app.set) - this.app.run.stars : 0;

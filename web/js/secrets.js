@@ -241,7 +241,7 @@
   CS.Vault = class Vault {
     /* found: the maps whose room you know already. */
     constructor(map, found, quality) {
-      const [, glow, stone] = STYLE[map] || STYLE.arena, r = CS.random(77), scene = (this.scene = new T.Scene()), sharp = quality !== 'low', trash = (this.trash = []);
+      const [, glow, stone] = STYLE[map] || STYLE.arena, r = CS.random(77), scene = (this.scene = new T.Scene()), sharp = CS.QUALITY[quality].shadow > 512, trash = (this.trash = []);
       const stuff = (this.stuff = CS.surface({ scale: 1, bump: 0.8 })), mesh = (fn, cast = true) => { const k = new CS.Sculpt(); fn(k); const geo = k.geometry(), m = new T.Mesh(geo, stuff); m.castShadow = cast && sharp; m.receiveShadow = sharp; trash.push(geo); scene.add(m); return m; };
       scene.background = new T.Color('#0b0806');
       this.camera = new T.PerspectiveCamera(62, 1, 0.05, 40);

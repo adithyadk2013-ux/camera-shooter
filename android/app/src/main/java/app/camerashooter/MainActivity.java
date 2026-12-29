@@ -34,11 +34,12 @@ import java.util.concurrent.Executors;
 
 /** A full-screen window around the game. The game's own files are inside the app, in assets/www, and Updates keeps them new. */
 public class MainActivity extends Activity {
-    static final int ASK_CAMERA = 1;
+    static final int ASK_CAMERA = 1, KEEP = 2;
     static final String SITE = "https://adithyadk2013-ux.github.io/camera-shooter/";
     Updates updates;
     private final ExecutorService fetcher = Executors.newSingleThreadExecutor();
     WebView web;
+    private Bridge bridge;
     /** The game is waiting for the camera while Android asks the player. */
     PermissionRequest waiting;
     private boolean asking;
@@ -107,13 +108,30 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        web.addJavascriptInterface(new Bridge(this), "CSAndroid");
+        web.addJavascriptInterface(bridge = new Bridge(this), "CSAndroid");
         web.setWebViewClient(new Pages());
         web.setWebChromeClient(new Asks());
         setContentView(web);
         updates.choose();
         web.loadUrl(Files.HOME);
     }
+
+    /** Where the player wants to keep a video or photo, then a copy goes there. The page hears yes, no, or nothing when they changed their mind. */
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != KEEP) return;
+        Uri to = result == RESULT_OK && data != null ? data.getData() : null;
+        if (to == null) { kept(""); return; }
+        Bridge from = bridge;
+        new Thread(() -> {
+            String how = from != null && from.keepIn(to) ? "yes" : "no";
+            runOnUiThread(() -> kept(how));
+        }).start();
+    }
+
+    void kept(String how) { tell("window.onAndroidKept&&onAndroidKept('" + how + "')"); }
 
     /** Looks for a newer game, away from the screen, and tells the page how it went. */
     void look() {

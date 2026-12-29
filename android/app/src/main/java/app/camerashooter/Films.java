@@ -11,18 +11,19 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Your best moment as a video: one file, which only the app you send it to may read. */
+/** Your best moment as a video, or a photo: one file, which only the app you send it to may read. */
 public final class Films extends ContentProvider {
-    static final String HOST = "app.camerashooter.films", MP4 = "camera-shooter-best-moment.mp4", WEBM = "camera-shooter-best-moment.webm";
+    static final String HOST = "app.camerashooter.films", MP4 = "camera-shooter-best-moment.mp4", WEBM = "camera-shooter-best-moment.webm", JPG = "camera-shooter-photo.jpg";
 
     static File file(Context c, String name) { return new File(new File(c.getCacheDir(), "film"), name); }
     static Uri uri(String name) { return new Uri.Builder().scheme("content").authority(HOST).appendPath(name).build(); }
-    static String type(String name) { return MP4.equals(name) ? "video/mp4" : "video/webm"; }
+    static String type(String name) { return JPG.equals(name) ? "image/jpeg" : MP4.equals(name) ? "video/mp4" : "video/webm"; }
+    static String name(String type) { return "image/jpeg".equals(type) ? JPG : "video/mp4".equals(type) ? MP4 : WEBM; }
 
-    /** Only these two names exist, whatever somebody asks for. */
+    /** Only these three names exist, whatever somebody asks for. */
     private File find(Uri u) {
         String name = u.getPathSegments().size() == 1 ? u.getPathSegments().get(0) : "";
-        return MP4.equals(name) || WEBM.equals(name) ? file(getContext(), name) : null;
+        return MP4.equals(name) || WEBM.equals(name) || JPG.equals(name) ? file(getContext(), name) : null;
     }
 
     @Override public boolean onCreate() { return true; }

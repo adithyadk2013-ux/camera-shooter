@@ -5,6 +5,7 @@
 
   /* ---------- how detailed to be ---------- */
   CS.QUALITY = {
+    tiny: { ratio: 0.8, shadow: 0, grass: 70, mist: 0, rain: 130, motes: 30, torch: false },
     low: { ratio: 1, shadow: 512, grass: 260, mist: 5, rain: 260, motes: 60, torch: false },
     medium: { ratio: 1.4, shadow: 1024, grass: 700, mist: 9, rain: 520, motes: 120, torch: true },
     high: { ratio: 2, shadow: 2048, grass: 1400, mist: 13, rain: 800, motes: 180, torch: true },
@@ -480,6 +481,23 @@
 
   /* ================= putting the place together ================= */
 
+  /* Where there are no real shadows: a soft dark spot under everybody's feet. */
+  class Spots {
+    constructor() {
+      const tex = CS.drawTexture(64, 64, (g) => { const q = g.createRadialGradient(32, 32, 2, 32, 32, 31); q.addColorStop(0, 'rgba(0,0,0,0.62)'); q.addColorStop(0.45, 'rgba(0,0,0,0.4)'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); });
+      this.mesh = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), CS.fogged(new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), 40);
+      this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.count = 0;
+      this.at = new T.Object3D();
+    }
+    under(game, eye) {
+      let n = 0; const { mesh, at } = this;
+      const put = (x, z, y, size) => { if (n >= 40 || Math.hypot(x - eye.x, z - eye.z) > 26) return; at.position.set(x, game.floorAt(x, z, y + 0.3) + 0.012, z); at.scale.setScalar(size); at.updateMatrix(); mesh.setMatrixAt(n++, at.matrix); };
+      for (const f of game.foes) if (!f.dead && f.kind !== 'ghost' && f.thing === undefined && f.y > -0.5) put(f.x, f.z, f.y, (CS.ENEMIES[f.kind].size || 0.5) * 2.6);
+      for (const p of game.players) if (!p.me && p.alive && !p.away && p.thing === undefined) put(p.x, p.z, p.y || 0, 1.15);
+      mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   CS.World = class World {
     constructor({ scene, renderer, kind, game, quality }) {
       this.scene = scene;
@@ -532,9 +550,7 @@
         this.group.add(m);
         this.barrels.set(n, m);
       });
-      const props = new T.Mesh(near.geometry(), this.stuff);
-      props.castShadow = props.receiveShadow = true;
-      this.group.add(props);
+      this.group.add(CS.spread(near.geometry(), this.stuff, { cast: true }));
       this.movers = new CS.Movers(this, game);
 
       if (this.real) {
@@ -548,6 +564,7 @@
       this.mood = null;
       this.now = {};
       this.setMood('day', true);
+      if (!this.quality.shadow) this.group.add((this.spots = new Spots()).mesh);
     }
 
     buildArena(game, solids) {
@@ -556,7 +573,7 @@
       this.group.add((this.sky = skyMesh(this.fog.color, this.top, look.space)));
       if (look.edge) look.edge(far, half, r); else this.group.add(fence(far, half, r, look.gaps(map)));
       look.outside(this, far, r);
-      this.group.add(new T.Mesh(far.geometry(), this.stuff));
+      this.group.add(CS.spread(far.geometry(), this.stuff));
       this.group.add((this.grass = grassMesh(Math.round(q.grass * look.grass), solids, half, look.bare, look.hues)));
       this.group.add((this.mist = mistMesh(q.mist)));
       this.mist.visible = look.mist !== 0;
@@ -666,6 +683,7 @@
       this.group.add(m);
     }
 
+    /* size 0: none at all. */
     setShadow(size) {
       this.sun.castShadow = size > 0;
       if (!size) return;
@@ -818,12 +836,12 @@
       }
     }
 
-    /* Drops detail on phones that struggle. */
+    /* Drops detail on phones that struggle. Doing without shadows waits for the next map: it would mean a long pause now. */
     trim(level) {
       const q = CS.QUALITY[level];
       this.quality = q;
       this.level = level;
-      this.setShadow(q.shadow);
+      if (this.sun.castShadow) this.setShadow(q.shadow || 512);
       if (this.real) return;
       this.grass.count = Math.min(this.grass.count, q.grass);
       this.mist.geometry.instanceCount = Math.min(this.mist.geometry.instanceCount, q.mist);

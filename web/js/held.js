@@ -63,7 +63,8 @@
   const V = CS.View.prototype, { stageThings, borrow } = V;
   Object.assign(V, {
     /* Hands are empty while somebody dances, and once they are a zombie. */
-    arm(b, o, act) { const g = this.game, jacket = (o.look || 0) % CS.BARE; b.hold(act || jacket === CS.TEAM.zed || o.thing !== undefined ? '' : (g.party && g.kind !== 'last' ? o.gun || o.holds : o.holds || o.gun) || 'rifle', false, o.mark || 0); },
+    /* still: for a photo everything has to be there at once. */
+    arm(b, o, act) { const g = this.game, jacket = (o.look || 0) % CS.BARE; b.hold(act || jacket === CS.TEAM.zed || o.thing !== undefined ? '' : (g.party && g.kind !== 'last' ? o.gun || o.holds : o.holds || o.gun) || 'rifle', Boolean(this.still), o.mark || 0); },
     borrow(kind, look) { const b = borrow.call(this, kind, look); if (kind === 'human') { b.big = b.skull = undefined; b.bones.head.scale.setScalar(1); for (const q of b.held || []) q.visible = true; } return b; },
     /* Whoever goes up in ashes takes it along. */
     stageThings(dt) { stageThings.call(this, dt); for (const d of this.dead) for (const q of d.body.held || []) q.visible = d.body.own.uGone.value < 0.2; },

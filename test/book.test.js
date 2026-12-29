@@ -1,0 +1,149 @@
+/* What came with version 3.8: the monster book, the present of the day, photo mode and the pace. Run with: node --test test/book.test.js */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path');
+for (const f of ['data', 'lands', 'progress', 'rules', 'teams', 'last', 'hide', 'lava', 'mix']) require(`../web/js/${f}.js`);
+globalThis.window = globalThis;
+require('../web/js/gifts.js');
+/* The page parts only need these to be there. */
+globalThis.THREE = { MeshBasicMaterial: class {}, Color: class {} };
+globalThis.document = { getElementById: () => null, body: { classList: { add() {}, remove() {} } } };
+globalThis.innerWidth = 800; globalThis.innerHeight = 400;
+const CS = globalThis.CS;
+require('../web/js/replay.js');
+CS.Mirror = class {};
+require('../web/js/book.js');
+require('../web/js/photo.js');
+require('../web/js/pace.js');
+
+const save = (more = {}, tally = {}, rest = {}) => CS.tidySave({ total: { kills: 10 }, more, tally, when: 5, ...rest });
+const round = (s) => CS.tidySave(JSON.parse(JSON.stringify(CS.packSave(s))));
+
+/* ---------- the monster book ---------- */
+test('a page for every enemy and every boss, each with a count that is really kept', () => {
+  assert.equal(CS.PAGES.length, 26); assert.equal(new Set(CS.PAGES.map((p) => p.id)).size, 26);
+  const kinds = Object.keys(CS.ENEMIES).filter((k) => !['boss', 'human', 'dummy', 'mini'].includes(k));
+  assert.deepEqual(CS.PAGES.filter((p) => p.kind !== 'boss').map((p) => p.kind).sort(), kinds.sort());
+  assert.deepEqual(CS.PAGES.filter((p) => p.kind === 'boss').map((p) => p.at), CS.PLACES);
+  for (const p of CS.PAGES) { assert.ok(CS.TALLY.includes(p.k) || CS.COUNTED.includes(p.k), p.k); const a = CS.pageAbout(p); assert.ok(a.name && a.tip.length > 20 && a.tip.length < 100, p.id); }
+});
+test('the book says the right wave for every enemy', () => {
+  for (const p of CS.PAGES.filter((q) => q.kind !== 'boss')) {
+    const { wave } = CS.pageAbout(p), comes = (w) => { for (let s = 1; s < 60; s++) if (CS.waveList(w, 1, 1, CS.random(s)).includes(p.kind)) return true; return false; };
+    assert.ok(comes(wave), `${p.kind} comes in wave ${wave}`); for (let w = 1; w < wave; w++) assert.ok(!comes(w), `${p.kind} is there in wave ${w} already`);
+  }
+});
+test('pages open with the first one, stars come at their numbers, and old numbers count', () => {
+  const p = CS.PAGES[0], n = (v) => CS.pageOf(save(CS.TALLY.includes(p.k) ? {} : { [p.k]: v }, CS.TALLY.includes(p.k) ? { [p.k]: v } : {}), p);
+  assert.deepEqual([0, 1, 24, 25, 149, 150, 9999].map((v) => n(v).stars), [0, 1, 1, 2, 2, 3, 3]);
+  const some = save(Object.fromEntries(CS.PAGES.slice(0, 13).map((q) => [q.k, 1])), Object.fromEntries(CS.PAGES.slice(0, 13).map((q) => [q.k, 1])));
+  assert.equal(CS.pagesIn(some), 13); assert.ok(CS.owned(some).includes('h-ranger')); assert.ok(!CS.owned(some).includes('s-ranger'));
+  const all = save(Object.fromEntries(CS.PAGES.map((q) => [q.k, 1])), Object.fromEntries(CS.PAGES.map((q) => [q.k, 1]))); assert.equal(CS.pagesIn(all), 26); assert.ok(CS.owned(all).includes('s-ranger'));
+  assert.deepEqual(CS.owned(round(all)).sort(), CS.owned(all).sort());
+});
+test('what you can only win is never for sale, on the road, or in a bought list', () => {
+  const won = CS.GOODS.filter((g) => g.pages || g.days); assert.equal(won.length, 6);
+  for (const g of won) {
+    assert.ok(CS.wonOnly(g)); assert.ok(!CS.offerOf(g).open, g.id);
+    for (let d = CS.today(); d < CS.today() + 60; d++) assert.ok(!CS.salesOf(d).some((q) => q.id === g.id));
+    assert.ok(!save({}, {}, { own: [g.id] }).own.includes(g.id), g.id + ' cannot be written into a save');
+  }
+});
+
+/* ---------- the present of the day ---------- */
+test('a prize in every seventh present, never less than the day before in between, and nothing is lost', () => {
+  const days = CS.GOODS.filter((g) => g.days).map((g) => g.days); assert.deepEqual(days, [7, 14, 21, 28]);
+  for (let n = 2; n < 60; n++) if (n % 7 && (n - 1) % 7) assert.ok(CS.giftOf(n).coins >= CS.giftOf(n - 1).coins, n);
+  for (let n = 7; n < 60; n += 7) assert.ok(CS.giftOf(n).id || CS.giftOf(n).coins === 1000);
+  assert.deepEqual(CS.giftWeek(9).map((q) => q.n), [8, 9, 10, 11, 12, 13, 14]); assert.deepEqual(CS.giftWeek(7).map((q) => q.n), [1, 2, 3, 4, 5, 6, 7]);
+  const s = save({}, {}, { gift: { d: CS.today() - 30, n: 13 } }), next = CS.giftNow(s.gift); assert.ok(next.ready); assert.equal(next.n, 14); assert.equal(next.id, 'p-wrap');
+});
+test('the presents are kept, also when an older version was used in between', () => {
+  const d = CS.today(), s = save({ gifts: 15 }, {}, { gift: { d, n: 15 }, paint: 'p-wrap' }), b = round(s);
+  assert.deepEqual(b.gift, { d, n: 15 }); assert.equal(b.more.gifts, 15); assert.equal(b.paint, 'p-wrap'); for (const id of ['h-gift', 'p-wrap']) assert.ok(CS.owned(b).includes(id));
+  /* Version 3.7 begins again after a gap. The count does not. */
+  const sent = CS.packSave(s), old = CS.tidySave({ ...sent, gift: { d: d + 1, n: 1 } }); assert.equal(old.gift.n, 15); assert.ok(CS.owned(old).includes('p-wrap'));
+  assert.ok(CS.packSave(s).got.filter((w) => w[0] === '$').every((w) => w.length < 40));
+});
+test('the new hats, bags and outfits can be worn and come back', () => {
+  const full = save({ gifts: 28, ...Object.fromEntries(CS.PAGES.map((q) => [q.k, 1])) }, Object.fromEntries(CS.PAGES.map((q) => [q.k, 1])), { hat: 'h-ranger', pack: 'k-balloons', look: 30 }), b = round(full);
+  assert.equal(b.hat, 'h-ranger'); assert.equal(b.pack, 'k-balloons'); assert.equal(b.look, 30); assert.equal(round({ ...full, look: 31 }).look, 31);
+  const none = save({}, {}, { hat: 'h-ranger', pack: 'k-balloons', look: 30 }); assert.notEqual(none.hat, 'h-ranger'); assert.notEqual(none.look, 30);
+});
+
+/* ---------- photo mode ---------- */
+test('the colours of a finished photo are the ones you saw', () => {
+  const near = (a, b, d, say) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= d, `${say}: ${a} and ${b}`)), one = (steps, ...rgb) => [...CS.tintPixels(new Uint8ClampedArray([...rgb, 255]), steps)].slice(0, 3);
+  near(one([], 10, 200, 77), [10, 200, 77], 0, 'nothing');
+  /* What a browser makes of these. */
+  near(one([['grayscale', 1]], 255, 0, 0), [54, 54, 54], 1, 'grey'); near(one([['sepia', 1]], 100, 100, 100), [135, 120, 94], 1, 'brown'); near(one([['saturate', 2]], 100, 100, 100), [100, 100, 100], 1, 'grey stays grey');
+  near(one([['contrast', 2]], 128, 64, 200), [128, 0, 255], 1, 'contrast'); near(one([['brightness', 1.5]], 100, 200, 10), [150, 255, 15], 1, 'light'); near(one([['hue-rotate', 180]], 255, 0, 0), [0, 109, 109], 2, 'round the circle');
+  for (const [, name, steps] of CS.PHOTO.LOOKS) { const q = one(steps, 120, 130, 140); assert.ok(q.every(Number.isFinite), name); }
+});
+test('a photo can go back in time, but not to before the fence, and the tape goes on', () => {
+  const g = new CS.Game({ world: 'arena', mode: 'survival', seed: 3 }), me = new CS.Player(g, { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' }); g.players.push(me);
+  const t = new CS.Tape(g, me); let now = 0;
+  for (let i = 0; i < 200; i++) { me.x = i * 0.01; g.time = now; t.step(1 / 60); now += 1 / 60; }
+  const c = t.now(); assert.ok(c.frames.length > 40, String(c.frames.length)); assert.ok(c.to - c.from > 2.5 && c.to === c.at); assert.ok(c.frames.every((f) => f.at >= c.from));
+  t.fence = 2; const d = t.now(); assert.ok(d.from >= 2 - 1e-6 && d.from < 2.1);
+  t.closed = true; assert.equal(t.now(), null);
+});
+
+/* ---------- downloading a video or photo, on every kind of phone ---------- */
+function phone({ AN, UA = 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile', share, kind = 'web', uses, touches = 5 } = {}) {
+  const log = [], links = [], nav = { userAgent: UA, maxTouchPoints: touches, ...(share ? { canShare: () => true, share } : {}) };
+  const box = { console, setTimeout: (f, ms) => (ms < 1000 ? setTimeout(f, ms) : 0), Uint8Array, btoa, Blob, Promise, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }, navigator: nav, HTMLCanvasElement: class {}, CS: { clamp: CS.clamp, CONFIG: { site: 'https://example.test/' }, Sound: class {}, device: { kind, touch: true, use: async () => uses } }, CSAndroid: AN && AN(log),
+    document: { getElementById: () => null, createElement: () => ({ click() { links.push(this.download); }, remove() {} }), body: { append() {} } } };
+  box.window = box; require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../web/js/film.js'), 'utf8'), box);
+  return { box, log, links, device: box.CS.device };
+}
+const film = (type = 'video/mp4', name = 'v.mp4') => Object.assign(new Blob([new Uint8Array(900000)], { type }), { name });
+const app = (more) => (log) => ({ filmStart: (t) => log.push('start ' + t), filmPart: (p) => { log.push(p.length); return true; }, filmSend: () => { log.push('send'); return true; }, filmSaves: () => true, filmSave: () => { log.push('save'); return true; }, ...more(log) });
+test('in the Android app the download goes to the gallery, or where you say', async () => {
+  const a = phone({ kind: 'android', AN: app(() => ({ photos: () => true, filmKeep: () => { throw new Error('not needed'); } })) }), v = film();
+  assert.deepEqual({ ...(await a.device.ways(v)) }, { send: true, save: true, old: false }); assert.match(await a.device.saveFilm(v), /^Downloaded! .*video .*Camera Shooter/); assert.equal(a.log[0], 'start video/mp4'); assert.equal(a.log.at(-1), 'save'); assert.equal(a.log.filter((q) => typeof q === 'number').length, 3);
+  assert.match(await a.device.saveFilm(film('image/jpeg', 'p.jpg')), /^Downloaded! .*photo/);
+  /* Android 9: it asks where. */
+  for (const [how, want] of [['yes', /^Downloaded!/], ['no', /did not work/], ['', /^$/]]) { const b = phone({ kind: 'android', AN: app((log) => ({ filmSaves: () => false, photos: () => true, filmKeep: () => { log.push('keep'); setTimeout(() => b.box.onAndroidKept(how), 5); return true; } })) }); assert.match(await b.device.saveFilm(film()), want); assert.ok(b.log.includes('keep')); }
+  /* The app files of 3.6 and 3.7 on Android 9: the list of apps. */
+  const c = phone({ kind: 'android', AN: app(() => ({ filmSaves: () => false })) }); assert.match(await c.device.saveFilm(film()), /^Choose where/); assert.equal(c.log.at(-1), 'send');
+  const p = film('image/jpeg', 'p.jpg'); assert.match(await c.device.saveFilm(p), /newest file/);
+});
+test('an app file from before that says what to do, and never nothing', async () => {
+  const a = phone({ kind: 'android', AN: () => ({ share() {} }) }), v = film(), ways = await a.device.ways(v); assert.ok(ways.save && ways.old && !ways.send);
+  assert.match(a.device.wayWords(v, ways), /newest file.*Chrome/); assert.equal(await a.device.saveFilm(v), a.device.wayWords(v, ways));
+});
+test('in a browser on a phone the file is downloaded, an iPhone gets its list, and little browsers say so', async () => {
+  const a = phone(), v = film(); assert.match(await a.device.saveFilm(v), /^Downloading/); assert.deepEqual(a.links, ['v.mp4']);
+  const got = [], i = phone({ UA: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari', share: async (q) => { got.push(q.files[0].name); } }); assert.match(await i.device.saveFilm(v), /Save Video/); assert.deepEqual(got, ['v.mp4']); assert.deepEqual(i.links, []);
+  const no = phone({ UA: 'iPhone Safari', share: async () => { throw Object.assign(new Error(), { name: 'NotAllowedError' }); } }); assert.match(await no.device.saveFilm(v), /^Downloading/); assert.deepEqual(no.links, ['v.mp4']);
+  const w = phone({ UA: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) Chrome/140 Mobile Instagram 300' }); assert.match(await w.device.saveFilm(v), /Open the game in Chrome/); assert.deepEqual(w.links, []);
+  const c = phone({ kind: 'claude', uses: { save: async ({ filename }) => { got.push(filename); } } }); assert.equal((await c.device.ways(v)).save, true); assert.match(await c.device.saveFilm(v), /^Downloaded!/);
+});
+
+/* ---------- faster on old phones ---------- */
+test('the grades of the pace do not get in the way of the shop', () => {
+  assert.ok(Array.isArray(CS.GRADES)); assert.ok(CS.TIERS.common && CS.TIERS.mythic);
+});
+test('old phones begin with the lightest picture, new ones with the richest', () => {
+  const T = CS.guessTier;
+  assert.equal(T({ chip: 'Mali-T720', mem: 2, cores: 8, touch: true }), 'tiny'); assert.equal(T({ chip: 'Adreno (TM) 308', mem: 2, cores: 4, touch: true }), 'tiny'); assert.equal(T({ chip: 'PowerVR Rogue GE8320', mem: 4, cores: 8, touch: true }), 'low');
+  assert.equal(T({ chip: 'Google SwiftShader', mem: 8, cores: 8 }), 'tiny'); assert.equal(T({ chip: 'Adreno (TM) 740', mem: 8, cores: 8, touch: true }), 'high'); assert.equal(T({ chip: 'NVIDIA GeForce GTX 1650', mem: 8, cores: 12 }), 'high'); assert.equal(T({}), 'high'); assert.equal(T({ mem: 1 }), 'tiny');
+});
+test('how many pictures a second: everything on a computer, 60 at most on a phone, 30 to save battery', () => {
+  const S = CS.skipOf;
+  assert.equal(S({ hz: 60 }), 1); assert.equal(S({ hz: 144 }), 1); assert.equal(S({ hz: 60, touch: true }), 1); assert.equal(S({ hz: 120, touch: true }), 2); assert.equal(S({ hz: 90, touch: true }), 1);
+  assert.equal(S({ hz: 60, saver: true, touch: true }), 2); assert.equal(S({ hz: 120, saver: true, touch: true }), 4); assert.equal(S({ hz: 60, rest: true, touch: true }), 2); assert.equal(S({ hz: 60, rest: true }), 1); assert.equal(S({ hz: 60, half: true }), 2); assert.equal(S({ hz: 24, half: true }), 1);
+});
+test('when it stutters it gets easier step by step, and the steps end', () => {
+  let q = { level: 'high', scale: 1, half: false }, n = 0; const seen = [];
+  while (q && n < 40) { seen.push(q.level); const next = CS.easier(q); if (next) { assert.ok(CS.GRADES.indexOf(next.level) <= CS.GRADES.indexOf(q.level)); assert.ok(next.scale >= 0.6 && next.scale <= 1); } q = next; n++; }
+  assert.ok(n < 20, String(n)); for (const l of CS.GRADES) assert.ok(seen.includes(l), l);
+});
+test('every page script is in the page, and the page asks for nothing that is not there', () => {
+  const web = path.join(__dirname, '..', 'web'), html = fs.readFileSync(path.join(web, 'index.html'), 'utf8'), want = [...html.matchAll(/<script src="(js\/[^"]+)"/g)].map((m) => m[1]);
+  for (const f of want) assert.ok(fs.existsSync(path.join(web, f)), f);
+  for (const f of fs.readdirSync(path.join(web, 'js'))) assert.ok(want.includes('js/' + f) || ['config.js'].includes(f), f + ' is not in the page');
+  /* Every $('…') there is belongs to something on the page. */
+  for (const f of ['photo', 'book', 'daily']) for (const [, id] of fs.readFileSync(path.join(web, 'js', f + '.js'), 'utf8').matchAll(/\$\('([a-z]+)'\)/g)) assert.ok(html.includes(`id="${id}"`), `${f}.js asks for #${id}`);
+});

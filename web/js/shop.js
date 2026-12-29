@@ -101,17 +101,16 @@
       b.addEventListener('click', () => { if (b.classList.contains('on')) return; this.app.sound.wake(); this.moving(g, b); });
       return b;
     },
-    /* Today: your free coins, then four things that cost less than usual. One of them is only there now and then. */
+    /* Today: your present, then four things that cost less than usual. One of them is only there now and then. */
     today(box, cash) {
-      const { app } = this, day = CS.today(), q = CS.giftNow(app.set.gift, day), next = CS.giftNow({ d: day, n: q.ready ? q.n : (app.set.gift || {}).n || 1 }, day + 1);
-      const go = make('button', { className: q.ready ? 'main' : '', id: 'gift', disabled: !q.ready });
-      if (q.ready) go.append('Take', cash(q.coins)); else go.append('Come back tomorrow');
-      go.addEventListener('click', () => { app.sound.wake(); const got = app.takeGift(); if (got) this.toast(`${got} coins for you`); this.shop(); });
-      const row = make('em');
-      const days = q.ready ? q.n - 1 : (app.set.gift || {}).n || 1;
-      for (let i = 0; i < 7; i++) row.append(make('i', { className: i < Math.min(7, days) ? 'on' : '' }));
-      row.setAttribute('aria-label', `${days} ${days === 1 ? 'day' : 'days'} in a row`);
-      box.append(make('li', { className: 'gift' }, make('b', { textContent: 'Free coins of the day' }, row), make('span', { textContent: q.ready ? 'You get more for every day in a row, up to 200.' : `Tomorrow you get ${next.coins}. Miss a day and it starts again at 50.` }), go));
+      const { app } = this, day = CS.today(), q = CS.giftNow(app.set.gift, day), prize = CS.GOODS.find((g) => g.days >= q.n), wait = prize && prize.days - q.n + (q.ready ? 0 : 1);
+      const go = make('button', { className: q.ready ? 'main' : '', id: 'gift', disabled: !q.ready, textContent: q.ready ? 'Open it' : 'Come back tomorrow' });
+      go.addEventListener('click', () => { app.sound.wake(); this.tap(); this.dailyShow(); });
+      const row = make('em'), had = (q.n - 1) % CS.WEEK;
+      for (let i = 0; i < CS.WEEK; i++) row.append(make('i', { className: i < had ? 'on' : '' }));
+      row.setAttribute('role', 'img'); row.setAttribute('aria-label', `${had} of ${CS.WEEK} presents of this week`);
+      const later = prize && wait > 0 ? ` ${CS.giftName(prize.id)} is in present ${prize.days}.` : '';
+      box.append(make('li', { className: 'gift' }, make('b', { textContent: 'Your present of the day' }, row), make('span', { textContent: q.ready ? `Present ${q.n} is waiting for you.${later}` : `Tomorrow you get ${CS.giftWords(q)}.${later}` }), go));
       this.season(box);
       for (const s of CS.salesOf(day)) box.append(this.card(CS.good(s.id), day));
       const end = new Date(); end.setHours(24, 0, 0, 0);
@@ -131,15 +130,17 @@
   });
 
   (CS.ADDONS = CS.ADDONS || []).push({
+    /* What was in it, or nothing if you had it already. */
     takeGift() {
       const { set } = this, q = CS.giftNow(set.gift);
-      if (!q.ready) return 0;
+      if (!q.ready) return null;
       set.gift = { d: q.d, n: q.n };
+      set.more.gifts = Math.max(set.more.gifts || 0, q.n);
       set.more.bonus = (set.more.bonus || 0) + q.coins;
       this.sound.play('coin', { vol: 1 });
       this.missions();
       this.save();
-      return q.coins;
+      return q;
     },
   });
 })();

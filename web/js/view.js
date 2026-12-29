@@ -52,6 +52,9 @@
       this.listen(this.game);
     }
 
+    /* Less detail, in the middle of a game. */
+    trim(level) { this.quality = level; this.world.trim(level); }
+
     listen(game) {
       this.game = game;
       game.on((type, d) => { if (this.game === game && this['on_' + type]) this['on_' + type](d); });
@@ -625,6 +628,7 @@
       }
       for (const [id, q] of this.peers) if (!game.players.some((p) => p.id === id)) { this.peers.delete(id); this.store(q.body); }
 
+      if (world.spots) world.spots.under(game, this.eye);
       this.stageThings(dt);
       if (!fx.floor) fx.floor = (x, z, y) => this.game.floorAt(x, z, y);
       fx.nades(game.nades);
@@ -676,7 +680,14 @@
     render(withArms, vault) {
       const r = this.renderer;
       r.clear();
-      if (vault) vault.draw(r, this.camera, this.camera.position.y - this.me.y); else r.render(this.scene, this.camera);
+      if (vault) vault.draw(r, this.camera, this.camera.position.y - this.me.y);
+      else {
+        /* On slower phones the shadows move every second or fourth picture. Nobody sees it, and it is a lot less work. */
+        const every = { tiny: 4, low: 2 }[this.world.level] || 1, { shadow } = this.world.sun;
+        r.shadowMap.autoUpdate = every === 1 || !shadow.map || (this.drawn = (this.drawn || 0) + 1) % every === 0;
+        r.render(this.scene, this.camera);
+        r.shadowMap.autoUpdate = true;
+      }
       if (withArms) { r.clearDepth(); r.render(this.arms.scene, this.arms.camera); }
     }
 

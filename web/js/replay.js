@@ -278,6 +278,7 @@
     reelOff() {
       const { reel, reelView: view, game } = this;
       if (this.film) this.filmStop();
+      if (this.photo) this.photoOff();
       if (!reel) return;
       this.reel = this.reelThen = this.reelView = null;
       document.body.classList.remove('replaying');

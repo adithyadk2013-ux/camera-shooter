@@ -120,7 +120,7 @@
       const p = [], u = [], c = [], n = [], t = [], tones = SHADES[kind] || (id === 'easter' ? ['#ff9cc8', '#ffe07a', '#ffffff'] : ['#d8142e', '#ff6a94', '#ffc0d0']);
       places.forEach((q, i) => { const s = q.size / 2, a = q.turn, b = p.length / 3, col = new T.Color(tones[i % tones.length]); for (const [x, z] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) { p.push(q.x + (x * cos(a) + z * sin(a)) * s, 0.012 + (i % 5) * 0.0016, q.z + (z * cos(a) - x * sin(a)) * s); u.push(x / 2 + 0.5, z / 2 + 0.5); c.push(col.r, col.g, col.b); n.push(0, 1, 0); } t.push(b, b + 1, b + 2, b, b + 2, b + 3); });
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setIndex(t);
-      const s = view.world.level === 'low' ? 256 : 512; this.tex = CS.drawTexture(s, s, (q) => PAINT[kind](q, s));
+      const s = view.world.quality.shadow <= 512 ? 256 : 512; this.tex = CS.drawTexture(s, s, (q) => PAINT[kind](q, s));
       const glows = kind === 'rangoli' ? 0.13 : 0;
       this.mesh = new T.Mesh(g, CS.fogged(new T.MeshLambertMaterial({ map: this.tex, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...(glows ? { emissive: '#ffffff', emissiveMap: this.tex, emissiveIntensity: glows } : {}) })));
       this.mesh.receiveShadow = true; this.mesh.renderOrder = 2;
@@ -221,7 +221,7 @@
   /* ================= everything of one holiday on one map ================= */
   CS.Feast = class Feast {
     constructor(view, id) {
-      const { game, world, scene } = view, look = LOOK[id], q = world.quality, low = world.level === 'low', seed = [...String(view.kind)].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 99991;
+      const { game, world, scene } = view, look = LOOK[id], q = world.quality, low = q.shadow <= 512, seed = [...String(view.kind)].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 99991;
       Object.assign(this, { id, look, view, scene, of: game.solids, group: new T.Group(), flock: null, t: 0, next: rand(3, 7) });
       this.strings = new Strings(view, look); this.group.add(this.strings.group);
       this.stuff = CS.surface({ scale: 3, bump: 0.3, rim: '#20242a' });
@@ -238,7 +238,7 @@
       if (out) this.sky(look.sky, low);
       scene.add(this.group);
     }
-    put(k) { const m = new T.Mesh(k.geometry(), this.stuff); m.castShadow = m.receiveShadow = true; this.group.add(m); return m; }
+    put(k) { this.group.add(CS.spread(k.geometry(), this.stuff, { cast: true })); }
     sky(kind, low) {
       this.high = CS.surface({ scale: 0.35, bump: 0.2 });
       const big = (fill) => { const k = new CS.Sculpt(); fill(k); const m = new T.Mesh(k.geometry(), this.high); m.frustumCulled = false; this.group.add(m); return m; };
