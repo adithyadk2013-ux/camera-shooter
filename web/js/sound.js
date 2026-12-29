@@ -166,6 +166,9 @@
     tune2: [2.4, (o, n, r) => { tune(o, r, 0.15, [42, 0, 0, 42, 45, 0, 42, 0, 40, 0, 0, 40, 47, 45, 0, 40], 'saw'); beat(o, r, 0.15, 'x..xo..xx..xo.xo'); }],
     tune3: [2.4, (o, n, r) => { tune(o, r, 0.1, [69, 0, 69, 72, 0, 0, 64, 0, 69, 0, 76, 0, 74, 72, 0, 0, 67, 0, 67, 71, 0, 0, 62, 0], 'square'); beat(o, r, 0.2, 'x.ox.xo.x.oo'); }],
     laugh: [1.4, (o, n, r) => { for (let i = 0; i < 6; i++) { tone(o, r, { from: i * 0.2, len: 0.14, a: 262 - i * 13, b: 196 - i * 9, bend: 12, shape: 13, vol: 0.55, kind: 'saw' }); tone(o, r, { from: i * 0.2, len: 0.13, a: 780 - i * 26, b: 640, shape: 17, vol: 0.28 }); wind(o, r, { from: i * 0.2 - (i ? 0.02 : 0), len: 0.08, a: 2300, low: 800, shape: 42, vol: 0.5 }); } }],
+    /* For the owner of the game: glow sticks, and somebody who is very calm. */
+    rave: [2.4, (o, n, r) => { tune(o, r, 0.15, [69, 76, 72, 76, 81, 76, 72, 76, 67, 74, 71, 74, 79, 74, 71, 74], 'square'); tune(o, r, 0.6, [45, 45, 43, 43], 'saw'); crush(o, 1.5); beat(o, r, 0.15, 'x.o.x.o.x.o.x.oo'); }],
+    aura: [3.2, (o, n, r) => { tune(o, r, 0.2, [69, 0, 69, 72, 0, 69, 0, 67, 64, 0, 64, 67, 0, 64, 62, 0], 'square'); tune(o, r, 0.4, [33, 33, 0, 33, 28, 28, 0, 31], 'saw'); crush(o, 2.4); beat(o, r, 0.2, 'x..xo..x.x..o.xo'); }],
     riff: [2.4, (o, n, r) => { tune(o, r, 0.15, [45, 0, 45, 48, 0, 45, 50, 0, 51, 50, 48, 0, 45, 43, 45, 0], 'saw'); crush(o, 2.6); beat(o, r, 0.15, 'x.o.x.o.x.o.x.oo'); }],
     /* A little tune of squeaks. */
     squeaks: [1.92, (o, n, r) => { tune(o, r, 0.12, [45, 0, 52, 0, 45, 0, 52, 53, 45, 0, 52, 0, 43, 0, 50, 47], 'square'); beat(o, r, 0.12, 'x.o.x.o.x.o.x.oo'); [[0, 1500], [2, 1500], [4, 1780], [7, 1340], [8, 1500], [10, 1500], [12, 2000], [14, 1780]].forEach(([i, f]) => tone(o, r, { from: i * 0.12, len: 0.1, a: f * 0.82, b: f * 1.12, bend: 9, shape: 17, vol: 0.32 })); }],

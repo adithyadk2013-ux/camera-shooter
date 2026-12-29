@@ -126,7 +126,7 @@
       const { app } = this;
       this.aim = 'players'; this.span = { code: 1, cup: 2 }; this.cupMap = CS.PLACES[0];
       $('giveto').append(...WHAT.map(([v, text]) => { const b = make('button', { type: 'button', textContent: text }); b.dataset.v = v; b.setAttribute('role', 'radio'); return b; }));
-      menu.choice($('giveto'), () => this.aim, (v) => { this.aim = v; this.aims(); });
+      menu.choice($('giveto'), () => this.aim, (v) => { this.aim = v; this.armory(); this.aims(); });
       $('codeword').addEventListener('input', () => { const box = $('codeword'), s = box.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); if (box.value !== s) box.value = s; this.button(); });
       $('cupname').addEventListener('input', () => this.button());
       $('cupmap').append(...CS.PLACES.map((id) => make('option', { value: id, textContent: CS.MAPS[id].name })));

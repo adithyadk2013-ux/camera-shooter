@@ -130,9 +130,9 @@ test('odd things in a save do no harm, and nobody wears what they do not own', (
 test('nobody loses coins with the update, and everything new can be given away', () => {
   const before = { total: { kills: 1234, duels: 4, games: 9 }, tally: { heads: 300, boss: 6 }, more: { zombies: 900, waves: 40 }, own: ['bat', 'p-snow'], got: ['First Blood', 'Boss Down'] };
   const s = CS.tidySave(before); assert.ok(CS.coins(s) > 0); assert.deepEqual(s.own, ['bat', 'p-snow']);
-  for (const g of CS.GOODS.filter((q) => q.kind === 'win')) { assert.ok(CS.GIFTS.includes(g.id)); assert.ok(CS.TIERS[g.tier] && g.price >= 400 && g.win); }
+  for (const g of CS.GOODS.filter((q) => q.kind === 'win')) { assert.equal(CS.GIFTS.includes(g.id), !g.owner); assert.ok(CS.TIERS[g.tier] && g.price >= 400 && g.win); }
   const prices = Object.keys(CS.TIERS).map((t) => CS.GOODS.filter((g) => g.kind === 'win' && g.tier === t && !g.season).map((g) => g.price));
-  for (let i = 1; i < prices.length; i++) assert.ok(Math.min(...prices[i]) > Math.max(...prices[i - 1]), 'a better class costs more');
+  for (let i = 1; i < prices.length - 1; i++) assert.ok(Math.min(...prices[i]) > Math.max(...prices[i - 1]), 'a better class costs more');
 });
 
 test('things for the New Year are for sale while it is on, and never in the shop of the day', () => {
@@ -153,7 +153,7 @@ test('a hat and a painted blade travel to the account and back, and everything h
   assert.equal(CS.coins(a), CS.coins(b)); assert.equal(sent.hat, undefined);
   const all = CS.packSave(CS.tidySave({ ...a, own: CS.GOODS.map((g) => g.id), cuts: Object.fromEntries(CS.GOODS.map((g) => [g.id, 3])), more: Object.fromEntries(CS.COUNTED.map((k) => [k, 9999999])) }));
   assert.ok(all.got.every((g) => g.length < 40)); assert.ok(JSON.stringify(all).length < 3000, String(JSON.stringify(all).length));
-  assert.equal(CS.tidySave(all).own.length, CS.GOODS.length); assert.equal(CS.tidySave(all).more.oncandy, 9999999);
+  assert.equal(CS.tidySave(all).own.length, CS.GOODS.filter((g) => !g.owner && !g.wars).length); assert.equal(CS.tidySave(all).more.oncandy, 9999999);
 });
 
 test('version 3.0 finds its own words where they were, and none of the new ones among them', () => {
@@ -163,8 +163,8 @@ test('version 3.0 finds its own words where they were, and none of the new ones 
   for (const w of hash) { if (w[1] === 'o') assert.ok(w.length <= 3 + Math.ceil(11 / 6)); if (w[1] === '1') assert.ok(w.length <= 2 + 5 * 4); assert.ok(w[1] !== '2'); if (w[1] === 'w') assert.equal(w.split('.').length, 4); }
   assert.deepEqual(CS.tidySave(old30(sent)), CS.tidySave(sent));
   /* The same for whatever comes after this version. */
-  const later = CS.tidySave({ ...sent, got: [...sent.got, '$6o00A', '$6wabc.1'] });
-  assert.ok(later.got.includes('$6o00A') && CS.packSave(later).got.includes('$6wabc.1'));
+  const later = CS.tidySave({ ...sent, got: [...sent.got, '$7o00A', '$7wabc.1'] });
+  assert.ok(later.got.includes('$7o00A') && CS.packSave(later).got.includes('$7wabc.1'));
   /* Two of one kind: the best of both, and the newest choice. */
   const x = CS.packSave(dressed({ own: ['h-cap'], hat: 'h-cap', edge: '', win: '' })), y = CS.packSave(dressed({ own: ['h-ufo'], hat: 'h-ufo', edge: '', win: '', when: 1798453354000 })), both = CS.tidySave({ ...y, got: [...x.got, ...y.got] });
   assert.deepEqual(both.own.filter((id) => id.startsWith('h-')), ['h-cap', 'h-ufo']); assert.equal(both.hat, 'h-ufo');
@@ -182,9 +182,9 @@ test('nobody wears a hat they do not own, odd words do no harm, and a gift can b
 test('every hat and blade paint has a class, costs what its class says, and can be given away', () => {
   for (const kind of ['hat', 'edge']) {
     const all = CS.GOODS.filter((g) => g.kind === kind); assert.ok(all.length >= 13);
-    for (const g of all) { assert.ok(CS.TIERS[g.tier] && g.name, g.id); assert.ok(CS.GIFTS.includes(g.id)); assert.match(g.id, /^[hb]-[a-z]{2,14}$/, 'the rules of the database let this through'); }
+    for (const g of all) { assert.ok(CS.TIERS[g.tier] && g.name, g.id); assert.equal(CS.GIFTS.includes(g.id), !g.owner); assert.match(g.id, /^[hb]-[a-z]{2,14}$/, 'the rules of the database let this through'); }
     const prices = Object.keys(CS.TIERS).map((t) => all.filter((g) => g.tier === t && !g.season && !g.daily).map((g) => g.price));
-    for (let i = 1; i < prices.length; i++) assert.ok(Math.min(...prices[i]) > Math.max(...prices[i - 1]), kind + ' ' + i);
+    for (let i = 1; i < prices.length - 1; i++) assert.ok(Math.min(...prices[i]) > Math.max(...prices[i - 1]), kind + ' ' + i);
   }
 });
 

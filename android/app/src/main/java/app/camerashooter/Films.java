@@ -1,0 +1,53 @@
+package app.camerashooter;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
+import java.io.File;
+import java.io.FileNotFoundException;
+
+/** Your best moment as a video: one file, which only the app you send it to may read. */
+public final class Films extends ContentProvider {
+    static final String HOST = "app.camerashooter.films", MP4 = "camera-shooter-best-moment.mp4", WEBM = "camera-shooter-best-moment.webm";
+
+    static File file(Context c, String name) { return new File(new File(c.getCacheDir(), "film"), name); }
+    static Uri uri(String name) { return new Uri.Builder().scheme("content").authority(HOST).appendPath(name).build(); }
+    static String type(String name) { return MP4.equals(name) ? "video/mp4" : "video/webm"; }
+
+    /** Only these two names exist, whatever somebody asks for. */
+    private File find(Uri u) {
+        String name = u.getPathSegments().size() == 1 ? u.getPathSegments().get(0) : "";
+        return MP4.equals(name) || WEBM.equals(name) ? file(getContext(), name) : null;
+    }
+
+    @Override public boolean onCreate() { return true; }
+    @Override public String getType(Uri u) { return find(u) == null ? null : type(u.getLastPathSegment()); }
+
+    @Override
+    public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
+        File f = find(u);
+        if (f == null || !"r".equals(mode)) throw new FileNotFoundException();
+        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+
+    @Override
+    public Cursor query(Uri u, String[] want, String where, String[] args, String order) {
+        File f = find(u);
+        if (f == null) return null;
+        String[] columns = want == null ? new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE} : want;
+        Object[] row = new Object[columns.length];
+        for (int i = 0; i < columns.length; i++) row[i] = OpenableColumns.DISPLAY_NAME.equals(columns[i]) ? f.getName() : OpenableColumns.SIZE.equals(columns[i]) ? (Object) f.length() : null;
+        MatrixCursor c = new MatrixCursor(columns, 1);
+        c.addRow(row);
+        return c;
+    }
+
+    @Override public Uri insert(Uri u, ContentValues v) { return null; }
+    @Override public int delete(Uri u, String where, String[] args) { return 0; }
+    @Override public int update(Uri u, ContentValues v, String where, String[] args) { return 0; }
+}

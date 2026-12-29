@@ -859,15 +859,31 @@ textarea { width: 100%; resize: vertical; border: 0; border-bottom: 2px solid va
 .gifts small svg { width: 1.15em; height: 1.15em; fill: #c98500; }
 .gifts .main small svg { fill: #ffc83d; }
 /* Somebody you tapped. */
-#card { position: fixed; inset: 0; z-index: 27; display: grid; place-items: center; padding: 16px; background: rgba(19, 24, 26, .5); }
+#card { position: fixed; inset: 0; z-index: 27; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(54vw, 480px)); }
 #card[hidden] { display: none; }
-#card > div { width: min(390px, 100%); max-height: 100%; overflow: auto; display: grid; gap: 12px; padding: 20px; background: var(--pale); border-radius: 6px; box-shadow: 0 16px 50px rgba(19, 24, 26, .5); }
-#card h2 { overflow-wrap: anywhere; }
-#card dl { display: flex; flex-wrap: wrap; gap: 6px 22px; }
-#card dl:empty { display: none; }
-#card dl div { padding: 0; border: 0; background: none; }
-#card .stack button:not(.main) { background: var(--fog); color: var(--ink); }
-#card .stack[hidden] { display: none; }
+body.peek #menu { visibility: hidden; }
+#cardstage { touch-action: none; cursor: grab; outline-offset: -6px; }
+#cardstage:active { cursor: grabbing; }
+#cardside { background: var(--pale); min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--st) max(18px, var(--sr)) calc(var(--b) + 10px) 20px; box-shadow: -18px 0 50px rgba(12, 16, 18, .4); }
+#cardside header { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 62px; }
+#cardside h2 { overflow-wrap: anywhere; }
+#cardfacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 4px 0 14px; }
+#cardfacts:empty { display: none; }
+#cardfacts div { padding: 0; border: 0; background: none; min-width: 0; }
+#cardfacts dd { font-size: 26px; overflow-wrap: anywhere; }
+#cardfacts .wide { flex-wrap: wrap; }
+#cardfacts .wide { grid-column: 1 / -1; }
+#cardfacts .mark { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; margin-top: 3px; font-size: 15px; color: var(--soft); }
+#cardfacts .mark i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+#cardfacts .mark i.on { background: var(--mark); box-shadow: 0 0 0 1px rgba(19, 24, 26, .35); }
+#cardfacts .mark i:nth-of-type(5) { margin-right: 5px; }
+#card .stack button:not(.main), #cardgo button:not(.main) { background: var(--fog); color: var(--ink); }
+#card .stack[hidden], #cardgo[hidden] { display: none; }
+@media (max-aspect-ratio: 1/1) {
+  #card { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 46fr) minmax(0, 54fr); }
+  #cardside { padding: 0 16px calc(var(--b) + 10px); box-shadow: 0 -18px 50px rgba(12, 16, 18, .4); }
+}
+@media (max-height: 460px) { #cardside header { min-height: 52px; } #cardfacts { gap: 8px 20px; margin-bottom: 10px; } #cardfacts dd { font-size: 24px; } }
 .who { min-height: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .who:hover { background: none; }
 #people .who { flex: 1; justify-content: flex-start; min-height: 40px; font-weight: 700; }
@@ -988,6 +1004,54 @@ textarea { width: 100%; resize: vertical; border: 0; border-bottom: 2px solid va
 #replaytime { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--rec); transform: scaleX(0); transform-origin: 0 50%; }
 @keyframes cutin { from { background: #101416; } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { #replay { animation: none; } }
-#rewatch { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-#rewatch svg { width: 20px; height: 20px; fill: var(--rec); }
-@media (max-aspect-ratio: 1/1) { #over header h2:has(+ #rewatch:not([hidden])) { font-size: 22px; line-height: 1.12; } #over header { padding: 8px 0; } }
+.reels { flex: none; display: flex; gap: 8px; }
+.reels button { display: inline-flex; align-items: center; gap: 6px; }
+.reels button[hidden] { display: none; }
+#filmview { display: block; width: 100%; max-height: min(52vh, 420px); background: #101416; border-radius: 4px; }
+#filmview.tall { max-height: 58vh; }
+.filming #replay { cursor: default; }
+.reels svg { width: 20px; height: 20px; fill: var(--rec); }
+@media (max-aspect-ratio: 1/1) { #over header { padding: 8px 0; flex-wrap: wrap; } #over header h2 { flex: 1 1 100%; } }
+
+/* ---------- watching a friend ---------- */
+#watch { inset: 0; display: flex; flex-direction: column; justify-content: space-between; color: #fff; text-shadow: 0 1px 3px rgba(8, 11, 12, .75); cursor: pointer; }
+body.gazing.in-menu #film, body.gazing.dark.in-menu #film { background: linear-gradient(0deg, rgba(8, 11, 12, .62), transparent 34%, transparent 78%, rgba(8, 11, 12, .5)); }
+#watch header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: var(--t) var(--r) 0 var(--l); }
+#watchline { font-size: 20px; font-weight: 750; line-height: 1.2; }
+#watch button { text-shadow: none; }
+#watchfoot { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; padding: 0 var(--r) var(--b) var(--l); }
+#watchfoot > div:first-child { display: grid; gap: 5px; min-width: 200px; }
+#watchname { font-size: 27px; font-weight: 800; line-height: 1.05; font-stretch: 108%; }
+#watchgun { min-height: 21px; font-size: 15px; font-weight: 600; line-height: 1.4; }
+#watch .life { display: block; width: 200px; height: 7px; background: rgba(8, 11, 12, .6); padding: 1px; }
+#watch .life i, #watchtags i { display: block; height: 100%; background: #7fe08f; transform-origin: 0 50%; }
+#watchwait { align-self: center; padding: 14px 20px; max-width: min(480px, calc(100vw - 32px)); background: var(--pale); color: var(--ink); border-radius: 4px; text-shadow: none; font-weight: 600; }
+#watchtags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#watchtags span { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 3px; font-size: 14.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+#watchtags i { width: 54px; height: 5px; box-shadow: 0 0 0 1.5px rgba(8, 11, 12, .5); }
+#eyes { display: inline-flex; align-items: center; gap: 4px; }
+#eyes svg { width: 20px; height: 20px; fill: currentColor; fill-rule: evenodd; }
+.pal b .who { font-weight: inherit; }
+#cardname small { display: block; margin-top: 3px; font-size: 15px; font-weight: 700; font-stretch: 100%; color: #0b7a43; }
+#presentlist .rarest { background: #0d1512; color: #d8ffe6; box-shadow: 0 0 0 2px #16b364, 0 0 18px rgba(22, 179, 100, .75); }
+.wide.rarest dt, .wide.rarest dd { color: #0b7a43; }
+
+/* ---------- clan battles ---------- */
+#clanwar { display: grid; gap: 10px; margin: 4px 0 14px; padding: 12px 14px; background: var(--fog); border-radius: 4px; }
+#clanwar[hidden] { display: none; }
+#clanwar h3, #clanwar p { margin: 0; }
+#clanwar .go { margin: 0; }
+#clanwar .sides { display: grid; grid-template-columns: auto minmax(60px, 1fr) auto; align-items: center; gap: 12px; }
+#clanwar .sides > div:not(.tug) { display: grid; gap: 2px; font-size: 15px; line-height: 1.2; }
+#clanwar .sides > div:last-child { text-align: right; }
+#clanwar .sides strong { font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#clanwar .tug { position: relative; height: 16px; border-radius: 3px; overflow: hidden; background: var(--them); }
+#clanwar .tug i:first-child { position: absolute; inset: 0 auto 0 0; width: var(--at); background: var(--us); transition: width .5s; }
+#clanwar .tug i:last-child { position: absolute; inset: 0 auto 0 calc(var(--at) - 2px); width: 4px; background: var(--pale); }
+#clanwar .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 4px 18px; }
+#clanwar ol { list-style: none; margin: 0; padding: 0; }
+#clanwar ol li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+#clanwar ol li b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+#clanwar ol .rest { color: var(--soft); }
+#clanwar ol .me b::after { content: ' (you)'; }
+#clanwar .rows li { background: var(--pale); }

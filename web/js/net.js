@@ -30,6 +30,8 @@
       this.mode = null;
       this.sent = null;
       this.answer = null;
+      /* Looking on at somebody, and a game of your own that somebody looks at: gaze.js. */
+      this.gaze = this.show = null;
       this.done = new Set();
       this.past = new Map();
       /* Everybody with an account you met since the game was opened. */
@@ -217,7 +219,7 @@
       return s;
     }
     send() {
-      const s = this.describe(), body = JSON.stringify(s), busy = Boolean(this.mode);
+      const s = this.describe(), body = JSON.stringify(s), busy = Boolean((this.mode && !this.gaze) || this.show);
       if (!busy && body === this.last && this.time - this.sentAt < 2.5) return;
       this.last = body;
       this.sentAt = this.time;
@@ -236,12 +238,12 @@
       if (this.sent && this.time - this.sent.at > 45) { this.sent = null; this.app.menu.duelNote('No answer. Try again, or play a bot.'); }
       if (this.answer && this.time - this.answer.at > 12) this.answer = null;
       if (this.mode === 'team') this.places();
-      if (this.mode === 'coop' || this.mode === 'team') this.stepCoop(dt);
+      if ((this.mode === 'coop' || this.mode === 'team') && !this.gaze) this.stepCoop(dt);
       if (this.mode === 'duel') this.stepDuel();
       this.glide(dt);
       /* With many people in one battle a few messages less make a big difference. */
-      const beat = this.mode === 'team' && [...this.people.values()].filter((p) => p.inGame).length > 1 ? BEAT * 1.3 : BEAT;
-      if (this.time - this.sentAt >= (this.mode ? beat : 0.25)) this.send();
+      const beat = this.show ? BEAT : this.mode === 'team' && [...this.people.values()].filter((p) => p.inGame).length > 1 ? BEAT * 1.3 : BEAT;
+      if (this.time - this.sentAt >= ((this.mode && !this.gaze) || this.show ? beat : 0.25)) this.send();
     }
 
     hearAll() {
@@ -288,7 +290,7 @@
       if (c && c.to === this.myId && typeof c.id === 'string' && c.id.length < 20 && !this.done.has(c.id)) { if ((!this.mode || this.app.ended) && (!this.asking || this.asking.id !== c.id)) { this.asking = { from: p.id, id: c.id, name: p.name, world: placeOf(c.o) || 'arena', rounds: c.r === CS.DUEL_ROUNDS ? c.r : 1 }; this.app.menu.asked(this.asking); } } else if (this.asking && this.asking.from === p.id && (!c || c.id !== this.asking.id)) { this.asking = null; this.app.menu.asked(null); }
       if (this.sent && s.a && s.a.id === this.sent.id) { const id = this.sent.id; this.sent = null; if (s.a.yes) this.app.duel({ rival: p.id, gid: id, side: 0, world: placeOf(s.a.o) || 'arena', rounds: s.a.r === CS.DUEL_ROUNDS ? s.a.r : 1 }); else this.app.menu.duelNote(p.name + ' said not now.'); }
 
-      if (!this.mode || s.g !== this.gid || s.s !== this.mode || (this.mode === 'duel' && p.id !== this.rival)) { if (p.inGame) this.gone(p); return; }
+      if (!this.mode || s.g !== this.gid || (this.gaze ? !this.fits(s) : s.s !== this.mode) || (this.mode === 'duel' && p.id !== this.rival)) { if (p.inGame) this.gone(p); return; }
       const v = list(s.p, 13), half = this.game.half || 60;
       p.at = { x: num(v[0] / 100, -half, half), y: num(v[9] / 100, 0, 12), z: num(v[1] / 100, -half, half), yaw: num(v[2] / 1000, -7, 7), pitch: num(v[3] / 1000, -1.5, 1.5) };
       p.hp = num(v[4], 0, 400); p.maxHp = num(v[5], 1, 400, 100); p.alive = Boolean(v[6]); p.weapon = CS.WEAPON_IDS[int(v[7], 0, CS.WEAPON_IDS.length - 1)]; p.score = num(v[8], 0, 1e7); p.guard = Boolean(v[10]); p.low = Boolean(v[11]); p.away = Boolean(v[12]);
@@ -300,7 +302,8 @@
       p.thing = s.t === undefined ? undefined : int(s.t, 0, CS.HIDES.length - 1);
       if (!p.inGame) this.arrive(p);
       for (const e of list(s.e, 60)) if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] > p.seq) { p.seq = e[0]; this.event(p, e); }
-      if (this.mode !== 'duel' && !this.game.host && p === this.host(this.mode, this.gid)) { this.heardHost = this.time; if (this.mode === 'team') this.standings(s); else this.picture(s); }
+      if (this.gaze && this.gaze.at.mode === 'duel') { p.mask = int(list(s.r, 2)[1], 0, 1 << 20); this.lookBot(p, s); return; }
+      if (this.mode !== 'duel' && !this.game.host && (this.gaze && s.s === 'show' ? true : p === this.host(this.mode, this.gid))) { this.heardHost = this.time; if (this.mode === 'team') this.standings(s); else this.picture(s); }
       if (this.mode === 'duel') {
         const game = this.game, many = game.rounds > 1, r = many ? list(s.r, 2) : [1, 0], f = this.foe;
         p.round = int(r[0], 1, 99, 1); p.mask = int(r[1], 0, 1 << 20);
@@ -324,18 +327,18 @@
         this.foe = game.foes.find((f) => f.id === 'rival') || (game.phase === 'over' ? this.foe : game.spawn('human', { x: p.at.x, z: p.at.z }, { id: 'rival', remote: true, look: p.look, hat: p.hat, pack: p.pack, name: p.name, hp: p.hp, max: p.maxHp }));
         return;
       }
-      if (this.mode === 'team') { this.app.joined(p.name); return; }
+      if (this.mode === 'team') { if (!this.gaze) this.app.joined(p.name); return; }
       p.body = { id: p.id, me: false, name: p.name, look: p.look, hat: p.hat, pack: p.pack, x: p.at.x, y: p.at.y, z: p.at.z, yaw: p.at.yaw, pitch: 0, hp: p.hp, maxHp: p.maxHp, alive: p.alive };
       game.players.push(p.body);
-      this.app.joined(p.name);
+      if (!this.gaze) this.app.joined(p.name);
     }
     gone(p) {
       p.inGame = false;
-      if (this.game && this.mode === 'team') { this.app.left(p.name); return; }
+      if (this.game && this.mode === 'team') { if (!this.gaze) this.app.left(p.name); return; }
       if (!p.body || !this.game) return;
       this.game.players = this.game.players.filter((q) => q !== p.body);
       p.body = null;
-      this.app.left(p.name);
+      if (!this.gaze) this.app.left(p.name);
     }
 
     /* Something a friend did. */
@@ -413,7 +416,7 @@
     /* Who sits where. Everybody names their own place, and bots have the rest. */
     places() {
       const game = this.game, me = game.mySeat, who = new Map();
-      if (!me) return;
+      if (!me && !this.gaze) return;
       for (const p of this.people.values()) {
         if (!p.inGame || this.time - p.seen > 5) continue;
         const n = int(p.raw.y, -1, 9, -1), old = who.get(n);
@@ -421,7 +424,7 @@
         if (!old || p.raw.j < old.raw.j || (p.raw.j === old.raw.j && p.id < old.id)) who.set(n, p);
       }
       /* Two people on one place: whoever has been here longer keeps it. */
-      const rival = who.get(me.n);
+      const rival = me && who.get(me.n);
       if (rival && (rival.raw.j < this.born || (rival.raw.j === this.born && rival.id < this.myId))) {
         const free = game.seats.filter((s) => s !== me && !s.out && !who.has(s.n)), next = free.find((s) => s.side === me.side) || free[0];
         if (!next) { if (!this.app.ended) this.app.crowded(); return; }

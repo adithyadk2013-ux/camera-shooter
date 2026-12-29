@@ -102,7 +102,7 @@
       try {
         const next = (await a.cupBoard(run)).filter((r) => r.key !== key)[0];
         await a.ask('', { method: 'PATCH', body: { [`runs/${run}/${key}`]: null, [`cups/${run}/top`]: next ? { k: next.key, n: next.name, s: next.score } : null } });
-        $('card').hidden = true; this.toast(`${name} is out of the tournament`); this.cups();
+        this.cardOff(); this.toast(`${name} is out of the tournament`); this.cups();
       } catch (e) { console.warn(e); $('cardnote').textContent = 'That did not work.'; }
     },
   });

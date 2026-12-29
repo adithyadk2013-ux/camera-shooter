@@ -275,7 +275,9 @@
     /* From the shop of the day: tiger, galaxy and rainbow. */
     '#dd8424', '#2c2358', '#cf4f98',
     /* The sleeves of the full outfits in suits.js: banana, ninja, pirate, skeleton, knight, robot, dinosaur, superhero. */
-    '#2b2a33', '#33363f', '#1f3f73', '#16171c', '#8f979d', '#dfe5e8', '#4fae3c', '#c61d2b'];
+    '#2b2a33', '#33363f', '#1f3f73', '#16171c', '#8f979d', '#dfe5e8', '#4fae3c', '#c61d2b',
+    /* For the owner of the game: a suit and a jacket that glow in the dark (glow.js). */
+    '#0d0f14', '#141c38'];
   const camo = (a, b, c) => (x, y, z) => { const n = Math.sin(x * 31 + y * 9) * Math.sin(y * 23 + 1.7) + Math.sin(z * 27 + y * 14); return { color: n > 0.45 ? a : n < -0.5 ? b : c }; };
   const STYLE = {
     8: { cloth: { paint: camo('#4a5530', '#2d3322', '#7d7a4e') }, legs: '#4f5636', cap: '#4a5233' },
@@ -287,11 +289,12 @@
     15: { cloth: { paint: (x, y, z) => ({ color: Math.sin(y * 74 + Math.sin(x * 19 + z * 11) * 1.7) > 0.35 ? '#17120e' : '#e2872a' }) }, legs: '#2b2119', cap: '#c97320', trim: '#ffd23c' },
     16: { cloth: { rough: 0.35, paint: (x, y, z) => { const n = Math.sin(x * 17 + y * 13) + Math.sin(z * 21 - y * 9 + 1.3); return n > 0.75 ? { color: '#c04fd8', glow: 0.5 } : n < -0.8 ? { color: '#2f6fe0', glow: 0.35 } : { color: '#231a4a' }; } }, legs: '#171230', cap: '#2a1f5c', trim: '#a06bff', trim2: '#5ad8ff' },
     17: { cloth: { paint: (x, y) => ({ color: ['#e23b3b', '#f08a24', '#f2d02c', '#45b04a', '#2f7fe0', '#7a45cf'][Math.min(5, Math.max(0, Math.floor((0.46 - y) / 0.09)))] }) }, legs: '#3a3550', cap: '#d9438c', trim: '#ffffff' },
+    27: { cloth: { rough: 0.7 }, legs: '#10131f', cap: '#18213f', trim: '#00e84a', lit: 1, more: (k) => CS.starlight(k) },
   };
   /* What is in the hands comes from held.js. */
   function human(look) {
     const k = new CS.Sculpt(), rig = 'person', coat = CS.JACKETS[look % CS.JACKETS.length], st = STYLE[look % CS.JACKETS.length] || {}, cloth = { color: coat, rough: 0.85, ...st.cloth }, legs = { color: st.legs || '#3b3a32', rough: 0.9, ...st.shine }, eye = st.trim2 || st.trim || coat;
-    const band = (list, o) => { if (st.trim) k.loft(list, { seg: 16, open: true, color: st.trim, glow: st.suit ? 0.5 : 2.2, ...o }); };
+    const band = (list, o) => { if (st.trim) k.loft(list, { seg: 16, open: true, color: st.trim, glow: st.suit ? 0.5 : st.lit || 2.2, ...o }); };
     const kit = { color: '#2a2d2b', rough: 0.75 };
     on(k, rig, 'hips', () => { k.loft([[-0.12, 0.1, 0.09], [-0.03, 0.165, 0.12], [0.05, 0.162, 0.118], [0.115, 0.15, 0.106]], { seg: 14, color: '#35342e', rough: 0.9, square: 2.4 }); k.loft([[0.06, 0.168, 0.124], [0.11, 0.168, 0.124]], { seg: 14, ...kit, square: 2.4 }); for (const s of [1, -1]) k.box(0.05, 0.08, 0.05, { at: [s * 0.15, 0.03, 0.07], rot: [0, s * 0.6, 0], ...kit }); });
     on(k, rig, 'spine', () => {
@@ -308,7 +311,7 @@
       k.loft([[0.105, 0.098, 0.115, 0, -0.012], [0.16, 0.102, 0.122, 0, -0.01], [0.215, 0.085, 0.102, 0, -0.014], [0.25, 0.045, 0.055, 0, -0.016], [0.262, 0.008, 0.01, 0, -0.016]], { seg: 16, color: st.cap || '#3a4038', rough: 0.6, wear: st.cap ? 0 : 0.1, ...st.shine });
       if (st.suit) { k.ball([0.15, 0.158, 0.158], { at: [0, 0.1, 0.0], color: '#f2f4f5', rough: 0.3, seg: 20, rows: 12 }); k.ball([0.122, 0.098, 0.09], { at: [0, 0.108, 0.082], color: '#c98a1e', rough: 0.08, metal: 0.95, seg: 18, rows: 10 }); return; }
       k.box(0.15, 0.052, 0.05, { at: [0, 0.112, 0.082], color: '#0c1416', rough: 0.08, metal: 0.5, bevel: 0.018 });
-      k.box(0.128, 0.01, 0.052, { at: [0, 0.113, 0.0835], color: eye, glow: 2.2, bevel: 0.003 });
+      k.box(0.128, 0.01, 0.052, { at: [0, 0.113, 0.0835], color: eye, glow: st.lit || 2.2, bevel: 0.003 });
       k.loft([[0.0, 0.064, 0.07, 0, 0.016], [0.075, 0.076, 0.092, 0, 0.012]], { seg: 12, color: '#24261f', rough: 0.95 });
     });
     for (const s of ['L', 'R']) {
@@ -322,6 +325,7 @@
         k.loft([[-0.47, 0.05, 0.125, 0, 0.052], [-0.43, 0.052, 0.125, 0, 0.052], [-0.38, 0.05, 0.085, 0, 0.02], [-0.26, 0.056, 0.062]], { seg: 12, color: '#1e1b17', rough: 0.6, square: 2.6 });
       });
     }
+    if (st.more) st.more(k);
     return k;
   }
 

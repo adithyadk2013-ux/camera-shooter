@@ -51,12 +51,13 @@
       click('battle', () => app.openBattle());
       click('joinfriend', () => app.joinBattle(this.hostSide()));
       click('joinrival', () => app.joinBattle(1 - this.hostSide()));
+      click('battlelook', () => { const b = app.net.battle(); if (b) app.gazeOn(b.host.id); });
       click('resume', () => app.resume());
       click('restart', () => app.again());
       click('exit', () => app.exit());
       click('again', () => app.again());
       click('rewatch', () => app.rollAgain());
-      $('replay').addEventListener('click', () => app.reelSkip());
+      $('replay').addEventListener('click', (e) => { if (!app.film || e.target === $('replayskip')) app.reelSkip(); });
       click('overexit', () => app.exit());
       click('brag', async () => { const r = await CS.device.share(app.brag(), app.link()); if (r === 'copied') this.toast('Copied. Paste it anywhere.'); if (!r) this.toast('Sharing is not available here.'); });
       click('together', () => app.together());
@@ -115,7 +116,7 @@
       this.presentStart();
       this.updateStart();
       this.modeStart();
-      this.clanStart(); this.cardStart(); this.codeStart();
+      this.clanStart(); this.cardStart(); this.codeStart(); this.filmStart(); this.watchStart();
       this.choice(maps, () => app.spot, (v) => { set.world = v; pickPlace(v); this.back(); });
       for (const box of document.querySelectorAll('.places')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }
@@ -132,7 +133,7 @@
       tick('s-hold', 'hold');
       tick('s-steps', 'steps', (on) => { if (on) app.askMotion(); });
       tick('s-buzz', 'buzz', (on) => { if (on) CS.device.buzz(30); });
-      tick('s-replay', 'replay');
+      tick('s-replay', 'replay'); tick('s-seen', 'seen');
       tick('s-lefty', 'lefty', () => { set.spots = CS.flipSpots(set.spots); app.save(); app.dress(); });
       this.keyList();
       this.placer();
@@ -321,6 +322,8 @@
       this.at = id;
       for (const s of document.querySelectorAll('#menu > .screen')) s.hidden = s.id !== id;
       if (id !== 'look' && this.app.mirror) this.lookAway();
+      if (id !== 'clip') this.filmAway();
+      if (id === 'watch') this.watchPage(); else this.app.gazeOff();
       if (id === 'look') this.lookPage();
       if (id === 'arms') this.rack();
       if (id === 'awards') this.awards();
@@ -342,7 +345,7 @@
       if (id === 'clan') this.clanLook();
       if (id === 'treat') this.treats();
       if (id === 'news') this.newsBoard();
-      $('card').hidden = true;
+      this.cardOff();
       if (id === 'settings') this.staff.peek();
       if (id === 'staff') this.staff.ask();
       if (id === 'admin') this.staff.admin();
@@ -672,6 +675,7 @@
       $('again').textContent = again || 'Play again';
       $('brag').hidden = !canShare;
       $('rewatch').hidden = !this.app.clip;
+      $('filmgo').hidden = !this.app.canFilm;
       const dl = $('result');
       dl.textContent = '';
       const stars = this.app.run ? CS.starsOf(this.app.set) - this.app.run.stars : 0;
@@ -759,8 +763,9 @@
       $('tobattle').textContent = fight ? (CS.TEAM.party(fight.kind) ? `Join ${fight.host.name}: ${CS.TEAM.names[fight.kind]}` : `Join ${fight.host.name}'s team battle`) : 'Game modes';
       for (const p of net.people.values()) {
         const who = p.signed ? this.nameTag(p) : make('b', { textContent: p.name });
-        const what = p.raw.s === 'coop' ? (p.raw.play === 'rush' ? 'in a boss rush' : p.raw.play === 'base' ? 'building a base' : 'fighting waves') : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' ? 'playing alone' : 'ready', li = make('li', {}, who, make('span', { textContent: what }));
+        const what = p.raw.s === 'coop' ? (p.raw.play === 'rush' ? 'in a boss rush' : p.raw.play === 'base' ? 'building a base' : 'fighting waves') : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' || p.raw.s === 'show' ? 'playing alone' : p.raw.s === 'watch' ? 'watching' : 'ready', li = make('li', {}, who, make('span', { textContent: what }));
         if (!['duel', 'team'].includes(p.raw.s)) { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }
+        if (net.seenGame(p)) { const b = make('button', { textContent: 'Watch', className: 'main' }); b.setAttribute('aria-label', `Watch ${p.name} play`); b.addEventListener('click', () => { this.tap(); this.app.gazeOn(p.id); }); li.append(b); }
         box.append(li);
       }
       if (!net.people.size) box.append(make('li', {}, make('span', { textContent: link.codes ? 'Nobody else is in this room yet. Send the invite.' : 'Nobody else has this page open right now. Send them the link.' })));

@@ -56,7 +56,7 @@
       const spot = new T.Mesh(new T.PlaneGeometry(1.1, 0.9), new T.MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false })); spot.rotation.x = -Math.PI / 2; spot.position.y = 0.004; scene.add(spot);
       this.trash = [wall, dark, back.geometry, back.material, foot.geometry, foot.material, this.glow.geometry, this.glow.material, spot.geometry, spot.material];
     }
-    /* What the doll has on: { look, hat, pack }. */
+    /* What the doll has on: { look, hat, pack }, and the gun in its hands if it is not your own: { gun, mark }. */
     dress(on, tier) {
       const was = this.on;
       if (tier) this.ring.set(tier);
@@ -75,14 +75,17 @@
       const { app, body: b, cam } = this, r = app.renderer, w = innerWidth, h = innerHeight;
       this.t += dt; this.idle += dt;
       if (this.queue.length) this.shoot();
-      if (!b || !rect.width || !rect.height) return;
+      if (!rect.width || !rect.height) return;
       if (this.held) this.speed = 0;
       else if (this.aim !== null) { let d = (this.aim - this.yaw) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; this.yaw += d * (1 - Math.exp(-dt * 7)); if (Math.abs(d) < 0.01) this.aim = null; }
       else { this.yaw += this.speed * dt; this.speed *= Math.exp(-dt * 3); if (this.idle > 5 && !app.calm) this.yaw += dt * 0.35 * Math.min(1, this.idle - 5); }
       if (this.act && (this.act.t += dt) > CS.actTime(this.act.id)) this.act = null;
-      pose(b, this.t, this.act || undefined);
-      const id = app.set.loadout.primary; b.hold(this.act ? '' : id, true, (app.marks || {})[id] || 0);
-      b.root.rotation.y = this.yaw;
+      if (b) {
+        const { gun, mark } = this.on, id = gun || app.set.loadout.primary;
+        pose(b, this.t, this.act || undefined);
+        b.hold(this.act ? '' : id, true, gun ? mark : (app.marks || {})[id] || 0);
+        b.root.rotation.y = this.yaw;
+      }
       this.glow.material.color.lerp(this.ring, 1 - Math.exp(-dt * 6));
       /* As close as it goes, with wings and all, in the middle of the free part. */
       const top = Math.max(tall(this.on.look), this.on.hat ? 2.02 : 0, 1.9) + 0.12, low = -0.3, wide = this.on.pack === 'k-wings' || this.on.pack === 'k-drake' ? 1.75 : 1.55, room = (this.room = (this.room || 1) + ((this.act ? 1.16 : 1) - (this.room || 1)) * (1 - Math.exp(-dt * 5))), half = Math.tan((cam.fov * Math.PI) / 360), far = Math.max((top - low) * h / rect.height, wide * h / rect.width) / 2 / half * room;
@@ -119,7 +122,7 @@
     toLook(g) { this.wish = g || null; if (g) this.part = g.kind; this.open('look'); },
     lookPage() {
       const { app } = this, { set } = app, m = (app.mirror = app.mirror || new CS.Mirror(app)), stage = $('lookstage');
-      if (!stage.ready) { stage.ready = true; this.lookHands(stage); this.tabs($('looktabs'), TABS, () => this.part, (v) => { this.part = v; this.wish = null; this.lookPage(); }); }
+      if (!stage.ready) { stage.ready = true; this.lookHands(stage, () => this.lookMove()); this.tabs($('looktabs'), TABS, () => this.part, (v) => { this.part = v; this.wish = null; this.lookPage(); }); }
       if (!this.part) this.part = 'suit';
       document.body.classList.add('mirror');
       app.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -134,11 +137,11 @@
       if (slot) list.push({ id: '', name: kind === 'hat' ? 'No hat' : CS.SUITS[set.look] ? 'No backpack' : 'Plain bag', mine: true });
       if (kind === 'jacket') for (let i = 0; i < 8; i++) list.push({ id: 'free' + i, look: i, name: 'Colour ' + (i + 1), mine: true });
       const goods = CS.GOODS.filter((g) => g.kind === kind).map((g) => ({ ...g, g, mine: own.includes(g.id) }));
-      list.push(...goods.filter((q) => q.mine), ...goods.filter((q) => !q.mine && (CS.offerOf(q.g).open || q.road !== undefined || q.secret)));
+      list.push(...goods.filter((q) => q.mine), ...goods.filter((q) => !q.mine && (CS.offerOf(q.g).open || q.road !== undefined || q.secret || q.wars)));
       for (const q of list) {
         const img = make('img', { alt: '', decoding: 'async' }), b = make('button', { type: 'button', className: q.mine ? '' : 'not' }, img, make('b', { textContent: q.name }));
         b.setAttribute('role', 'radio');
-        if (!q.mine) b.append(q.road !== undefined ? make('span', { textContent: 'Reward road' }) : q.secret ? make('span', { textContent: 'Secret prize' }) : coins(CS.offerOf(q.g).price));
+        if (!q.mine) b.append(q.road !== undefined ? make('span', { textContent: 'Reward road' }) : q.secret || q.wars ? make('span', { textContent: q.wars ? 'Clan battles' : 'Secret prize' }) : coins(CS.offerOf(q.g).price));
         const tier = q.tier && CS.TIERS[q.tier]; if (tier) b.style.setProperty('--tier', tier.color);
         b.worn = () => { const on = m.on; return q.look !== undefined ? on.look === q.look : on[kind] === q.id; };
         b.addEventListener('click', () => {
@@ -165,7 +168,7 @@
       const { open, price } = CS.offerOf(g), short = price - app.coins, info = make('p', {}, make('b', { textContent: CS.goodName(g) }), make('span', { textContent: tier ? tier.name : 'You are trying it on' }));
       if (tier) info.style.setProperty('--tier', tier.color);
       bar.append(info);
-      if (!open) { bar.append(make('span', { className: 'note', textContent: g.secret ? `Hidden in ${g.secret} secret rooms` : g.road !== undefined ? 'You get it on the reward road' : 'Not in the shop today' })); return; }
+      if (!open) { bar.append(make('span', { className: 'note', textContent: g.wars ? `Your clan has to win ${g.wars === 1 ? 'a clan battle' : g.wars + ' clan battles'} with you` : g.secret ? `Hidden in ${g.secret} secret rooms` : g.road !== undefined ? 'You get it on the reward road' : 'Not in the shop today' })); return; }
       const sure = this.asking === g.id, go = make('button', { className: short > 0 ? 'short' : 'main' });
       if (short > 0 && sure) go.append(`You need ${short.toLocaleString('en')} more`); else if (sure) go.append('Tap again to buy'); else go.append('Buy', coins(price));
       go.setAttribute('aria-label', `Buy ${CS.goodName(g)} for ${price} coins`);
@@ -178,15 +181,15 @@
       bar.append(go);
     },
     /* Turning with a finger, a mouse, a touchpad or the arrow keys. A tap shows one of your emotes. */
-    lookHands(stage) {
+    lookHands(stage, move) {
       let id = null, x = 0, far = 0;
       const m = () => this.app.mirror;
       stage.addEventListener('pointerdown', (e) => { if (id !== null) return; id = e.pointerId; x = e.clientX; far = 0; m().held = true; try { stage.setPointerCapture(id); } catch (q) { /* it left already */ } });
       stage.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const d = e.clientX - x; x = e.clientX; far += Math.abs(d); if (d) m().turn(d * 0.0105); });
-      const up = (e) => { if (e.pointerId !== id) return; id = null; m().held = false; if (e.type === 'pointerup' && far < 7) this.lookMove(); };
+      const up = (e) => { if (e.pointerId !== id) return; id = null; m().held = false; if (e.type === 'pointerup' && far < 7) move(); };
       stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
       stage.addEventListener('wheel', (e) => { const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; m().turn(clamp(d, -60, 60) * 0.004); e.preventDefault(); }, { passive: false });
-      stage.addEventListener('keydown', (e) => { const d = { ArrowLeft: -0.3, ArrowRight: 0.3 }[e.key]; if (d) { m().turn(d); e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { this.lookMove(); e.preventDefault(); } });
+      stage.addEventListener('keydown', (e) => { const d = { ArrowLeft: -0.3, ArrowRight: 0.3 }[e.key]; if (d) { m().turn(d); e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { move(); e.preventDefault(); } });
     },
     lookMove() {
       const { app } = this, own = CS.owned(app.set), all = CS.EMOTES.filter((e) => !CS.GOODS.some((g) => g.emote === e.id) || CS.GOODS.some((g) => g.emote === e.id && own.includes(g.id))), e = all[(this.moveN = (this.moveN || 0) + 1) % all.length];
@@ -198,6 +201,6 @@
   });
 
   (CS.ADDONS = CS.ADDONS || []).push({
-    mirrorStep(dt) { this.mirror.step(Math.min(dt, 0.05), $('lookstage').getBoundingClientRect()); },
+    mirrorStep(dt) { this.mirror.step(Math.min(dt, 0.05), $($('card').hidden ? 'lookstage' : 'cardstage').getBoundingClientRect()); },
   });
 })();

@@ -4,7 +4,7 @@
   const CS = window.CS, T = window.THREE, TAU = Math.PI * 2;
   const GOLD = { color: '#f0b32c', rough: 0.26, metal: 0.5 }, STEEL = { color: '#aeb6bb', rough: 0.3, metal: 0.6 }, INK = { color: '#17181c', rough: 0.6 }, WHITE = { color: '#f6f4ee', rough: 0.4 }, BELT = { color: '#2b2f33', rough: 0.85 };
   /* Over the shoulders and under the arms, for everything with straps. */
-  const straps = (k, o = BELT, w = 0.105) => { for (const s of [1, -1]) k.tube([[s * w, 0.44, -0.13], [s * w * 1.06, 0.497, -0.03], [s * w * 1.08, 0.46, 0.1], [s * w * 1.12, 0.32, 0.156], [s * w * 1.35, 0.14, 0.132], [s * w * 1.72, 0.07, 0.02], [s * w * 1.35, 0.08, -0.12]], 0.0165, { ...o, seg: 8 }); };
+  const straps = CS.packStraps = (k, o = BELT, w = 0.105) => { for (const s of [1, -1]) k.tube([[s * w, 0.44, -0.13], [s * w * 1.06, 0.497, -0.03], [s * w * 1.08, 0.46, 0.1], [s * w * 1.12, 0.32, 0.156], [s * w * 1.35, 0.14, 0.132], [s * w * 1.72, 0.07, 0.02], [s * w * 1.35, 0.08, -0.12]], 0.0165, { ...o, seg: 8 }); };
 
   /* A plain bag, or two bottles of air on a space suit. */
   const plain = (space) => (k) => {
@@ -34,6 +34,21 @@
 
   /* make: what stays still. parts: what moves, each with its own place and a move(mesh, seconds, body). */
   CS.PACKS = {
+    /* The prize for three clan battles: a flag on a pole that waves in the wind. */
+    banner: { make(k) {
+      straps(k); k.box(0.2, 0.2, 0.09, { at: [0, 0.25, -0.165], color: '#5a3a22', rough: 0.7, bevel: 0.03 }); k.can(0.02, 0.02, 0.24, { at: [0, 0.27, -0.23], ...GOLD, seg: 12 }); k.can(0.0125, 0.0125, 0.98, { at: [0, 0.64, -0.23], color: '#7b5230', rough: 0.6, seg: 10 });
+      k.ball([0.03, 0.034, 0.03], { at: [0, 1.15, -0.23], ...GOLD, seg: 14, rows: 9 }); k.can(0.017, 0.001, 0.08, { at: [0, 1.21, -0.23], ...GOLD, seg: 10 }); for (const y of [1.09, 0.68]) k.can(0.019, 0.019, 0.025, { at: [0, y, -0.23], ...GOLD, seg: 12 });
+    }, parts: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ at: [0, 0.88, -0.23], make(k) {
+      /* Eight strips: each one swings a little later than the one before it. */
+      const w = 0.085, bolt = [[0.02, 0.15], [0.075, 0.15], [0.035, 0.035], [0.085, 0.035], [-0.045, -0.155], [-0.012, -0.02], [-0.065, -0.02]];
+      k.box(0.007, 0.4, w + 0.006, { at: [0, 0, -w / 2], color: i % 4 < 2 ? '#5a2ea6' : '#4a2391', rough: 0.85, bevel: 0.002 }); for (const s of [1, -1]) k.box(0.01, 0.022, w + 0.006, { at: [0, s * 0.187, -w / 2], ...GOLD, bevel: 0.002 });
+      if (i === 7) k.box(0.01, 0.32, 0.02, { at: [0, 0, -w], ...GOLD, bevel: 0.002 });
+      if (i === 3) k.slab(bolt, 0.026, { at: [0, 0, -w * 0.6], rot: [0, Math.PI / 2, 0], ...GOLD, glow: 0.2, bevel: 0.004 });
+    }, move(m, t, b) {
+      const run = b.rushing || 0, sway = (n) => Math.sin(t * (4.2 + run * 3) - n * 0.85) * (0.07 + n * 0.022) * (1 - run * 0.3), lean = 0.95 - run * 0.8; let x = 0, z = 0, a = 0;
+      for (let n = 0; n <= i; n++) { a = lean + sway(n) * 1.6; if (n < i) { x += Math.sin(a) * 0.085; z -= Math.cos(a) * 0.085; } }
+      m.position.set(x, 0.88 - Math.max(0, 1 - run) * i * i * 0.0007, -0.23 + z); m.rotation.y = -a;
+    } })) },
     school: { make(k) {
       const red = { color: '#e0392f', rough: 0.8 }, blue = { color: '#2a62c8', rough: 0.8 };
       straps(k, blue); k.box(0.29, 0.36, 0.14, { at: [0, 0.265, -0.195], ...red, bevel: 0.05 }); k.box(0.3, 0.13, 0.155, { at: [0, 0.4, -0.197], ...blue, bevel: 0.05 }); k.box(0.21, 0.15, 0.05, { at: [0, 0.19, -0.275], ...red, dim: 0.85, bevel: 0.024 }); k.box(0.2, 0.012, 0.012, { at: [0, 0.24, -0.298], ...GOLD });
@@ -118,7 +133,7 @@
       const stuff = (this.gearStuff = CS.surface({ scale: 5, bump: 0.35, rim: '#404640' }));
       for (const q of ['uGone', 'uIce', 'uFlash']) stuff.userData.own[q] = this.own[q];
       this.gear = list.map((q) => {
-        const m = new T.Mesh(shape(q.key, q.make), stuff), root = new T.Group();
+        const m = q.build ? q.build() : new T.Mesh(shape(q.key, q.make), stuff), root = new T.Group();
         m.castShadow = !q.light;
         if (q.at) m.position.set(...q.at);
         if (q.move) { const body = this; q.move(m, 0, body); m.onBeforeRender = () => q.move(m, performance.now() / 1000, body); }
@@ -127,7 +142,7 @@
         return root;
       });
     },
-    strip() { for (const g of this.gear || []) g.parent.remove(g); this.gear = null; this.gearOn = ''; if (this.gearStuff) { this.gearStuff.dispose(); this.gearStuff = null; } },
+    strip() { for (const g of this.gear || []) { g.parent.remove(g); g.children.forEach((m) => m.userData.away && m.userData.away()); } this.gear = null; this.gearOn = ''; if (this.gearStuff) { this.gearStuff.dispose(); this.gearStuff = null; } },
     dispose() { this.strip(); dispose.call(this); },
   });
   /* How fast somebody runs, and whether they are in the air: wings, flames and capes want to know. */

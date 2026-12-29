@@ -5,7 +5,7 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
@@ -226,7 +226,7 @@
     /* ================= the scene behind the menu ================= */
 
     idleGame() {
-      if (!this.idle) return;
+      if (!this.idle || this.gaze) return;
       this.huntOver();
       const g = (this.demo = new CS.Game({ world: this.view.kind, seed: 7 }));
       g.clock = 1e9;
@@ -358,6 +358,8 @@
 
     async start(opt) {
       this.reelOff();
+      this.gazeOff(true);
+      this.menu.cardOff();
       this.net.leave();
       this.opt = opt;
       const kind = opt.world, video = $('cam');
@@ -414,7 +416,7 @@
       this.hud.shown = {};
       this.hints();
       this.uncover();
-      if (opt.mode === 'survival' && !opt.testing) this.account.began();
+      if (opt.mode === 'survival' && !opt.testing) { this.warFrom = this.pals.now; this.account.began(); }
       if (opt.mode === 'survival' && CS.owned(mine).includes('start')) setTimeout(() => { if (this.game === game && !this.offer && game.phase === 'rest' && !game.wave && this.playing) this.offerPerks(); }, 900);
       if (!this.training) this.set.total.games++;
       this.day('games');
@@ -471,7 +473,7 @@
     }
     async exit() {
       this.reelOff();
-      if (!this.idle) { this.save(); this.cupDone(); }
+      if (!this.idle) { this.save(); this.cupDone(); this.warDone(); }
       this.net.leave();
       if (this.roomBefore !== undefined) this.quickOver();
       this.idle = true;
@@ -491,6 +493,7 @@
     }
     /* The Back button on Android. Returns true if there was something to close. */
     goBack() {
+      if (!$('card').hidden) { this.menu.cardOff(); return true; }
       if (this.reel) { this.reelSkip(); return true; }
       if (this.playing) { this.pause(); return true; }
       if (this.menu.at === 'pause') { this.resume(); return true; }
@@ -907,6 +910,7 @@
       this.lastRun = { wave: game.wave || 1, score: me.score, guest: waves && !made && !this.account.key };
       if (waves && !made) this.credit(this.lastRun);
       this.cupDone();
+      this.warDone();
       this.missions();
       this.save();
       this.offer = null;
@@ -950,8 +954,9 @@
       this.net.update(dt);
       this.input.poll(dt);
       this.tuneStep(dt);
-      if (this.idle) { if (this.mirror) this.mirrorStep(dt); else this.idleStep(dt); return; }
+      if (this.idle) { if (this.mirror) this.mirrorStep(dt); else if (this.gaze) this.gazeStep(dt); else if (this.demo) this.idleStep(dt); return; }
       const { game, me, view, input } = this, still = this.overlay && !this.net.mode && !this.reel && this.overlay !== 'over';
+      if (still && this.mirror) { this.mirrorStep(dt); return; }
       if (still) { if (!this.dirty && this.overlay !== 'perks') return; dt = 0; this.dirty = false; }
       let turn = { x: 0, y: 0 };
       if (dt) {
@@ -969,6 +974,7 @@
         if (!waits) this.tapeStep(dt);
       }
       if (this.reel) { this.reelStep(dt); return; }
+      if (this.mirror) { this.mirrorStep(dt); return; }
       const ray = this.ray(), watch = this.watched();
       if (dt) this.forgeStep(dt);
       if (dt && !this.ended) this.wander(dt);

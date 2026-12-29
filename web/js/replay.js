@@ -268,14 +268,16 @@
       view.update(own, null, {});
       view.render(false);
       $('replaytime').style.transform = `scaleX(${reel.share})`;
-      if (reel.done) this.reelDone();
+      const more = this.filmStep(dt);
+      if (reel.done && !more) this.reelDone();
     },
     /* A finger that was still shooting does not skip it. */
     reelSkip() { if (this.reel && performance.now() - this.reelAt > 700) this.reelDone(); },
-    reelDone() { const then = this.reelThen; this.reelOff(); if (then) then(); },
+    reelDone() { const then = this.reelThen, { film } = this; this.film = null; this.reelOff(); this.film = film; if (then) then(); },
     /* Everything back to how it is now. Something else may have taken over in between. */
     reelOff() {
       const { reel, reelView: view, game } = this;
+      if (this.film) this.filmStop();
       if (!reel) return;
       this.reel = this.reelThen = this.reelView = null;
       document.body.classList.remove('replaying');

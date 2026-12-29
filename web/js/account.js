@@ -179,6 +179,7 @@
       if (!uid || this.top === null) return;
       if (d !== this.sent) { await this.ask('saves/' + uid, { method: 'PUT', body: { d, t: now } }); if (this.uid === uid) this.sent = d; }
       if (best.score > this.top && !this.banned) { await this.record(key, { n: name, s: best.score, w: Math.max(1, best.at), t: now }); if (this.uid === uid) { this.top = best.score; this.clanSync(); } }
+      if (this.uid === uid) await this.showCard();
     }
     /* A new best score. v says that the database timed this run itself. Runs without internet, or from before there was a
        clock, go on the board without it. A score that cannot be, or one that was taken off, is refused: then it stays here. */
@@ -199,8 +200,10 @@
       if (!uid) return;
       try {
         const [all, out] = await Promise.all(['gifts/' + key, 'bans/' + key].map((p) => this.ask(p)));
+        /* The owner of the game has a few things that nobody else can get. Who that is only Firebase knows, and it says so once for each login. */
+        if (this.crownOf !== uid) { const crown = await this.ask('staff/owner').then(() => true, (e) => { if (!CS.refused(e)) throw e; return false; }); if (this.uid === uid) { this.crownOf = uid; this.crown = crown; } }
         if (this.uid !== uid) return;
-        this.app.gifts(all || {});
+        this.app.gifts(all || {}, this.crown);
         if (Boolean(out) !== this.banned) {
           this.banned = Boolean(out);
           store.set('cs2ban', out ? key : '');

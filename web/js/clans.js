@@ -137,7 +137,7 @@
     clanOpen(id) { if (this.clanAt !== id) { this.seen = null; $('clanpeople').textContent = $('clanfacts').textContent = $('clannote').textContent = ''; $('clanname').textContent = 'Clan'; } this.clanAt = id; if (this.at === 'clan') this.clanLook(); else this.open('clan'); },
     async clanLook() {
       const { account: a } = this.app, id = this.clanAt, note = $('clannote');
-      if (!this.seen) { note.textContent = 'Loading'; $('clanrun').hidden = $('clango').hidden = true; }
+      if (!this.seen) { note.textContent = 'Loading'; $('clanrun').hidden = $('clango').hidden = $('clanwar').hidden = true; }
       try {
         const [q, all] = await Promise.all([a.ask('clans/' + id, { open: true }), a.ask('members/' + id).catch(() => ({})), a.myClan(true)]);
         if (this.clanAt !== id || this.at !== 'clan') return;
@@ -146,6 +146,8 @@
         this.seen = { clan, list: Object.entries(all || {}).map(([k, p]) => ({ key: k, name: String((p && p.n) || k), score: (p && +p.s) || 0 })).sort((x, y) => y.score - x.score || x.key.localeCompare(y.key)) };
         if (note.textContent === 'Loading') note.textContent = '';
         this.clanDraw();
+        this.warDraw();
+        a.warLook().then(() => { if (this.at === 'clan') this.warDraw(); }, () => {});
       } catch (e) { console.warn(e); note.textContent = CS.refused(e) ? OLD : PROBLEM; }
     },
     clanDraw() {

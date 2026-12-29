@@ -46,8 +46,29 @@
     hearts(q, t) { const u = ease(t * 3) * ease((4.9 - t) * 3), s = sin(t * 3.6); q.aL = q.aR = -2.72 * u; q.oL = 0.13 + 0.5 * u; q.oR = -q.oL; q.fL = q.fR = -0.18 - 0.1 * u; q.zL = -1.25 * u; q.zR = 1.25 * u; q.tilt = s * 0.12 * u; q.side = s * 0.06 * u; q.nod = -0.16 * u; squat(q, 0.1 * (1 + s * 0.6) * u); q.outL = 0.05 + s * 0.05 * u; q.outR = -0.05 + s * 0.05 * u; },
     thunder(q, t) { const b = (t - 0.5) / 1.1, n = floor(b), f = b - n, on = t > 0.5 && t < 4.7, down = on ? ease((f - 0.55) * 9) * ease((1 - f) * 7) : 0, u = ease(t * 3) * ease((4.9 - t) * 4); q.aL = q.aR = (-2.95 + down * 1.75) * u; q.oL = 0.13 + (0.42 - down * 0.12) * u; q.oR = -q.oL; q.fL = q.fR = -0.18 - 0.1 * u; q.nod = (-0.42 + down * 0.7) * u; q.bend = (-0.12 + down * 0.45) * u; squat(q, (0.1 + 0.42 * down) * u); q.outL = 0.05 + 0.17 * u; q.outR = -q.outL; q.up = 0.05 * u * (1 - down); },
   };
+  Object.assign(MOVES, {
+    /* From version 3.6. A stick of light in each hand: circles in front, a wheel over the head, and wings at the end. Their light is in glow.js. */
+    glow(q, t) {
+      const u = ease(t * 4) * ease((5.9 - t) * 4), w = t * 8.4, a = 1 - ease((t - 1.9) * 3), c = ease((t - 3.8) * 3), b = (1 - a) * (1 - c), h = hop(t * 2.1), mix = (x, y, z) => x * a + y * b + z * c;
+      q.aL = mix(-1.45 - sin(w) * 0.78, -2.75 - sin(w) * 0.42, -1.5 - sin(w * 0.75) * 1.25) * u; q.aR = mix(-1.45 - sin(w) * 0.78, -2.75 - sin(w + PI) * 0.42, -1.5 - sin(w * 0.75) * 1.25) * u;
+      q.oL = 0.13 + mix(0.32 + cos(w) * 0.66, 0.1 + cos(w) * 0.52, 0.72 + cos(w * 1.5) * 0.4) * u; q.oR = -0.13 - mix(0.32 + cos(w) * 0.66, 0.1 - cos(w) * 0.52, 0.72 + cos(w * 1.5) * 0.4) * u;
+      q.fL = q.fR = -0.18 - 0.1 * u; squat(q, (0.12 + 0.2 * (1 - h)) * u); q.up = h * 0.05 * u; q.twist = sin(t * 2.1 * PI) * 0.16 * u; q.nod = (-0.12 + (1 - h) * 0.2) * u; q.outL = 0.05 + 0.13 * u; q.outR = -q.outL; q.yaw = b > 0.01 || c > 0 ? ease((t - 1.9) / 2.2) * PI * 2 : 0; q.look = sin(t * 2.1) * 0.15 * u;
+    },
+    /* So calm that it shows: hands that roll like waves, one arm out, the other arm out, and then up into the air without any hurry. */
+    aura(q, t) {
+      const u = ease(t * 2.5) * ease((7.9 - t) * 3), roll = ease((t - 0.3) * 3) * (1 - ease((t - 1.9) * 3.5)), left = ease((t - 1.9) * 3.5) * (1 - ease((t - 3.1) * 3.5)), right = ease((t - 3.1) * 3.5) * (1 - ease((t - 4.4) * 2.5)), rise = ease((t - 4.4) / 1.3) * ease((7.9 - t) * 2), w = t * 7.5, s = sin(t * 2.6);
+      const side = left + right, wave = sin(t * 5.2) * 0.16;
+      q.aL = (-0.95 - sin(w) * 0.2) * roll + (-1.35 * right) + 0.34 * rise; q.aR = (-0.95 + sin(w) * 0.2) * roll + (-1.35 * left) + 0.34 * rise;
+      q.oL = 0.13 + 0.05 * roll + (1.42 + wave) * left - 0.1 * right + 0.52 * rise; q.oR = -0.13 - 0.05 * roll - (1.42 + wave) * right + 0.1 * left - 0.52 * rise;
+      q.fL = -0.18 - (0.95 + cos(w) * 0.32) * roll - (1.0 + wave * 2) * right - 0.12 * rise; q.fR = -0.18 - (0.95 - cos(w) * 0.32) * roll - (1.0 + wave * 2) * left - 0.12 * rise;
+      q.zL = -0.62 * roll - 0.75 * right + 0.1 * rise; q.zR = 0.62 * roll + 0.75 * left - 0.1 * rise;
+      q.side = s * 0.05 * u * (1 - rise); q.tilt = (s * 0.07 * (1 - rise) + (left - right) * 0.07) * u; q.twist = (left - right) * 0.22; q.look = (left - right) * 0.5; q.nod = (0.12 * roll - 0.05 * side) * u - 0.3 * rise; q.bend = (0.06 - 0.13 * rise) * u;
+      q.outL = 0.05 + 0.13 * u - 0.09 * rise; q.outR = -0.05 - 0.13 * u + 0.09 * rise; squat(q, (0.09 + 0.05 * s) * u * (1 - rise)); q.legL -= 0.34 * rise; q.shinL += 0.62 * rise; q.legR += 0.06 * rise; q.shinR += 0.12 * rise;
+      q.up = rise * (0.5 + sin(t * 2.4) * 0.045); q.float = rise > 0.02; if (q.float) q.sit = 0;
+    },
+  });
   /* What you hear, how loud, and how often it comes back. */
-  CS.EMOTE_SOUND = { clap: ['clap', 0.385], cheer: ['award', 0], bounce: ['tune1', 2.4], chicken: ['cluck', 0.9], robot: ['tune3', 2.4], twirl: ['whirl', 0], flip: ['hop', 0], moonwalk: ['tune2', 2.4], groove: ['tune2', 2.4], headspin: ['tune1', 2.4], sparks: ['pop', 0.42], float: ['hymn', 3], strong: ['grunt', 1.05], salute: ['clunk', 0], thumbs: ['take', 0], point: ['take', 0], facepalm: ['clap', 0], laugh: ['laugh', 1.45], dab: ['tune1', 2.4], guitar: ['riff', 2.4], pushups: ['grunt', 1.2], floss: ['tune3', 2.4], kick: ['swish', 0], cartwheel: ['hop', 1.4], kicks: ['tune1', 2.4], rat: ['squeaks', 1.92], hearts: ['hymn', 3], thunder: ['charge', 1.1] };
+  CS.EMOTE_SOUND = { glow: ['rave', 2.4], aura: ['aura', 3.2], clap: ['clap', 0.385], cheer: ['award', 0], bounce: ['tune1', 2.4], chicken: ['cluck', 0.9], robot: ['tune3', 2.4], twirl: ['whirl', 0], flip: ['hop', 0], moonwalk: ['tune2', 2.4], groove: ['tune2', 2.4], headspin: ['tune1', 2.4], sparks: ['pop', 0.42], float: ['hymn', 3], strong: ['grunt', 1.05], salute: ['clunk', 0], thumbs: ['take', 0], point: ['take', 0], facepalm: ['clap', 0], laugh: ['laugh', 1.45], dab: ['tune1', 2.4], guitar: ['riff', 2.4], pushups: ['grunt', 1.2], floss: ['tune3', 2.4], kick: ['swish', 0], cartwheel: ['hop', 1.4], kicks: ['tune1', 2.4], rat: ['squeaks', 1.92], hearts: ['hymn', 3], thunder: ['charge', 1.1] };
 
   /* The body for this emote, t seconds after it began. */
   CS.act = (id, t) => { const q = { ...REST }, e = CS.EMOTES.find((x) => x.id === id); if (MOVES[id]) MOVES[id](q, e ? min(t, e.time) : t); return q; };

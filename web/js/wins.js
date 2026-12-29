@@ -4,7 +4,7 @@
   const CS = window.CS, TAU = Math.PI * 2, { clamp } = CS;
   const rand = (a, b) => a + Math.random() * (b - a), any = (list) => list[Math.floor(Math.random() * list.length)];
   /* Only ever add at the end: which one it is travels to the others as its place in this list. */
-  CS.WINS = ['confetti', 'snow', 'hearts', 'coins', 'stars', 'bolt', 'rocket', 'rainbow', 'hole', 'year'];
+  CS.WINS = ['confetti', 'snow', 'hearts', 'coins', 'stars', 'bolt', 'rocket', 'rainbow', 'hole', 'year', 'glow'];
   const PAPER = [[0.95, 0.02, 0.04], [1, 0.5, 0.01], [0.02, 0.5, 0.08], [0.01, 0.17, 0.95], [0.9, 0.04, 0.45], [0.95, 0.9, 0.8], [0.28, 0.03, 0.9]];
   const SPARK = [[1.8, 0.16, 0.12], [0.12, 0.5, 2], [1.7, 0.95, 0.12], [0.14, 1.4, 0.3], [1.3, 0.2, 1.7], [1.3, 1.35, 1.5]], GOLD = [1.9, 1, 0.2];
   const RAINBOW = [[1.7, 0.1, 0.1], [1.7, 0.6, 0.06], [1.5, 1.2, 0.08], [0.12, 1.3, 0.2], [0.08, 0.75, 1.7], [0.25, 0.2, 1.8], [1.1, 0.14, 1.6]];
@@ -12,6 +12,7 @@
 
   /* Eight little pictures: 4 across, 2 down, like the ones in fx.js. */
   const CELL = { glow: 0, paper: 1, coin: 2, heart: 3, flake: 4, star: 5, dot: 6, ring: 7 };
+  CS.WIN_CELL = CELL;
   function atlas() {
     const s = 128;
     return CS.drawTexture(s * 4, s * 2, (g) => {
@@ -159,6 +160,7 @@
           for (let i = 0; i < n(30); i++) this.paper(x, mid, z, any([[1, 0.5, 0.03], [1, 0.9, 0.7], [0.8, 0.32, 0.02]]), rand(2.4, 5.6), 2.2, 0.06);
           this.later(0.25, () => { say('bang', { vol: 0.8, rate: 1.2 }); for (const s of [-1, 1]) this.shell(x + s * 1.5, y + 3.3, z + s * 0.4, s < 0 ? GOLD : [1.4, 1.4, 1.5], { n: 34, v: 3.2, life: 1.1, size: 0.09, glitter: 0.6 }); });
           break;
+        case 'glow': CS.glowSplash(this, x, y, z, say); break;
         default:
       }
     }

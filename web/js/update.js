@@ -70,7 +70,7 @@
   });
   (CS.MENU_ADDONS = CS.MENU_ADDONS || []).push({
     updateStart() {
-      $('versionname').textContent = `Version ${CS.VERSION}`;
+      $('versionname').textContent = `Version ${CS.VERSION}. Owner: ${CS.OWNER}`;
       $('versionlook').addEventListener('click', () => { const { app } = this; app.sound.wake(); this.tap(); this.versionNote('Looking\u2026'); app.lookForUpdate(); });
     },
     versionNote(s) { $('versionnote').textContent = s; },

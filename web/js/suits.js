@@ -38,6 +38,8 @@
   /* ================= the outfits =================
      make: the body. hat: where a hat sits on this head, or how big. back: how much further out a backpack goes. */
   const SUITS = (CS.SUITS = {});
+  /* For glow.js. */
+  CS.TAILOR = { on, figure, strap, rim };
 
   /* Banana: the peel starts at the hips and ends above your head. */
   SUITS[18] = { bump: 0.3, tall: 2.2, hat: { at: [0, 0.19, -0.02], scale: 0.95 }, back: -0.09, make() {

@@ -40,7 +40,11 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.
 - **Map maker:** super admins build maps on their phone or computer. Everybody can play them, from the list or with a code.
 - **Friends:** see who is online and invite them with one tap.
-- **Clans:** a team with its own name and colour, and a leaderboard for clans.
+- **Clans and clan battles:** a team with its own name and colour, and a leaderboard for clans. The leader can challenge another clan, or the robots: for two days every game in waves counts, and the five best of each clan are added up. Everybody who played gets coins, and winners get a golden laurel and a battle flag.
+- **Watch a friend play** and cheer for them, from the friends list or from a room. You can switch it off for yourself in Settings.
+- **Player pages:** tap a name in a list and see what that player wears, their best score, their clan and the gun they like best.
+- **Your best moment as a video,** to send or to save.
+- **The rarest things in the game:** a glow in the dark set that only the owner of the game has and can give away.
 - **Tournaments:** super admins start one on a map with a prize. Everybody plays the same map alone, and the best score wins the prize.
 - **Presents:** buy something with your own coins and send it to a friend, up to five a day.
 - **Gift codes and a news board:** super admins make a code like PARTY50 that gives everybody a gift, and write news for the first screen.
@@ -104,7 +108,7 @@ Scores are worked out on each player's own phone. The rules stop anyone from cha
 
 ## After changing the game
 
-    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js
+    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js test/glow.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.

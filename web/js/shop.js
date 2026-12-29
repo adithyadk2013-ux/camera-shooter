@@ -27,7 +27,7 @@
     b.dispose();
   };
   /* The moment that shows best what an emote is. */
-  const BEST = { wave: 1, clap: 0.95, thumbs: 0.8, shrug: 0.9, bow: 1.1, cheer: 0.8, salute: 1, bounce: 0.6, strong: 0.6, chicken: 1, robot: 1.2, twirl: 1.2, flip: 0.78, moonwalk: 0.7, groove: 0.9, headspin: 1.6, sparks: 1.1, float: 2, point: 1, facepalm: 1.2, laugh: 1, dab: 0.5, guitar: 1.3, pushups: 1.2, floss: 0.72, kick: 0.78, cartwheel: 0.6, kicks: 0.6, rat: 1.2, hearts: 1.5, thunder: 0.9 };
+  const BEST = { wave: 1, clap: 0.95, thumbs: 0.8, shrug: 0.9, bow: 1.1, cheer: 0.8, salute: 1, bounce: 0.6, strong: 0.6, chicken: 1, robot: 1.2, twirl: 1.2, flip: 0.78, moonwalk: 0.7, groove: 0.9, headspin: 1.6, sparks: 1.1, float: 2, point: 1, facepalm: 1.2, laugh: 1, dab: 0.5, guitar: 1.3, pushups: 1.2, floss: 0.72, kick: 0.78, cartwheel: 0.6, kicks: 0.6, rat: 1.2, hearts: 1.5, thunder: 0.9, glow: 1.9, aura: 6.3 };
 
   /* A win effect in a small dark scene of its own, with a zombie that falls over: ids one after the other, each at the seconds in times. */
   CS.takeWins = function (renderer, ids, times, draw, W = 300, H = 230) {
@@ -61,7 +61,7 @@
     });
     floor.geometry.dispose(); floor.material.dispose();
   };
-  const PEAK = { confetti: 0.34, snow: 0.3, hearts: 0.7, coins: 0.36, stars: 1.1, bolt: 0.1, rocket: 0.86, rainbow: 0.5, hole: 0.8, year: 0.55 }, LASTS = 2.3;
+  const PEAK = { confetti: 0.34, snow: 0.3, hearts: 0.7, coins: 0.36, stars: 1.1, bolt: 0.1, rocket: 0.86, rainbow: 0.5, hole: 0.8, year: 0.55, glow: 0.75 }, LASTS = 2.3;
 
   (CS.MENU_ADDONS = CS.MENU_ADDONS || []).push({
     winPics(list) {
@@ -89,7 +89,7 @@
         requestAnimationFrame(step);
       };
       step();
-      const s = q.win ? [{ confetti: 'popper', snow: 'freeze', coins: 'coin', bolt: 'zap', rocket: 'whistle', hole: 'charge', year: 'popper' }[q.win] || 'twinkle'] : CS.EMOTE_SOUND[q.emote]; if (s) app.sound.play(s[0], { vol: 0.5, vary: 0 });
+      const s = q.win ? [{ confetti: 'popper', snow: 'freeze', coins: 'coin', bolt: 'zap', rocket: 'whistle', hole: 'charge', year: 'popper', glow: 'splash' }[q.win] || 'twinkle'] : CS.EMOTE_SOUND[q.emote]; if (s) app.sound.play(s[0], { vol: 0.5, vary: 0 });
     },
     /* The picture of an emote is a button of its own. */
     emoteArt(g) {
@@ -119,7 +119,7 @@
     /* Emotes in groups, from common to mythic. */
     emotes(box) {
       for (const [id, t] of Object.entries(CS.TIERS)) {
-        const all = CS.GOODS.filter((g) => g.kind === 'emote' && g.tier === id);
+        const all = CS.GOODS.filter((g) => g.kind === 'emote' && g.tier === id && (!g.owner || CS.owned(this.app.set).includes(g.id)));
         if (!all.length) continue;
         const head = make('li', { className: 'group' }, make('h3', { textContent: t.name }));
         head.style.setProperty('--tier', t.color);

@@ -34,7 +34,7 @@
         if (this.key !== key) return;
         const some = Object.keys(this.list).length > 0;
         if (now || watching || !this.mailAt || performance.now() - this.mailAt > (some ? 14000 : 60000)) { this.mailAt = performance.now(); this.post(await this.account.ask('mail/' + key)); }
-        if (some && (performance.now() - this.beatAt > BEAT || !this.beatAt)) { this.beatAt = performance.now(); const r = await this.account.ask('online/' + key, { method: 'PUT', body: { s: this.doing, t: NOW } }); if (r && r.t) this.ahead = r.t - Date.now(); }
+        if (some && (performance.now() - this.beatAt > BEAT || !this.beatAt)) { this.beatAt = performance.now(); const r = await this.beat(); if (r && r.t) this.ahead = r.t - Date.now(); }
         if (watching && (now || !this.lookAt || performance.now() - this.lookAt > 9000)) { this.lookAt = performance.now(); await this.look(); }
         this.off = false;
         this.draw();
@@ -46,7 +46,7 @@
     async look() {
       const { key } = this;
       await Promise.all(Object.keys(this.list).slice(0, MOST).map(async (k) => {
-        try { const q = await this.account.ask('online/' + k); if (this.key === key && this.list[k]) Object.assign(this.list[k], { s: 'yes', t: q ? +q.t || 0 : 0, doing: q ? +q.s || 0 : 0 }); } catch (e) { if (!refused(e)) throw e; if (this.key === key && this.list[k]) this.list[k].s = 'wait'; }
+        try { const q = await this.account.ask('online/' + k); if (this.key === key && this.list[k]) Object.assign(this.list[k], { s: 'yes', t: q ? +q.t || 0 : 0, doing: q ? +q.s || 0 : 0, w: Boolean(q && q.w === 1) }); } catch (e) { if (!refused(e)) throw e; if (this.key === key && this.list[k]) this.list[k].s = 'wait'; }
       }));
     }
     here(q) { return q.s === 'yes' && q.t > this.now - GONE; }
@@ -133,7 +133,7 @@
       if (menu.at !== 'friends') return;
       $('palguest').hidden = Boolean(key); $('palbox').hidden = !key;
       if (this.off) this.note('The friends list is not switched on yet.');
-      const row = (k, name, text, ...more) => make('li', { className: 'pal' }, make('b', { textContent: name }), make('span', { textContent: text }), ...more);
+      const row = (k, name, text, ...more) => { const b = make('button', { type: 'button', className: 'who', textContent: name }); b.setAttribute('aria-label', `Look at ${name}`); b.addEventListener('click', () => { app.sound.wake(); menu.tap(); menu.playerCard(k, name); }); return make('li', { className: 'pal' }, make('b', {}, b), make('span', { textContent: text }), ...more); };
       const btn = (text, say, fn, kind = '') => { const b = make('button', { type: 'button', textContent: text, className: kind }); b.setAttribute('aria-label', say); b.addEventListener('click', () => { app.sound.wake(); menu.tap(); fn(b); }); return b; };
       list.sort(([a, x], [b, y]) => this.here(y) - this.here(x) || (y.s === 'yes') - (x.s === 'yes') || (y.t || 0) - (x.t || 0) || a.localeCompare(b));
       const at = document.activeElement && document.activeElement.getAttribute('aria-label'), box = $('pallist');
@@ -142,7 +142,7 @@
         ...list.map(([k, q]) => {
           const on = this.here(q), sure = this.sure === k, just = this.sent[k] > Date.now() - 30000, inn = this.inRoom(k);
           const li = row(k, q.n, inn ? 'In your room' : q.s === 'wait' ? 'Has to say yes first' : on ? DOING[q.doing] || 'Online' : q.t ? 'Last here ' + ago(this.now - q.t) : 'Offline',
-            make('em', {}, ...(q.s === 'yes' ? [btn('Gift', `Give ${q.n} a present`, () => menu.treatOpen(k, q.n))] : []), ...(on && !inn ? [btn(just ? 'Invited' : 'Invite', `Invite ${q.n}`, (b) => { b.disabled = true; this.invite(k).finally(() => this.draw()); }, just ? '' : 'main')] : []),
+            make('em', {}, ...(q.s === 'yes' ? [btn('Gift', `Give ${q.n} a present`, () => menu.treatOpen(k, q.n))] : []), ...(!inn && this.canPeek(q) ? [btn('Watch', `Watch ${q.n} play`, () => this.peek(k), 'main')] : []), ...(on && !inn ? [btn(just ? 'Invited' : 'Invite', `Invite ${q.n}`, (b) => { b.disabled = true; this.invite(k).finally(() => this.draw()); }, just || this.canPeek(q) ? '' : 'main')] : []),
               btn(sure ? 'Sure?' : '\u00d7', `Remove ${q.n}`, () => { if (sure) { this.sure = ''; this.drop(k); return; } this.sure = k; setTimeout(() => { if (this.sure === k) { this.sure = ''; this.draw(); } }, 3500); this.draw(); }, 'small')));
           li.classList.toggle('here', on || inn);
           return li;

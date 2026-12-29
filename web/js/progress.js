@@ -53,7 +53,9 @@
     'bossdeep', 'bossmall', 'bossschool', 'bossorbit', 'ondeep', 'onmall', 'onschool', 'onorbit',
     'secarena', 'secstation', 'secdesert', 'secneon', 'secmoon', 'secjungle', 'secship', 'secpark', 'secvolcano', 'seccastle', 'seccandy', 'secdeep', 'secmall', 'secschool', 'secorbit',
     /* 3.5: enemies you beat with the bow, and roofs the grappling hook pulled you onto. */
-    'bow', 'hooks'];
+    'bow', 'hooks',
+    /* 3.6: clan battles that your clan won with you in it. */
+    'clanwins'];
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -286,6 +288,13 @@
     { id: 'bow', kind: 'gun', price: 900 }, { id: 'hook', kind: 'gadget', price: 1200 },
     ...[['banana', 1200, 'Banana', 'rare'], ['ninja', 1500, 'Ninja', 'rare'], ['pirate', 1900, 'Pirate', 'epic'], ['bones', 2200, 'Skeleton', 'epic'], ['knight', 2600, 'Knight', 'epic'], ['robot', 3200, 'Robot', 'legendary'], ['dino', 3800, 'Dinosaur', 'legendary'], ['hero', 4500, 'Superhero', 'legendary']].map(([id, price, name, tier], i) => ({ id: 's-' + id, kind: 'suit', price, name, tier, look: 18 + i })),
     ...[['school', 300, 'School bag', 'common'], ['teddy', 600, 'Teddy bear', 'common'], ['guitar', 900, 'Guitar', 'rare'], ['shell', 1100, 'Turtle shell', 'rare'], ['boom', 1400, 'Loudspeaker', 'rare'], ['tank', 1800, 'Fish tank', 'epic'], ['jet', 2600, 'Jetpack', 'epic'], ['wings', 3400, 'Angel wings', 'legendary'], ['drake', 4200, 'Dragon wings', 'legendary']].map(([id, price, name, tier]) => ({ id: 'k-' + id, kind: 'pack', price, name, tier })),
+    /* And these with 3.6: they glow in the dark, and nothing is rarer. Only the owner of the game has them, and only the owner can
+       give them to somebody. Never for sale, in no code, and never saved: the account itself is the key (gifts in account.js).
+       What they look like is in glow.js. */
+    ...[['s-glow', 'suit', 'Glow suit', { look: 26 }], ['j-glow', 'jacket', 'Starlight jacket', { look: 27 }], ['h-glow', 'hat', 'Glow stick crown'], ['k-glow', 'pack', 'Firefly jar'], ['w-glow', 'win', 'Glow splash', { win: 'glow' }],
+      ...CS.EMOTES.filter((e) => e.tier === 'owner').map((e) => ['e-' + e.id, 'emote', e.name, { emote: e.id }])].map(([id, kind, name, more]) => ({ id, kind, price: 50000, name, tier: 'owner', owner: true, ...more })),
+    /* For clan battles: yours as soon as your clan has won that many with you in it. Never for sale, and never saved, only counted. */
+    { id: 'h-laurel', kind: 'hat', price: 3000, name: 'Golden laurel', tier: 'legendary', wars: 1 }, { id: 'k-banner', kind: 'pack', price: 9000, name: 'Battle flag', tier: 'mythic', wars: 3 },
   ];  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
   /* What travels to the other phones is the place in this list, so hats only ever join at the end of the shop.
      'h-crown' to the number that travels, and back. 0 is no hat. */
@@ -320,9 +329,11 @@
   CS.goodName = (g) => g.name || CS.WEAPONS[g.id].name;
   const FREE_LOOKS = 8;
   /* Everything an admin can give you, apart from coins: weapons, the rest of the shop, and all upgrades for one gun (u-). See gifts.js. */
-  CS.GIFTS = [...CS.WEAPON_IDS.filter((id) => CS.locked(id) && !CS.WEAPONS[id].hidden), ...CS.GOODS.filter((g) => !CS.WEAPONS[g.id]).map((g) => g.id), ...CS.TUNED.map((id) => 'u-' + id)];
+  CS.GIFTS = [...CS.WEAPON_IDS.filter((id) => CS.locked(id) && !CS.WEAPONS[id].hidden), ...CS.GOODS.filter((g) => !CS.WEAPONS[g.id] && !g.owner).map((g) => g.id), ...CS.TUNED.map((id) => 'u-' + id)];
+  /* What the owner of the game has on top of that. */
+  CS.CROWN = CS.GOODS.filter((g) => g.owner).map((g) => g.id);
   /* What you have from the shop: bought, given, or from a secret place. */
-  CS.owned = (save) => { const found = CS.secretsIn(save), more = [...(save.given || []).filter((id) => CS.good(id)), ...CS.GOODS.filter((g) => g.secret <= found).map((g) => g.id)]; return more.length ? [...new Set([...save.own, ...more])] : save.own; };
+  CS.owned = (save) => { const found = CS.secretsIn(save), more = [...(save.given || []).filter((id) => CS.good(id)), ...CS.GOODS.filter((g) => g.secret <= found || g.wars <= ((save.more || {}).clanwins || 0)).map((g) => g.id)]; return more.length ? [...new Set([...save.own, ...more])] : save.own; };
   CS.allParts = (gun) => Object.fromEntries(CS.PARTS.filter((q) => CS.takes(gun, q.id)).map((q) => [q.id, q.price.length]));
   CS.partsWith = (save) => { const all = (save.given || []).filter((id) => id.startsWith('u-')).map((id) => id.slice(2)); return all.length ? { ...save.parts, ...Object.fromEntries(all.map((gun) => [gun, CS.allParts(gun)])) } : save.parts || {}; };
   CS.looksOf = (own) => [...Array(FREE_LOOKS).keys(), ...CS.GOODS.filter((g) => g.look !== undefined && own.includes(g.id)).map((g) => g.look)];
@@ -340,7 +351,7 @@
     if (!(day > 0)) return [];
     if (!sales.has(day)) {
       /* What came with 3.1 joins on a day of its own, so that the four of today do not change with an update. */
-      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : CS.GOODS).filter((g) => g.road === undefined && !g.secret);
+      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : CS.GOODS).filter((g) => g.road === undefined && !g.secret && !g.owner && !g.wars);
       const plain = all.filter((g) => !g.daily && !g.season && g.kind !== 'emote'), pools = [plain.filter((g) => g.price < 1000), plain.filter((g) => g.price >= 1000), all.filter((g) => g.kind === 'emote'), all.filter((g) => g.daily)];
       sales.set(day, pools.map((pool, i) => {
         const n = pool.length, r = CS.random(Math.floor(day / n) * 89 + i * 37 + 11), order = pool.map((_, j) => j);
@@ -353,7 +364,7 @@
     return sales.get(day);
   };
   /* What it costs you now, and how much is off. Things for the shop of the day cannot be bought on other days. */
-  CS.offerOf = (g, day = CS.today()) => { const s = CS.salesOf(day).find((q) => q.id === g.id), cut = s ? s.cut : 0; return { cut, price: CS.priceOf(g, cut), open: g.road !== undefined || g.secret ? false : g.season ? g.season === CS.season : Boolean(s) || !g.daily }; };
+  CS.offerOf = (g, day = CS.today()) => { const s = CS.salesOf(day).find((q) => q.id === g.id), cut = s ? s.cut : 0; return { cut, price: CS.priceOf(g, cut), open: g.road !== undefined || g.secret || g.owner || g.wars ? false : g.season ? g.season === CS.season : Boolean(s) || !g.daily }; };
   /* Free coins once a day, and more of them for every day in a row. gift: { d: the day you last took it, n: how many days in a row } */
   const NO_GIFT = () => ({ d: 0, n: 0 });
   CS.giftNow = (q, day = CS.today()) => { const n = q && q.d === day - 1 ? q.n + 1 : 1; return { ready: !q || q.d < day, d: day, n, coins: 50 + Math.min(6, n - 1) * 25 }; };
@@ -395,7 +406,7 @@
   CS.roadName = (m) => ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m % 12];
   CS.roadEnds = (m) => new Date(Math.floor(m / 12), (m % 12) + 1, 1);
   /* Only what there was in 3.1, so that a road does not change halfway a month. What comes later joins from a month of its own. */
-  const roads = new Map(), PRIZES = CS.GOODS.filter((g) => ['paint', 'emote', 'win', 'edge', 'hat', 'jacket'].includes(g.kind) && !g.daily && !g.season && !g.secret && g.road === undefined);
+  const roads = new Map(), PRIZES = CS.GOODS.filter((g) => ['paint', 'emote', 'win', 'edge', 'hat', 'jacket'].includes(g.kind) && !g.daily && !g.season && !g.secret && !g.owner && !g.wars && g.road === undefined);
   CS.roadPrizes = (m) => {
     if (!roads.has(m)) {
       const list = COINS.map((c, i) => {
@@ -517,7 +528,7 @@
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
   CS.WORN = ['win', 'edge', 'hat', 'pack'];
-  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow');
+  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins');
   const MARKS = [
     { mark: '#', goods: [GOODS_271, goods31], counts: [0, count31], worn: ['win'], coat: true },
     { mark: '$1', goods: [goods31, goods32], counts: [count31, count32], worn: ['edge', 'hat'] },
@@ -525,7 +536,9 @@
     { mark: '$2', goods: [goods32, goods33], counts: [count32, count33], worn: ['win', 'edge', 'hat'], coat: true, only: goods32 },
     { mark: '$3', goods: [goods33, goods34], counts: [count33, count34], worn: [] },
     { mark: '$4', goods: [goods34, goods35], counts: [count34, count35], worn: [] },
-    { mark: '$5', goods: [goods35, CS.GOODS.length], counts: [count35, CS.FRESH.length], worn: ['pack'] },
+    { mark: '$5', goods: [goods35, goods36], counts: [count35, count36], worn: ['pack'] },
+    /* What you wear of 3.6 stands behind #, $2 and $5, where jackets, hats and backpacks have their place already. */
+    { mark: '$6', goods: [goods36, CS.GOODS.length], counts: [count36, CS.FRESH.length], worn: [] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };
@@ -596,9 +609,9 @@
       total: { kills: count(total.kills), duels: count(total.duels), games: count(total.games) },
       tally: Object.fromEntries(CS.TALLY.map((k) => [k, count(tally[k])])),
       more: Object.fromEntries(CS.COUNTED.map((k) => [k, count(more[k])])),
-      own: Array.isArray(p.own) ? p.own.filter((id) => CS.good(id)) : [],
+      own: Array.isArray(p.own) ? p.own.filter((id) => { const g = CS.good(id); return g && !g.owner && !g.wars; }) : [],
       /* From an admin. Kept here for when there is no internet; the account itself does not store them. */
-      given: Array.isArray(p.given) ? CS.GIFTS.filter((id) => p.given.includes(id)) : [], present: count(p.present),
+      given: Array.isArray(p.given) ? [...CS.GIFTS, ...CS.CROWN].filter((id) => p.given.includes(id)) : [], present: count(p.present),
       parts: Object.fromEntries(CS.TUNED.map((id) => [id, tidyParts(id, (p.parts || {})[id])]).filter(([, on]) => Object.keys(on).length)),
       daily: tidyDay(p.daily),
       cuts: p.cuts && typeof p.cuts === 'object' ? { ...p.cuts } : {}, gift: tidyGift(p.gift),

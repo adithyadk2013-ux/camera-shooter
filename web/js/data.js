@@ -3,7 +3,9 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '3.5.0';
+  CS.VERSION = '3.6.0';
+  /* Whose game this is: a name to show. What the owner may do is decided in the database, not here. */
+  CS.OWNER = 'BLOXER';
 
   /* ---------- small helpers used everywhere ---------- */
   CS.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -130,7 +132,7 @@
   /* ---------- emotes and signals ----------
      The higher the class, the more it costs. The ones without a price are everybody's. How they look is in emotes.js.
      The order of both lists travels between phones, so only ever add at the end.                                       */
-  CS.TIERS = { common: { name: 'Common', color: '#8e9a9f' }, rare: { name: 'Rare', color: '#2f86e0' }, epic: { name: 'Epic', color: '#9a4be0' }, legendary: { name: 'Legendary', color: '#e08a12' }, mythic: { name: 'Mythic', color: '#d92f52' } };
+  CS.TIERS = { common: { name: 'Common', color: '#8e9a9f' }, rare: { name: 'Rare', color: '#2f86e0' }, epic: { name: 'Epic', color: '#9a4be0' }, legendary: { name: 'Legendary', color: '#e08a12' }, mythic: { name: 'Mythic', color: '#d92f52' }, owner: { name: 'Rarest', color: '#16b364' } };
   CS.EMOTES = [
     { id: 'wave', name: 'Wave', time: 2.4 }, { id: 'clap', name: 'Clap', time: 2.6 },
     { id: 'thumbs', name: 'Thumbs up', tier: 'common', price: 150, time: 2 }, { id: 'shrug', name: 'Shrug', tier: 'common', price: 200, time: 2 }, { id: 'bow', name: 'Bow', tier: 'common', price: 250, time: 2.4 }, { id: 'cheer', name: 'Cheer', tier: 'common', price: 300, time: 2.6 },
@@ -144,6 +146,8 @@
     { id: 'pushups', name: 'Push-ups', tier: 'epic', price: 2800, time: 5 }, { id: 'floss', name: 'Floss', tier: 'epic', price: 3200, time: 5 }, { id: 'kick', name: 'Spin kick', tier: 'epic', price: 3600, time: 1.8 },
     { id: 'cartwheel', name: 'Cartwheel', tier: 'legendary', price: 7500, time: 3.2 }, { id: 'rat', name: 'Rat dance', tier: 'legendary', price: 8000, time: 6 }, { id: 'kicks', name: 'Kick dance', tier: 'legendary', price: 8500, time: 5 },
     { id: 'hearts', name: 'Big heart', tier: 'mythic', price: 16000, time: 5 }, { id: 'thunder', name: 'Thunder', tier: 'mythic', price: 22000, time: 5 },
+    /* From version 3.6, for the owner of the game alone: see glow.js. */
+    { id: 'glow', name: 'Glow stick dance', tier: 'owner', price: 50000, time: 6 }, { id: 'aura', name: 'Aura farming', tier: 'owner', price: 50000, time: 8 },
   ];
   /* Quick signals: no typing, only these. place: it marks the spot you are looking at. */
   CS.SIGNALS = [{ id: 'help', name: 'Help me!' }, { id: 'go', name: 'Go there!', place: true }, { id: 'follow', name: 'Follow me!' }, { id: 'wait', name: 'Wait!' }, { id: 'nice', name: 'Nice one!' }, { id: 'thanks', name: 'Thank you!' }];

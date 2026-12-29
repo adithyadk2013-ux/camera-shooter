@@ -30,7 +30,7 @@
 <!-- What you see while playing -->
 <div id="hud" hidden>
   <div id="info">
-    <div class="line"><span class="rec">REC</span><span id="clock">0:00</span></div>
+    <div class="line"><span class="rec">REC</span><span id="clock">0:00</span><span id="eyes" role="img" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c5.2 0 9 4.6 10.200 7-1.200 2.400-5 7-10.200 7S3 14.400 1.800 12C3 9.600 6.800 5 12 5zm0 3a4 4 0 100 8 4 4 0 000-8z"/></svg><b>0</b></span></div>
     <div id="batt" role="img" aria-label="Health"><span><i id="hpbar"></i></span><b id="hp">100</b></div>
     <div id="wave"></div>
     <div id="corebar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l6 10-6 10-6-10z"/></svg><span role="img" aria-label="Power core"><i id="corehp"></i></span><b id="metal">0</b><small>metal</small></div>
@@ -90,7 +90,7 @@
 
   <section id="modes" class="screen sheet" hidden>
     <header><h2>Game modes</h2><button class="back">Back</button></header>
-    <div id="battleon" hidden><p id="battleline"></p><div class="go"><button id="joinfriend" class="main"></button><button id="joinrival"></button></div></div>
+    <div id="battleon" hidden><p id="battleline"></p><div class="go"><button id="joinfriend" class="main"></button><button id="joinrival"></button><button id="battlelook">Watch</button></div></div>
     <div id="modelist" class="maplist"></div>
   </section>
   <section id="maps" class="screen sheet" hidden>
@@ -154,6 +154,16 @@
     <p class="note" id="battlenote"></p>
   </section>
 
+  <section id="watch" class="screen" hidden>
+    <div id="watchtags" aria-hidden="true"></div>
+    <header><p id="watchline" role="status"></p><button class="back">Stop watching</button></header>
+    <p id="watchwait"><i class="wait"></i><span></span></p>
+    <footer id="watchfoot" hidden>
+      <div><b id="watchname"></b><span class="life" aria-hidden="true"><i id="watchlife"></i></span><span id="watchgun"></span></div>
+      <div class="go"><button id="watchnext">Next player</button><button id="watchclap">Cheer</button><button id="watchjoin" class="main" hidden>Join in</button></div>
+    </footer>
+  </section>
+
   <section id="seek" class="screen sheet small" hidden>
     <header><h2>Quick match</h2><button class="back">Cancel</button></header>
     <p><i class="wait"></i>Looking for players</p>
@@ -204,6 +214,7 @@
     <header><h2 id="clanname"></h2><button class="back">Back</button></header>
     <p id="clanfacts"></p>
     <p class="note" id="clannote" role="status"></p>
+    <div id="clanwar" hidden></div>
     <ul id="clanpeople" class="rows"></ul>
     <div id="clanrun" hidden>
       <div class="field"><span>Colour</span><div class="shades" id="clanshade" role="radiogroup" aria-label="Colour of the clan"></div></div>
@@ -225,6 +236,7 @@
     <label class="field"><span>Real footsteps move you</span><input id="s-steps" type="checkbox"></label>
     <label class="field"><span>Vibrate</span><input id="s-buzz" type="checkbox"></label>
     <label class="field"><span>Show your best moment after a match</span><input id="s-replay" type="checkbox"></label>
+    <label class="field"><span>Friends can watch you play</span><input id="s-seen" type="checkbox"></label>
     <label class="field"><span>Left-handed buttons</span><input id="s-lefty" type="checkbox"></label>
     <div class="field"><span>Graphics</span><div class="pick" id="s-quality" role="radiogroup" aria-label="Graphics"><button role="radio" data-v="auto">Auto</button><button role="radio" data-v="low">Low</button><button role="radio" data-v="medium">Medium</button><button role="radio" data-v="high">High</button></div></div>
     <p class="note" id="sensornote"></p>
@@ -414,14 +426,22 @@
   </section>
 
   <section id="over" class="screen sheet small" hidden>
-    <header><h2 id="overhead"></h2><button id="rewatch" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500l11 6.500-11 6.500z"/></svg>Replay</button></header>
+    <header><h2 id="overhead"></h2><span class="reels"><button id="rewatch" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500l11 6.500-11 6.500z"/></svg>Replay</button><button id="filmgo" type="button" hidden aria-label="Make a video of it"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.500h12v11H3zM16.500 10.500l4.500-3v9l-4.500-3z"/></svg>Video</button></span></header>
     <p id="overline"></p>
     <dl id="result"></dl>
     <div id="sides" hidden></div>
     <p class="note" id="rank" aria-live="polite"></p>
+    <p class="note" id="warline" aria-live="polite" hidden></p>
     <button id="next" hidden></button>
     <button id="savescore" data-to="account" hidden>Log in to save this score</button>
     <div class="go"><button id="again" class="main">Play again</button><button id="brag">Share score</button><button id="overexit">Menu</button></div>
+  </section>
+
+  <section id="clip" class="screen sheet small" hidden>
+    <header><h2>Your video</h2><button class="back">Back</button></header>
+    <video id="filmview" playsinline loop controls></video>
+    <p class="note" id="filmnote" role="status"></p>
+    <div class="go"><button id="filmsend" class="main">Send it to a friend</button><button id="filmsave">Save</button><button id="filmcopy">Copy a message for it</button></div>
   </section>
 </main>
 
@@ -429,7 +449,16 @@
 
 <div id="asked" role="alertdialog" aria-labelledby="askedline" hidden><p id="askedline"></p><div class="go"><button id="yes" class="main">Accept</button><button id="no">Not now</button></div></div>
 <div id="present" role="dialog" aria-labelledby="presentname" hidden><div><h2 id="presentname"></h2><p id="presentby"></p><ul id="presentlist"></ul><button id="presentok" class="main">Thank you!</button></div></div>
-<div id="card" role="dialog" aria-labelledby="cardname" hidden><div><h2 id="cardname"></h2><dl id="cardfacts"></dl><p class="note" id="cardnote" role="status"></p><div id="cardwhy" class="stack" hidden></div><div id="cardgo" class="stack"><button id="cardfriend">Add as a friend</button><button id="cardreport">Report this player</button><button id="cardzero" hidden>Take the score off the leaderboard</button><button id="cardrun" hidden>Take out of the tournament</button></div><button id="cardclose" class="main">Close</button></div></div>
+<div id="card" role="dialog" aria-labelledby="cardname" hidden>
+  <div id="cardstage" tabindex="0" role="img" aria-label="Their character. Drag to turn, tap to see a move."></div>
+  <div id="cardside">
+    <header><h2 id="cardname"></h2><button id="cardclose">Back</button></header>
+    <dl id="cardfacts"></dl>
+    <p class="note" id="cardnote" role="status"></p>
+    <div id="cardwhy" class="stack" hidden></div>
+    <div id="cardgo" class="go"><button id="cardfriend" class="main">Add as a friend</button><button id="cardreport">Report this player</button><button id="cardzero" hidden>Take the score off the leaderboard</button><button id="cardrun" hidden>Take out of the tournament</button></div>
+  </div>
+</div>
 <div id="call" role="alertdialog" aria-labelledby="callline" hidden><span id="callline"></span><button id="callyes" class="main">Join</button><button id="callno">Not now</button></div>
 <div id="toast" aria-live="polite"></div>
 <div id="load"><p>Camera Shooter</p><div><i></i></div><span id="loadnote">Loading</span></div>
@@ -465,6 +494,7 @@
 <script src="js/bosses3.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/wins.js"></script>
+<script src="js/glow.js"></script>
 <script src="js/guns.js"></script>
 <script src="js/arsenal.js"></script>
 <script src="js/crew.js"></script>
@@ -492,8 +522,11 @@
 <script src="js/gifts.js"></script>
 <script src="js/road.js"></script>
 <script src="js/replay.js"></script>
+<script src="js/mp4.js"></script>
+<script src="js/film.js"></script>
 <script src="js/codes.js"></script>
 <script src="js/clans.js"></script>
+<script src="js/wars.js"></script>
 <script src="js/cups.js"></script>
 <script src="js/players.js"></script>
 <script src="js/news.js"></script>
@@ -511,6 +544,7 @@
 <script src="js/mark.js"></script>
 <script src="js/secrets.js"></script>
 <script src="js/finds.js"></script>
+<script src="js/gaze.js"></script>
 <script src="js/build.js"></script>
 <script src="js/main.js"></script>
 </body>

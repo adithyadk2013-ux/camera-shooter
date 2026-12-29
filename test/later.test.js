@@ -215,7 +215,7 @@ test('four offers a day: the same for everybody, cheaper, and each thing comes r
     assert.equal(s.length, 4); assert.equal(new Set(s.map((q) => q.id)).size, 4);
     for (const q of s) { const g = CS.good(q.id), o = CS.offerOf(g, d); seen.add(q.id); assert.ok(o.open && o.cut >= 1 && o.price < g.price && o.price > g.price * 0.45 && Number.isInteger(o.price), q.id); }
   }
-  for (const g of CS.GOODS.filter((q) => !q.season && !q.secret && q.road === undefined)) assert.ok(seen.has(g.id), g.id + ' is never on offer');
+  for (const g of CS.GOODS.filter((q) => !q.season && !q.secret && !q.owner && !q.wars && q.road === undefined)) assert.ok(seen.has(g.id), g.id + ' is never on offer');
   const only = CS.GOODS.filter((g) => g.daily);
   assert.ok(only.length >= 6 && only.some((g) => !CS.offerOf(g, day).open), 'some things are only there now and then');
   for (const g of CS.GOODS) if (!CS.salesOf(day).some((q) => q.id === g.id)) assert.equal(CS.offerOf(g, day).price, g.price);
@@ -236,7 +236,7 @@ test('everything new gets to the account and back, and coins stay the same', () 
   assert.ok(sent.look < 14, 'an older app gets a jacket it knows');
   const full = CS.tidySave({ own: CS.GOODS.map((g) => g.id), cuts: Object.fromEntries(CS.GOODS.map((g) => [g.id, 3])), gift: { d: CS.today(), n: 9999 }, more: Object.fromEntries(CS.COUNTED.map((k) => [k, 1e7])) }), all = CS.packSave(full);
   assert.ok(all.got.filter((w) => /^[~+=*]/.test(w)).every((w) => w.length < 40));
-  assert.deepEqual(CS.tidySave(all).cuts, full.cuts); assert.equal(CS.tidySave(all).own.length, CS.GOODS.length);
+  assert.deepEqual(CS.tidySave(all).cuts, full.cuts); assert.equal(CS.tidySave(all).own.length, CS.GOODS.filter((g) => !g.owner && !g.wars).length);
   assert.ok(JSON.stringify(all).length < 3000, 'it fits into an account: ' + JSON.stringify(all).length);
 });
 test('what came with 2.7.1 gets to the account and back too, also when an older app was used in between', () => {
@@ -359,7 +359,7 @@ test('the practice range has every gun, targets that come back, and nobody gets 
 /* ---------- gifts ---------- */
 test('gifts: what there is to give is there, and every bundle holds only that', () => {
   assert.equal(new Set(CS.GIFTS).size, CS.GIFTS.length);
-  for (const g of CS.GOODS) assert.ok(CS.GIFTS.includes(g.id), g.id);
+  for (const g of CS.GOODS) assert.equal(CS.GIFTS.includes(g.id), !g.owner, g.id);
   for (const id of CS.GIFTS) assert.ok(CS.giftName(id).length > 2, id);
   for (const b of CS.BUNDLES) { assert.ok(b.things.length > 1 && b.name.length <= 20, b.name); assert.equal(new Set(b.things).size, b.things.length); for (const id of b.things) assert.ok(CS.GIFTS.includes(id), `${b.name}: ${id}`); }
   assert.deepEqual([...CS.BUNDLES.at(-1).things].sort(), [...CS.GIFTS].sort());

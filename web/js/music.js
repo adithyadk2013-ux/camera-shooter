@@ -172,7 +172,7 @@
     tuneStep(dt) {
       if ((this.tuneIn = (this.tuneIn || 0) - dt) > 0) return;
       this.tuneIn = 0.4;
-      const m = this.music || (this.music = new CS.Music(this.sound)), { game } = this, busy = !this.idle && this.overlay !== 'over' && game;
+      const m = this.music || (this.music = new CS.Music(this.sound)), game = this.gaze ? this.gaze.game : this.game, busy = this.gaze || (!this.idle && this.overlay !== 'over' && game);
       m.volume = clamp(Number(this.set.music), 0, 1) || 0;
       if (!busy) { m.want('menu'); m.soft(false); return; }
       const boss = this.reel || game.phase === 'over' ? null : game.foes.find((f) => f.kind === 'boss' && !f.dead);
