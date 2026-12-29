@@ -165,6 +165,47 @@ final class Bridge {
         return true;
     }
 
+    /* ---------- a newer app file ---------- */
+    /** What is installed: its name for people, its number, how big it is, and in how many pieces the page can have it. */
+    @JavascriptInterface
+    public String appMine() {
+        File f = AppFile.installed(app);
+        if (f == null || f.length() == 0) return "";
+        try { return "{\"v\":\"" + version() + "\",\"c\":" + AppFile.code(AppFile.mine(app)) + ",\"s\":" + f.length() + ",\"n\":" + (f.length() + AppFile.PIECE - 1) / AppFile.PIECE + "}"; } catch (PackageManager.NameNotFoundException e) { return ""; }
+    }
+
+    /** So that the owner can put it online for everybody. */
+    @JavascriptInterface
+    public String appPiece(int i) {
+        File f = AppFile.installed(app);
+        try { return f == null ? "" : Base64.encodeToString(AppFile.piece(f, i), Base64.NO_WRAP); } catch (IOException e) { return ""; }
+    }
+
+    @JavascriptInterface
+    public synchronized boolean appStart() {
+        File f = Films.file(app, Films.APK), box = f.getParentFile();
+        if (box != null && !box.isDirectory() && !box.mkdirs()) return false;
+        try (FileOutputStream out = new FileOutputStream(f)) { out.flush(); return true; } catch (IOException e) { return false; }
+    }
+
+    @JavascriptInterface
+    public synchronized boolean appPart(String piece) {
+        File f = Films.file(app, Films.APK);
+        if (!f.exists() || f.length() > MOST) return false;
+        try (FileOutputStream out = new FileOutputStream(f, true)) { out.write(Base64.decode(piece, Base64.DEFAULT)); return true; } catch (IOException | IllegalArgumentException e) { return false; }
+    }
+
+    /** Checks it, then Android asks the player. Nothing when it asks, otherwise why not: see AppFile.wrong. no: this phone cannot. */
+    @JavascriptInterface
+    public synchronized String appInstall(String sum) {
+        File f = Films.file(app, Films.APK);
+        String why = AppFile.wrong(app, f, sum);
+        if (!why.isEmpty()) { if (!"none".equals(why)) f.delete(); return why; }
+        Uri at = Films.uri(Films.APK);
+        Intent ask = new Intent(Intent.ACTION_VIEW).setDataAndType(at, Films.type(Films.APK)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { app.startActivity(ask); return ""; } catch (ActivityNotFoundException | SecurityException e) { return "no"; }
+    }
+
     boolean keepIn(Uri at) {
         try { copy(Films.file(app, film), app.getContentResolver(), at); saved = at; return true; } catch (IOException | RuntimeException e) { return false; }
     }

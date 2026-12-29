@@ -14,11 +14,13 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.widget.TextView;
+import java.io.File;
 import java.io.InputStream;
 import java.util.Collections;
 import java.util.Map;
@@ -50,6 +52,27 @@ public class Checks extends Instrumentation {
         try { c.run(); } catch (Throwable t) { wrong[0] = t; }
         if (wrong[0] != null) bad++;
         report.append(wrong[0] == null ? "ok      " : "FAILED  ").append(name).append(wrong[0] == null ? "" : ": " + wrong[0]).append('\n');
+    }
+    /** Everything that can be read on the screen. */
+    private static String words(AccessibilityNodeInfo n) {
+        if (n == null) return "";
+        StringBuilder all = new StringBuilder(n.getText() == null ? "" : "[" + n.getText() + "]");
+        for (int i = 0; i < n.getChildCount(); i++) all.append(words(n.getChild(i)));
+        return all.toString();
+    }
+    private static boolean switchedOn(AccessibilityNodeInfo n) {
+        if (n == null) return false;
+        if (n.isCheckable()) return n.isChecked();
+        for (int i = 0; i < n.getChildCount(); i++) if (switchedOn(n.getChild(i))) return true;
+        return false;
+    }
+    private static boolean press(AccessibilityNodeInfo page, String word) {
+        for (AccessibilityNodeInfo n : page.findAccessibilityNodeInfosByText(word)) {
+            CharSequence is = n.getText() == null ? n.getContentDescription() : n.getText();
+            if (is == null || !word.equalsIgnoreCase(is.toString())) continue;
+            for (; n != null; n = n.getParent()) if (n.isClickable() && n.isEnabled()) return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        return false;
     }
     private static void same(Object want, Object got) { if (want == null ? got != null : !want.equals(got)) throw new AssertionError("wanted " + want + ", got " + got); }
     private void main(Check c) throws Throwable {
@@ -126,9 +149,46 @@ public class Checks extends Instrumentation {
             java.util.Set<String> has = new java.util.TreeSet<>();
             for (java.lang.reflect.Method m : Bridge.class.getMethods()) if (m.isAnnotationPresent(android.webkit.JavascriptInterface.class)) has.add(m.getName());
             report.append("        ").append(has).append('\n');
-            for (String name : new String[] {"version", "photos", "filmStart", "filmPart", "filmSend", "filmSaves", "filmSave", "filmKeep", "filmOpen", "look", "renew"}) if (!has.contains(name)) throw new AssertionError("no " + name);
+            for (String name : new String[] {"version", "photos", "filmStart", "filmPart", "filmSend", "filmSaves", "filmSave", "filmKeep", "filmOpen", "look", "renew", "appMine", "appPiece", "appStart", "appPart", "appInstall"}) if (!has.contains(name)) throw new AssertionError("no " + name);
             same(phone.getPackageManager().getPackageInfo(phone.getPackageName(), 0).versionName, new Bridge(app).version());
             report.append("        this app file says: ").append(new Bridge(app).version()).append('\n');
+        });
+        check("only a newer Camera Shooter gets as far as Android's question", () -> {
+            Bridge b = new Bridge(app);
+            File next = Films.file(app, Films.APK), mine = AppFile.installed(app);
+            same("none", b.appInstall("x"));
+            /* The installed one, in the pieces the page gets. */
+            report.append("        ").append(b.appMine()).append('\n');
+            org.json.JSONObject is = new org.json.JSONObject(b.appMine());
+            same(true, b.appStart());
+            for (int i = 0; i < is.getInt("n"); i++) same(true, b.appPart(b.appPiece(i)));
+            same("", b.appPiece(is.getInt("n")));
+            same(mine.length(), next.length()); same(mine.length(), is.getLong("s")); same(AppFile.sum(mine), AppFile.sum(next));
+            same("old", b.appInstall(AppFile.sum(mine)));
+            same(false, next.exists());
+            /* Half of it, rubbish, and somebody else's app. */
+            b.appStart(); b.appPart(b.appPiece(0)); same("broken", b.appInstall(AppFile.sum(mine)));
+            b.appStart(); b.appPart("AAAA"); same("broken", b.appInstall(AppFile.sum(next)));
+            b.appStart(); File other = new File(getContext().getApplicationInfo().sourceDir);
+            for (int i = 0; (long) i * AppFile.PIECE < other.length(); i++) b.appPart(android.util.Base64.encodeToString(AppFile.piece(other, i), 2));
+            same(AppFile.sum(other), AppFile.sum(next)); same("other", b.appInstall(AppFile.sum(other)));
+        });
+        /* Only when asked for by name (-e only asks): it needs a newer app file as camera-shooter.apk in the app's cache/film.
+           Android closes the app to update it, so this ends with "Process crashed". Then look which version is installed. */
+        if ("asks".equals(only)) check("Android asks before it installs", () -> {
+            /* The game would keep a slow test phone busy. */
+            main(() -> app.web.loadUrl("about:blank"));
+            same("", new Bridge(app).appInstall(AppFile.sum(Films.file(app, Films.APK))));
+            /* The first time you allow it: the button to the settings, the switch there, and back. Then Update. */
+            long end = System.currentTimeMillis() + 300000;
+            for (; System.currentTimeMillis() < end; Thread.sleep(6000)) {
+                AccessibilityNodeInfo page = getUiAutomation().getRootInActiveWindow();
+                String who = page == null || page.getPackageName() == null ? "" : page.getPackageName().toString();
+                android.util.Log.i("Checks", "sees " + who + " " + words(page));
+                if (who.endsWith("packageinstaller")) { if (!press(page, "Update")) press(page, "Settings"); }
+                else if (who.endsWith("settings")) press(page, switchedOn(page) ? "Navigate up" : "Allow from this source");
+            }
+            throw new AssertionError("nothing was installed");
         });
         check("the page itself saves a video and a photo to the gallery", () -> {
             /* The real device.js and film.js of the game, without its 3D world. */

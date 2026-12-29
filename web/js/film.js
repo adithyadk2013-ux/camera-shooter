@@ -239,7 +239,7 @@
         say(text, brief);
       }));
       $(q.send).addEventListener('click', calm($(q.send), async () => { $(q.note).textContent = ''; say(await CS.device.sendFilm(q.file(), q.words())); }));
-      $(q.out).addEventListener('click', () => { this.tap(); location.href = CS.CONFIG.site; });
+      $(q.out).addEventListener('click', () => { this.tap(); if (app.newerFile) this.toFilePage(); else location.href = CS.CONFIG.site; });
       (this.givers = this.givers || {})[q.save] = q;
     },
     /* A new file on the page: the buttons start again. */
@@ -247,6 +247,7 @@
       const q = this.givers[id], save = $(q.save);
       delete save.dataset.open; save.classList.remove('done'); save.lastElementChild.textContent = q.name;
       $(q.send).hidden = !ways.send; save.hidden = !ways.save; $(q.out).hidden = !ways.old;
+      $(q.out).textContent = this.app.newerFile ? 'Get the newest app file' : 'Open the game in Chrome';
       $(q.note).textContent = CS.device.wayWords(file, ways);
     },
     filmBusy(on) { $('filmgo').disabled = on; $('filmgo').lastChild.textContent = on ? 'One moment' : 'Video'; },

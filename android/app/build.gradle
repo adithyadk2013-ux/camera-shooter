@@ -12,6 +12,13 @@ def copyGame = tasks.register('copyGame', Sync) {
     from('../../web') { exclude 'sw.js', 'manifest.webmanifest', 'icons/**' }
     into www.map { it.dir('www') }
 }
+/* Says which app file this is, for the page that puts it online (web/js/appfile.js). It is not packed, so that is easy to read. */
+def nameApp = tasks.register('nameApp') {
+    def to = www.map { it.file('version.appfile') }, says = provider { "{\"app\":\"app.camerashooter\",\"v\":\"${android.defaultConfig.versionName}\",\"c\":${android.defaultConfig.versionCode}}" }
+    inputs.property('says', says)
+    outputs.file(to)
+    doLast { to.get().asFile.text = says.get() }
+}
 
 android {
     namespace 'app.camerashooter'
@@ -20,8 +27,8 @@ android {
         applicationId 'app.camerashooter'
         minSdk 24
         targetSdk 36
-        versionCode 27
-        versionName '3.9.2'
+        versionCode 28
+        versionName '3.9.3'
         testInstrumentationRunner 'app.camerashooter.Checks'
     }
     signingConfigs {
@@ -40,5 +47,6 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets.main.assets.srcDir www
+    androidResources { noCompress 'appfile' }
 }
-tasks.named('preBuild') { dependsOn copyGame }
+tasks.named('preBuild') { dependsOn copyGame, nameApp }

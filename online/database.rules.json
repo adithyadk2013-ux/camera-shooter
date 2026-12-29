@@ -2,6 +2,27 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "appfile": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME'",
+      "now": {
+        ".validate": "newData.hasChildren(['v', 'c', 'n', 's', 'h', 't'])",
+        "v": { ".validate": "newData.isString() && newData.val().matches(/^[0-9.]{3,15}$/)" },
+        "c": { ".validate": "newData.isNumber() && newData.val() > 0" },
+        "n": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 60" },
+        "s": { ".validate": "newData.isNumber() && newData.val() > 0" },
+        "h": { ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      },
+      "parts": {
+        "$code": {
+          ".validate": "$code.matches(/^[0-9]{1,6}$/)",
+          "$n": { ".validate": "$n.matches(/^[0-9]{1,2}$/) && newData.isString() && newData.val().length <= 270000" }
+        }
+      },
+      "$other": { ".validate": false }
+    },
     "rooms": {
       "$code": {
         "p": {

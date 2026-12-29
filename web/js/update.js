@@ -6,6 +6,8 @@
   const native = Boolean(AN && AN.look && AN.renew), OFTEN = 15 * 60000;
   const web = () => CS.device.kind === 'web' && 'serviceWorker' in navigator && window.isSecureContext;
 
+  const NEWEST = 'This is the newest version.', OLDFILE = 'The game is the newest, but the app file around it is old. See below.';
+
   /* sw.js asks whether this page can do it by itself. */
   if ('serviceWorker' in navigator && navigator.serviceWorker) navigator.serviceWorker.onmessage = (e) => { if (e.data === 'update?' && e.ports[0]) e.ports[0].postMessage('yes'); };
 
@@ -13,7 +15,7 @@
     watchUpdates() {
       if (native) {
         /* found: it is on the phone, and can be opened. none: this is the newest. */
-        window.onAndroidUpdate = (s) => { if (s === 'found') this.found(); else this.menu.versionNote(s === 'none' ? (CS.device.appFileOld ? 'The game is the newest. The app file around it is old, see below.' : 'This is the newest version.') : s === 'app' ? 'A newer app file is needed. Ask for it where you got this one.' : 'No internet right now.'); };
+        window.onAndroidUpdate = (s) => { if (s === 'found') this.found(); else this.menu.versionNote(s === 'none' ? (CS.device.appFileOld || this.newerFile ? OLDFILE : NEWEST) : s === 'app' ? 'A newer app file is needed, see below.' : 'No internet right now.'); };
         AN.started();
       } else if (web()) {
         const sw = navigator.serviceWorker;
@@ -35,7 +37,7 @@
     async lookForUpdate() {
       this.lookedAt = Date.now();
       if (this.newer) { this.menu.versionNote(this.idle ? 'Getting the new version\u2026' : 'The new version opens when this game is over.'); this.renew(); return; }
-      if (native) { AN.look(); return; }
+      if (native) { this.lookAppFile().catch(() => { /* offline */ }); AN.look(); return; }
       const reg = await this.worker, note = (s) => this.menu.versionNote(s);
       if (!reg) { note('No internet right now.'); return; }
       try { await reg.update(); } catch (e) { note('No internet right now.'); return; }
@@ -71,11 +73,10 @@
   (CS.MENU_ADDONS = CS.MENU_ADDONS || []).push({
     updateStart() {
       $('versionname').textContent = `Version ${CS.VERSION}. Owner: ${CS.OWNER}`;
-      const { appFile, appFileOld } = CS.device;
-      $('appfile').hidden = !appFile;
-      $('appfile').textContent = `Android app file: ${appFile}. ${appFileOld ? `This file is old and cannot save ${appFile < '3.6' ? 'videos or photos' : 'photos'}. Install the newest one over it once. Your progress stays.` : 'It can save videos and photos.'}`;
       $('versionlook').addEventListener('click', () => { const { app } = this; app.sound.wake(); this.tap(); this.versionNote('Looking\u2026'); app.lookForUpdate(); });
     },
     versionNote(s) { $('versionnote').textContent = s; },
+    /* It turned out a moment later that there is a newer app file. */
+    versionAgain() { if ($('versionnote').textContent === NEWEST) this.versionNote(OLDFILE); },
   });
 })();

@@ -127,6 +127,8 @@ The first lines of `test/online.test.js` say how to check the online rules.
 
 Open the `android` folder in Android Studio, or run `gradle :app:assembleRelease` there.
 The Android app carries the game and fetches a newer one from the website, checked against `web/files.txt`, which `tools/build.js` writes. When a new game needs something the app's own code cannot do yet, raise `SHELL` in `Updates.java` and `tools/build.js`: older apps then keep their game and ask for a new app file. `android/test/UpdatesCheck.java` checks all that with Java alone.
+
+The app file itself only changes when Android installs a newer one. The owner puts it online with one button in the super admin bar (it goes into the Firebase database, `appfile` in the rules), and everybody gets an "Update the app file" button in Settings. `AppFile.java` lets only a newer Camera Shooter from the same maker through, and Android asks before it installs. The website with `#app` behind it has the same file for new players. Raise `versionCode` in `android/app/build.gradle` for every new app file.
 The checks in `android/app/src/androidTest` run on a phone or emulator; the first lines of `Checks.java` say how.
 Updates only install over an app signed with the same key, so keep `camera-shooter.p12` and `key.properties` safe.
 Put both in `android/` before building. They are never uploaded to GitHub.

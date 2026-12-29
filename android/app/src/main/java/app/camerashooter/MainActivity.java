@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         InputManager plugs = (InputManager) getSystemService(INPUT_SERVICE);
         if (plugs != null) plugs.registerInputDeviceListener(unplugged, null);
         updates = new Updates(new File(getNoBackupFilesDir(), "game"), path -> getAssets().open("www/" + path), SITE);
+        AppFile.tidy(this);
         open();
     }
 

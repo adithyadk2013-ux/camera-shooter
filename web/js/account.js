@@ -141,11 +141,11 @@
     outfit() { const { look, paint, loadout } = this.app.set; return JSON.stringify([look, paint, loadout, ...CS.WORN.map((k) => this.app.set[k])]); }
     /* One thing at a time, so two saves never cross. */
     next(work) { const p = this.line.then(work); this.line = p.catch(() => {}); return p; }
-    async ask(path, { method = 'GET', body, open, ...more } = {}) {
+    async ask(path, { method = 'GET', body, open, time = 12000, ...more } = {}) {
       const { auth } = open ? {} : await CS.firebase(), at = new URL(CS.CONFIG.firebase.databaseURL), url = new URL(at.origin + '/' + path + '.json');
       for (const [k, v] of [...at.searchParams, ...Object.entries(more)]) url.searchParams.set(k, v);
       if (!open) url.searchParams.set('auth', await auth.currentUser.getIdToken());
-      const stop = new AbortController(), t = setTimeout(() => stop.abort(), 12000);
+      const stop = new AbortController(), t = setTimeout(() => stop.abort(), time);
       try {
         const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body), signal: stop.signal });
         if (!r.ok) throw Object.assign(new Error('The database said ' + r.status + ' to ' + path.split('/')[0]), { status: r.status });

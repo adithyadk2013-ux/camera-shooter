@@ -818,6 +818,8 @@ body:not(.dark) #party b { color: #a3123f; text-shadow: 0 0 12px rgba(255, 255, 
 #version { align-items: center; justify-content: space-between; }
 #version .note { flex: 1 1 200px; }
 #version b { color: var(--ink); margin-right: 8px; }
+#filebox { display: grid; gap: 8px; }
+#filenote:empty { display: none; }
 /* Lists you can tap, and the three lists of the leaderboard. */
 .board .tap, #cuplist .tap { cursor: pointer; }
 .board .tap:hover, #cuplist .tap:hover { background: #f6f8f4; }

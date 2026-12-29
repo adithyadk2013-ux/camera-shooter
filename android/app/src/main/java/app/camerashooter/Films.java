@@ -11,19 +11,19 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Your best moment as a video, or a photo: one file, which only the app you send it to may read. */
+/** Your best moment as a video, a photo, or a newer app file: one file, which only the app that gets it may read. */
 public final class Films extends ContentProvider {
-    static final String HOST = "app.camerashooter.films", MP4 = "camera-shooter-best-moment.mp4", WEBM = "camera-shooter-best-moment.webm", JPG = "camera-shooter-photo.jpg";
+    static final String HOST = "app.camerashooter.films", MP4 = "camera-shooter-best-moment.mp4", WEBM = "camera-shooter-best-moment.webm", JPG = "camera-shooter-photo.jpg", APK = "camera-shooter.apk";
 
     static File file(Context c, String name) { return new File(new File(c.getCacheDir(), "film"), name); }
     static Uri uri(String name) { return new Uri.Builder().scheme("content").authority(HOST).appendPath(name).build(); }
-    static String type(String name) { return JPG.equals(name) ? "image/jpeg" : MP4.equals(name) ? "video/mp4" : "video/webm"; }
+    static String type(String name) { return APK.equals(name) ? "application/vnd.android.package-archive" : JPG.equals(name) ? "image/jpeg" : MP4.equals(name) ? "video/mp4" : "video/webm"; }
     static String name(String type) { return "image/jpeg".equals(type) ? JPG : "video/mp4".equals(type) ? MP4 : WEBM; }
 
-    /** Only these three names exist, whatever somebody asks for. */
+    /** Only these names exist, whatever somebody asks for. */
     private File find(Uri u) {
         String name = u.getPathSegments().size() == 1 ? u.getPathSegments().get(0) : "";
-        return MP4.equals(name) || WEBM.equals(name) || JPG.equals(name) ? file(getContext(), name) : null;
+        return MP4.equals(name) || WEBM.equals(name) || JPG.equals(name) || APK.equals(name) ? file(getContext(), name) : null;
     }
 
     @Override public boolean onCreate() { return true; }

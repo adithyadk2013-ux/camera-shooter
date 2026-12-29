@@ -115,6 +115,7 @@
       this.makerStart();
       this.presentStart();
       this.updateStart();
+      this.fileStart();
       this.modeStart(); this.ownStart();
       this.clanStart(); this.cardStart(); this.codeStart(); this.filmStart(); this.photoStart(); this.watchStart(); this.bookStart(); this.dailyStart();
       this.choice(maps, () => app.spot, (v) => { set.world = v; pickPlace(v); this.back(); });
@@ -347,7 +348,7 @@
       if (id === 'treat') this.treats();
       if (id === 'news') this.newsBoard();
       this.cardOff();
-      if (id === 'settings') this.staff.peek();
+      if (id === 'settings') { this.staff.peek(); this.fileRow(); this.app.lookAppFile().catch(() => { /* offline */ }); }
       if (id === 'staff') this.staff.ask();
       if (id === 'admin') this.staff.admin();
       if (id === 'chief') this.staff.boss();

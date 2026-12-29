@@ -137,6 +137,7 @@
         if (!alone && /iphone|ipad/i.test(navigator.userAgent)) { b.hidden = false; b.onclick = () => this.menu.toast('In Safari, tap Share, then Add to Home Screen.'); }
       }
       this.watchUpdates();
+      this.menu.fileDoor();
     }
     sensorNote() { $('sensornote').textContent = device.kind === 'claude' && !device.can('motion') ? "Claude's phone app does not let pages use the camera or motion. Open this page in your phone's browser for those." : ''; }
 

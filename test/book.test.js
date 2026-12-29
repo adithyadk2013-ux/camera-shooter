@@ -144,6 +144,64 @@ test('in a browser on a phone the file is downloaded, an iPhone gets its list, a
   const c = phone({ kind: 'claude', uses: { save: async ({ filename }) => { got.push(filename); } } }); assert.equal((await c.device.ways(v)).save, true); await saved(c, v, /^Downloaded!/); assert.match(got.at(-1), DATED);
 });
 
+/* ---------- a newer app file ---------- */
+/* A zip with the files not packed, the way an app file has its version in it. */
+function zip(files) {
+  const parts = [], list = []; let at = 0;
+  for (const [name, text, packed = 0] of files) {
+    const n = Buffer.from(name), d = Buffer.from(text), l = Buffer.alloc(30), c = Buffer.alloc(46);
+    l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(packed, 8); l.writeUInt32LE(d.length, 18); l.writeUInt32LE(d.length, 22); l.writeUInt16LE(n.length, 26); l.writeUInt16LE(3, 28);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(packed, 10); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
+    parts.push(l, n, Buffer.alloc(3), d); list.push(c, n); at += 33 + n.length + d.length;
+  }
+  const end = Buffer.alloc(22), dir = Buffer.concat(list); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  return new Uint8Array(Buffer.concat([...parts, dir, end]));
+}
+const { createHash } = require('node:crypto'), SAYS = (q) => ['assets/version.appfile', JSON.stringify({ app: 'app.camerashooter', v: '3.9.9', c: 40, ...q })], sha = (u) => createHash('sha256').update(u).digest('hex');
+/* The game with an app file around it, and a database with a newer one. */
+function shell({ mine = '3.9.3', AN = {}, file = zip([['a.txt', 'x'.repeat(500000)], SAYS()]), lose = 0, change = (s) => s } = {}) {
+  const log = [], vm = require('node:vm'), got = [], n = Math.ceil(file.length / 196608), on = { v: '3.9.9', c: 40, n, s: file.length, h: sha(file), t: 5 };
+  const native = { version: () => mine, photos: () => true, appStart: () => { got.length = 0; log.push('start'); return true; }, appPart: (s) => { got.push(Buffer.from(s, 'base64')); return true; }, appInstall: (h) => { const all = Buffer.concat(got), why = !all.length ? 'none' : sha(all) === h ? '' : 'broken'; log.push('install ' + (why || 'asks')); return why; }, ...AN };
+  const box = { console, atob, btoa, crypto: globalThis.crypto, TextDecoder, TextEncoder, Uint8Array, DataView, Blob, Promise, setTimeout: (f) => setTimeout(f, 0), navigator: { userAgent: 'Android' }, matchMedia: () => ({ matches: true }), localStorage: { getItem: () => null, setItem() {} }, document: {}, CSAndroid: native };
+  box.window = box; box.CS = { clamp: CS.clamp, CONFIG: { site: '' }, refused: (e) => e.status === 401 || e.status === 403 };
+  for (const f of ['device', 'appfile']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, `../web/js/${f}.js`), 'utf8'), box);
+  const app = Object.create(null, Object.getOwnPropertyDescriptors(box.CS.ADDONS[0]));
+  app.menu = { fileRow() {} };
+  app.account = { on: true, ask: async (at) => { if (at === 'appfile/now') return on; if (lose-- > 0) throw new Error('lost'); const i = +at.split('/')[3]; log.push(i); return change(Buffer.from(file.subarray(i * 196608, (i + 1) * 196608)).toString('base64'), i); } };
+  return { CS: box.CS, app, log, got, file, on };
+}
+test('3.10 is newer than 3.9.3, and the same is not newer', () => {
+  const { newerThan } = shell().CS; for (const [a, b, want] of [['3.10', '3.9.3', true], ['3.9.3', '3.10', false], ['4.0', '3.9.9', true], ['3.9.3', '3.9.3', false], ['4.0', '4.0.0', false], ['4.0.1', '4.0', true], ['2.7.1', '3.6.0', false]]) assert.equal(newerThan(a, b), want, a + ' ' + b);
+});
+test('an app file says which version it is, anything else is not one', () => {
+  const read = (u) => { const q = shell().CS.readAppFile(u); return q && { ...q }; };
+  assert.deepEqual(read(zip([['x', 'y'], SAYS(), ['z', 'z']])), { v: '3.9.9', c: 40 });
+  for (const bad of [zip([['x', 'y']]), zip([SAYS({ app: 'other.app' })]), zip([SAYS({ v: '<b>' })]), zip([SAYS({ c: 'x' })]), zip([[...SAYS(), 8]]), new Uint8Array(0), new Uint8Array(5000).fill(7), zip([SAYS()]).subarray(9)]) assert.equal(read(bad), null);
+});
+test('odd things in the database count as no app file', () => {
+  const { CS: C, on } = shell(); assert.equal(C.readAppNow(on).v, '3.9.9');
+  for (const bad of [null, 'x', 5, {}, { ...on, v: '<img>' }, { ...on, n: 61 }, { ...on, n: on.n + 1 }, { ...on, s: 0 }, { ...on, h: 'zz' }, { ...on, c: 1.5 }]) assert.equal(C.readAppNow(bad), null);
+});
+test('the app fetches every piece once, checks it, and Android asks', async () => {
+  const p = shell(); await p.app.lookAppFile(); assert.equal(p.app.newerFile.v, '3.9.9'); const seen = [], q = await p.app.fetchAppFile((x) => seen.push(x));
+  assert.equal(q.ok, true); assert.match(q.text, /tap Update/); assert.deepEqual(p.log, ['install none', 'start', 0, 1, 2, 'install asks']); assert.equal(seen.at(-1), 1); assert.deepEqual(new Uint8Array(Buffer.concat(p.got)), p.file);
+  /* Not installed yet: the second time it is there already. */
+  p.log.length = 0; assert.equal((await p.app.fetchAppFile(() => {})).ok, true); assert.deepEqual(p.log, ['install asks']);
+});
+test('a piece that gets lost is asked for again, and without internet it says so', async () => {
+  const p = shell({ lose: 2 }); await p.app.lookAppFile(); assert.equal((await p.app.fetchAppFile(() => {})).ok, true);
+  const q = shell({ lose: 99 }); await q.app.lookAppFile(); await assert.rejects(q.app.fetchAppFile(() => {}), /lost/);
+});
+test('a changed file is never handed to Android, and every refusal has words', async () => {
+  const p = shell({ change: (s, i) => (i === 1 ? s.replace(/^..../, 'AAAA') : s) }); await p.app.lookAppFile(); const q = await p.app.fetchAppFile(() => {}); assert.equal(q.ok, false); assert.match(q.text, /not arrive in one piece/); assert.equal(p.log.at(-1), 'install broken');
+  for (const [why, want] of [['other', /not from Camera Shooter/], ['old', /already has/], ['no', /website/]]) { const b = shell({ AN: { appInstall: () => why } }); await b.app.lookAppFile(); const r = await b.app.fetchAppFile(() => {}); assert.equal(r.ok, false); assert.match(r.text, want); }
+  const full = shell({ AN: { appStart: () => false } }); await full.app.lookAppFile(); assert.match((await full.app.fetchAppFile(() => {})).text, /no room/);
+});
+test('nobody is asked to update to the same or an older app file', async () => {
+  for (const mine of ['3.9.9', '3.10', '4.0']) { const p = shell({ mine }); await p.app.lookAppFile(); assert.equal(p.app.newerFile, null, mine); assert.equal((await p.app.fetchAppFile(() => {})).ok, false); assert.deepEqual(p.log, []); }
+  const a = shell({ mine: '2.7.1', AN: { appInstall: undefined } }); await a.app.lookAppFile(); assert.ok(a.app.newerFile); assert.equal(a.CS.device.renewsFile, false); assert.equal(shell().CS.device.renewsFile, true);
+});
+
 /* ---------- faster on old phones ---------- */
 test('the grades of the pace do not get in the way of the shop', () => {
   assert.ok(Array.isArray(CS.GRADES)); assert.ok(CS.TIERS.common && CS.TIERS.mythic);

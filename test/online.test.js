@@ -255,6 +255,17 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     await no(ben, 'PUT', 'gifts/ben/arx', { by: 'ben', f: 'ann_7', t: NOW }); await no(ben, 'PUT', 'gifts/ben/e-flip', { by: 'ben', f: 'max', t: NOW }); await no(ben, 'PUT', 'gifts/ben/c-abc234', { by: 'ben', f: 'ann_7', n: 5, t: NOW });
     await yes(ben, 'PATCH', '', { 'gifts/ben/e-flip': { by: 'ben', f: 'ann_7', t: NOW }, 'parcels/ben/ann_7': null }); await no(ben, 'PUT', 'gifts/ben/e-flip', { by: 'ben', f: 'ann_7', t: NOW });
   });
+  await t.test('the app file: only the owner puts it online, everybody can get it', async () => {
+    const now = (more) => ({ v: '3.9.3', c: 28, n: 12, s: 2349648, h: 'a'.repeat(64), t: NOW, ...more });
+    for (const who of [ann, ben, max, guest, null]) { await no(who, 'PUT', 'appfile/now', now()); await no(who, 'PUT', 'appfile/parts/28/0', 'AAAA'); await no(who, 'DELETE', 'appfile'); }
+    await yes(zoe, 'PUT', 'appfile/parts/28/0', 'A'.repeat(262144)); await yes(zoe, 'PUT', 'appfile/parts/28/11', 'AAAA'); await yes(zoe, 'PUT', 'appfile/now', now());
+    for (const at of ['appfile/now', 'appfile/parts/28/0']) for (const who of [null, guest, ann]) await yes(who, 'GET', at);
+    await yes(null, 'GET', 'appfile/parts', undefined, '&shallow=true');
+    for (const bad of [{ v: 'new' }, { c: 'x' }, { n: 61 }, { n: 0 }, { s: -1 }, { h: 'abc' }, { t: 5 }, { extra: 1 }, { h: null }]) await no(zoe, 'PUT', 'appfile/now', now(bad));
+    await no(zoe, 'PUT', 'appfile/parts/28/1', 'A'.repeat(270001)); await no(zoe, 'PUT', 'appfile/parts/28/1', 7); await no(zoe, 'PUT', 'appfile/parts/x/1', 'AAAA'); await no(zoe, 'PUT', 'appfile/parts/28/100', 'AAAA'); await no(zoe, 'PUT', 'appfile/more', 'AAAA');
+    for (const who of [ann, max]) await no(who, 'DELETE', 'appfile/parts/28');
+    await yes(zoe, 'DELETE', 'appfile/parts/28'); await yes(zoe, 'DELETE', 'appfile');
+  });
   await t.test('news: super admins write it, everybody reads it', async () => {
     const item = (m = 'Hello', u = Date.now() + H) => ({ m, u, t: NOW });
     for (const who of [ann, ben, guest, null]) await no(who, 'PUT', 'news/abcdef', item());

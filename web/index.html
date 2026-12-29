@@ -234,6 +234,12 @@
     <p class="note" id="clanhint"></p>
   </section>
 
+  <section id="getapp" class="screen sheet small" hidden>
+    <header><h2>Android app</h2><button class="back">Done</button></header>
+    <p id="getline"></p>
+    <div class="go"><button id="getgo" type="button" class="main" hidden>Download the app file</button></div>
+    <p id="getnote" class="note" role="status"></p>
+  </section>
   <section id="settings" class="screen sheet small" hidden>
     <header><h2>Settings</h2><button class="back">Done</button></header>
     <div class="field"><span>Difficulty</span><div class="pick levels" role="radiogroup" aria-label="Difficulty"></div></div>
@@ -263,7 +269,7 @@
       <p class="note" id="padnote" role="status"></p>
       <dl id="padlist" hidden></dl></div>
     <div id="version" class="go"><p class="note"><b id="versionname"></b><span id="versionnote" role="status"></span></p><button id="versionlook" type="button" hidden>Look for an update</button></div>
-    <p id="appfile" class="note" hidden></p>
+    <div id="filebox" hidden><p id="appfile" class="note"></p><div class="go"><button id="filego" type="button" class="main" hidden>Update the app file</button></div><p id="filenote" class="note" role="status"></p></div>
     <div id="staffdoors" class="go" hidden><button id="adminbar" type="button">Admin</button><button id="superbar" type="button" hidden>Super admin</button></div>
   </section>
 
@@ -303,6 +309,7 @@
     <div><h3>Admins</h3><ul id="adminlist" class="rows"></ul><p class="note" id="bossnote" role="status"></p></div>
     <button id="toadmin">Give gifts to players</button>
     <div id="eventbox"><h3>Events for everybody</h3><div class="pick" id="eventtime" role="radiogroup" aria-label="For how long"></div><ul id="eventlist" class="rows"></ul><p class="note" id="eventnote" role="status"></p></div>
+    <div id="fileonline" class="staffbox" hidden><h3>Android app file</h3><p class="note" id="filenow"></p><div class="go"><button id="fileput" type="button" class="main" hidden>Choose the app file</button><button id="filedown" type="button" hidden>Take it offline</button></div><input id="filepick" type="file" accept=".apk,application/vnd.android.package-archive" aria-label="The app file" hidden><p class="note" id="fileputnote" role="status"></p></div>
     <div class="staffbox"><h3>News board</h3><form id="newsform"><textarea id="newstext" maxlength="240" rows="2" placeholder="Everybody sees this on the first screen" aria-label="Your message"></textarea><div class="go"><div class="pick" id="newsfor" role="radiogroup" aria-label="For how long"></div><button id="newsgo" class="main">Send it</button></div></form><ul id="newsrows" class="rows"></ul><p class="note" id="newsnote" role="status"></p></div>
     <div class="staffbox"><h3>Tournaments</h3><ul id="cuprows" class="rows"></ul><p class="note" id="cupnote" role="status"></p><div class="go"><button id="newcup">Start a tournament</button></div></div>
     <div class="staffbox"><h3>Gift codes</h3><ul id="coderows" class="rows"></ul><p class="note" id="codesnote" role="status"></p><div class="go"><button id="newcode">Make a gift code</button></div></div>
@@ -597,6 +604,7 @@
 <script src="js/gaze.js"></script>
 <script src="js/build.js"></script>
 <script src="js/behind.js"></script>
+<script src="js/appfile.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
