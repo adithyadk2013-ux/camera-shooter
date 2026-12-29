@@ -17,6 +17,7 @@ import android.provider.MediaStore;
 import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
 import android.widget.TextView;
 import java.io.InputStream;
 import java.util.Collections;
@@ -33,6 +34,9 @@ public class Checks extends Instrumentation {
     private final StringBuilder report = new StringBuilder("\n");
     private int bad;
     private MainActivity app;
+
+    /** Two pieces and a bit, because the page hands files over in pieces. */
+    private static final int SIZE = 900000;
 
     interface Check { void run() throws Throwable; }
 
@@ -117,19 +121,39 @@ public class Checks extends Instrumentation {
                 box.delete(all, null, null);
             }
         });
+        check("the page finds everything that saves a video or a photo, itself", () -> {
+            /* A web view hands out exactly these: public, and marked for the page. */
+            java.util.Set<String> has = new java.util.TreeSet<>();
+            for (java.lang.reflect.Method m : Bridge.class.getMethods()) if (m.isAnnotationPresent(android.webkit.JavascriptInterface.class)) has.add(m.getName());
+            report.append("        ").append(has).append('\n');
+            for (String name : new String[] {"version", "photos", "filmStart", "filmPart", "filmSend", "filmSaves", "filmSave", "filmKeep", "filmOpen", "look", "renew"}) if (!has.contains(name)) throw new AssertionError("no " + name);
+            same(phone.getPackageManager().getPackageInfo(phone.getPackageName(), 0).versionName, new Bridge(app).version());
+            report.append("        this app file says: ").append(new Bridge(app).version()).append('\n');
+        });
         check("the page itself saves a video and a photo to the gallery", () -> {
             /* The real device.js and film.js of the game, without its 3D world. */
-            String page = "<script>window.CS={clamp:(v,a,b)=>Math.min(b,Math.max(a,v)),Sound:function(){},CONFIG:{site:''}}</script><script src=js/device.js></script><script src=js/film.js></script>"
-                + "<script>(async()=>{const say=[CS.device.kind,CS.device.appFile,CS.device.appFileOld];for(const type of ['video/mp4','image/jpeg']){const f=new File([new Uint8Array(2500000).fill(9)],type[0]==='v'?'camera-shooter-best-moment.mp4':'camera-shooter-photo.jpg',{type});"
-                + "const w=await CS.device.ways(f);say.push(JSON.stringify(w));const r=await CS.device.saveFilm(f);say.push(r.ok+' '+r.text)}window.SAID=say.join('\\n')})().catch(e=>{window.SAID='broke: '+e})</script>";
+            String page = "<script>window.SAID='start';window.onerror=(e)=>{SAID+='\\nerror '+e};window.CS={clamp:(v,a,b)=>Math.min(b,Math.max(a,v)),Sound:function(){},CONFIG:{site:''}}</script><script src=js/device.js></script><script src=js/film.js></script>"
+                + "<script>(async()=>{const say=(t)=>{SAID+='\\n'+t};say(CS.device.kind+', app file '+CS.device.appFile+', old: '+CS.device.appFileOld);for(const type of ['video/mp4','image/jpeg']){const f=new File([new Uint8Array(" + SIZE + ").fill(9)],type[0]==='v'?'camera-shooter-best-moment.mp4':'camera-shooter-photo.jpg',{type});"
+                + "say(JSON.stringify(await CS.device.ways(f)));const r=await CS.device.saveFilm(f);say(r.ok+' '+r.text)}say('done')})().catch(e=>{SAID+='\\nbroke: '+e+' done'})</script>";
             ContentResolver box = app.getContentResolver();
             box.delete(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, null); box.delete(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null, null);
-            main(() -> app.web.loadDataWithBaseURL(Files.HOME, page, "text/html", "utf-8", null));
             String[] said = {"null"};
-            for (int i = 0; i < 120 && "null".equals(said[0]); i++) { Thread.sleep(500); main(() -> app.web.evaluateJavascript("window.SAID||null", v -> said[0] = v)); }
+            /* In a window of its own: on a slow phone the game would keep the first one busy for minutes. */
+            main(() -> { app.web.destroy(); app.web = null; });
+            Thread.sleep(3000);
+            main(() -> {
+                app.web = new WebView(app);
+                app.web.getSettings().setJavaScriptEnabled(true);
+                app.web.getSettings().setDomStorageEnabled(true);
+                app.web.addJavascriptInterface(new Bridge(app), "CSAndroid");
+                app.web.setWebViewClient(app.new Pages() { @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { said[0] += " crashed"; return true; } });
+                app.setContentView(app.web);
+                app.web.loadDataWithBaseURL(Files.HOME, page, "text/html", "utf-8", null);
+            });
+            for (int i = 0; i < 90 && !said[0].contains("done") && !said[0].contains("crashed"); i++) { Thread.sleep(1000); main(() -> app.web.evaluateJavascript("window.SAID||null", v -> { if (!said[0].contains("crashed") && !"null".equals(v)) said[0] = v; })); }
             report.append("        ").append(said[0].replace("\\n", "\n        ")).append('\n');
             for (Uri all : new Uri[] {MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Images.Media.EXTERNAL_CONTENT_URI}) {
-                try (Cursor c = box.query(all, new String[] {"_display_name", "_size"}, null, null, null)) { same(1, c.getCount()); c.moveToFirst(); report.append("        ").append(c.getString(0)).append("  ").append(c.getLong(1)).append(" bytes\n"); same(2500000L, c.getLong(1)); }
+                try (Cursor c = box.query(all, new String[] {"_display_name", "_size"}, null, null, null)) { same(1, c.getCount()); c.moveToFirst(); report.append("        ").append(c.getString(0)).append("  ").append(c.getLong(1)).append(" bytes\n"); same((long) SIZE, c.getLong(1)); }
                 box.delete(all, null, null);
             }
             main(() -> app.web.loadUrl("about:blank"));
