@@ -105,7 +105,7 @@
     },
     async saveFilm(file) {
       if (AN) return (await this.handOver(file)) && AN.filmSave() ? 'Saved. You find it with your other videos.' : 'That did not work. Try again.';
-      if (this.kind === 'claude') { try { await this.saver.save({ filename: file.name, data: file }); return 'Saved. Now you can send it from your gallery or your downloads.'; } catch (e) { return ''; } }
+      if (this.kind === 'claude') { try { await this.saver.save({ filename: file.name, data: file }); return 'Saved. Now you can send it from your gallery or your downloads.'; } catch (e) { return !e || ['declined', 'rate_limited'].includes(e.code) ? '' : e.code === 'host_unavailable' ? 'The Claude app on this phone cannot save files. Open this page in your browser, then it works.' : 'That did not work here. Try it again.'; } }
       const url = URL.createObjectURL(file), a = Object.assign(document.createElement('a'), { href: url, download: file.name });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
       return this.touch ? 'Saved. You find it in your downloads.' : 'Saved in your downloads. Now you can put it into WhatsApp.';
