@@ -709,6 +709,16 @@ body:not(.dark) #party b { color: #a3123f; text-shadow: 0 0 12px rgba(255, 255, 
 #corebar.weak i { background: #ff5a3c; }
 #corebar b { margin-left: 5px; font-size: 21px; font-weight: 780; color: #ffd36b; }
 #corebar small { font-size: 14px; margin-left: -3px; }
+/* The modes with a job to do: the drill, the time, or how the bus is doing. */
+#jobbar { display: flex; align-items: center; gap: 7px; line-height: 1; font-variant-numeric: tabular-nums; }
+#jobbar[hidden] { display: none; }
+#jobbar span { width: 92px; height: 13px; padding: 2px; border: 2px solid #ffc83c; border-radius: 3px; background: rgba(10, 13, 14, .4); }
+#jobbar i { display: block; height: 100%; background: #ffc83c; transform-origin: 0 50%; }
+#jobbar.weak span { border-color: #ff5a3c; }
+#jobbar.weak i { background: #ff5a3c; }
+#jobbar b { margin-left: 3px; font-size: 21px; font-weight: 780; color: #ffd36b; }
+#jobbar small { font-size: 14px; margin-left: -3px; }
+#hud.job #shieldbar,
 #hud.base #shieldbar { top: calc(var(--t) + 126px); }
 #hud #build svg { width: 32px; }
 #hud.building #build { background: #f3f5f0; border-color: #fff; }

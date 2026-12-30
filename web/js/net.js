@@ -10,7 +10,7 @@
   const ERA = CS.ERA, STAND_IN = { spitter: ['zombie', 27], riot: ['zombie', 27], leaper: ['runner', 27], exploder: ['runner', 28], ghost: ['zombie', 28], medic: ['zombie', 28], splitter: ['zombie', 28], mini: ['runner', 28] };
   const stand = (kind, era) => (STAND_IN[kind] && era < STAND_IN[kind][1] ? STAND_IN[kind][0] : kind);
   /* Words that keep older apps out of what they do not know. Here they mean the usual thing. */
-  const ROOMS = { coop2: 'coop', rush: 'coop', base: 'coop', party: 'team', party2: 'team', party3: 'team', party4: 'team' }, PLAYS = { rush: 'rush', base: 'base' };
+  const ROOMS = { coop2: 'coop', rush: 'coop', base: 'coop', tower: 'coop', heist: 'coop', bus: 'coop', party: 'team', party2: 'team', party3: 'team', party4: 'team' }, PLAYS = { rush: 'rush', base: 'base', tower: 'tower', heist: 'heist', bus: 'bus' };
   const BEAT = 1 / 12, QUIET = 4, GRACE = 5, KEEP = 2.5, GLIMPSE = 0.6;
   const num = (v, lo, hi, or = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, lo, hi) : or; };
   const int = (v, lo, hi, or = 0) => Math.round(num(v, lo, hi, or));
@@ -50,8 +50,8 @@
     /* play: only a game of that kind ('' for ordinary waves, 'rush' for a boss rush). Left out: whatever is on. */
     together(play) {
       const host = this.host('coop', '', play);
-      if (host) return { gid: host.raw.g, guest: true, level: int((host.raw.w || [])[5], 0, 2, 1), world: placeOf(host.raw.o), play: host.raw.play || '' };
-      return { gid: Math.random().toString(36).slice(2, 10), guest: false, world: this.app.place, play: play || '' };
+      if (host) return { gid: host.raw.g, guest: true, level: int((host.raw.w || [])[5], 0, 2, 1), world: CS.mapFor ? CS.mapFor(host.raw.play, placeOf(host.raw.o)) : placeOf(host.raw.o), play: host.raw.play || '' };
+      return { gid: Math.random().toString(36).slice(2, 10), guest: false, world: CS.mapFor ? CS.mapFor(play, this.app.place) : this.app.place, play: play || '' };
     }
     /* The team battle that is on in this room, with what you need to know before you join it. */
     battle(gid) {
@@ -152,6 +152,8 @@
       if (team && type === 'stomp' && !d.told) this.say(KEEP, 'l', cm(d.x), cm(d.y), cm(d.z));
       /* Building: a guest asks the host for it. b: put it there, u: repair it or make it stronger, x: take it away. */
       if (type === 'wantpart') this.say(KEEP, 'a', 'bux'.indexOf(d.do), ...d.a);
+      /* Shooting at something that only the host counts: quest.js. */
+      if (type === 'job' && coop) this.say(KEEP, 'u', ...d.a);
       if (type === 'laid') { const m = d.mine; this.say(KEEP, 'm', m.id, cm(m.x), cm(m.y), cm(m.z)); }
       if (type === 'minegone' && !d.mine.remote) { const m = d.mine; this.say(KEEP, 'n', m.id, cm(m.x), cm(m.y), cm(m.z), cm(m.radius)); }
       if (type === 'launch' && me && d.by === me.id) { const r = d.rocket; this.say(KEEP, 'r', cm(r.x), cm(r.y), cm(r.z), cm(r.vx), cm(r.vy), cm(r.vz), cm(r.radius), r.weapon === 'flare' ? 1 : 0); }
@@ -217,6 +219,7 @@
       let mask = 0, bit = 0;
       for (const q of game.solids) if (q.blast) { if (!q.gone) mask |= 1 << bit; bit++; }
       s.w = [game.wave, PHASES.indexOf(game.phase), Math.round(game.clock * 10), game.left, mask, game.level, ...(game.play ? [Math.round(game.raced * 10), game.beaten ? 1 : 0] : [])];
+      if (game.quest) s.qz = game.quest.pack();
       s.f = game.foes.filter((f) => !f.dead).slice(0, 30).map((f) => { const a = [f.id, CS.ENEMY_IDS.indexOf(stand(f.kind, game.era)), cm(f.x), cm(f.z), Math.round(wrap(f.yaw) * 100), Math.ceil(f.hp), f.max, STATES.indexOf(f.state), cm(f.t), f.n, f.look]; if (f.fly) a.push(cm(f.fly)); else if (f.up > 0.02) a.push(cm(f.up)); return a; });
       if (game.drops.length) s.d = game.drops.slice(0, 12).map((d) => [d.id, DROPS.indexOf(d.type), cm(d.x), cm(d.z), Math.round(Math.min(d.life, 25))]);
       /* Build your base: everything that stands there, how the core is doing, the metal, and from where they come next. */
@@ -387,6 +390,7 @@
           game.emit('foeshot', { foe: team ? at : this.foe, from, to: [a[1] / 100, a[2] / 100, a[3] / 100], hit: Boolean(a[4]), weapon: id, quiet: Boolean(a[5]) && CS.takes(id, 'quiet'), friend: this.mode === 'coop' });
           break;
         }
+        case 'u': if (game.host && game.quest) game.quest.ask(p.id, a); break;
         case 'w': at.slash = game.time; view.sound.play('swish', { x: at.x, z: at.z, vol: 0.7 }); break;
         case 'g': {
           const kind = THROWN[int(a[8], 0, THROWN.length - 1)], ball = Boolean(CS.TOSS[kind]), from = team && ball && a.length > 9 ? game.seats[int(a[9], 0, 9)] : mine;
@@ -506,7 +510,7 @@
       game.chills = Boolean(s.q);
       const w = list(s.w, 9), wave = int(w[0], 0, 999), phase = PHASES[int(w[1], 0, 2)], heard = num((s.k || {})[this.myId], 0, 1e9), seen = new Set();
       this.acked = heard;
-      if (game.phase !== 'over') {
+      if (game.quest) { if (game.phase !== 'over' && Array.isArray(s.qz)) { game.quest.copy(list(s.qz, 20), { wave, phase, left: int(w[3], 0, 200) }); if (!game.quest.heard) { game.quest.heard = true; game.quest.late(); } } } else if (game.phase !== 'over') {
         if (phase === 'fight' && (game.phase !== 'fight' || game.wave !== wave)) { game.wave = wave; game.phase = 'fight'; game.emit('wave', { wave, boss: game.play === 'rush' || wave % 5 === 0 }); } else if (phase === 'rest' && game.phase === 'fight') { game.phase = 'rest'; game.emit('cleared', { wave }); }
         if (phase !== 'over') { game.wave = wave; game.clock = num(w[2] / 10, 0, 60); game.left = int(w[3], 0, 200); }
         if (game.play) game.raced = num(w[6] / 10, 0, 1e5);

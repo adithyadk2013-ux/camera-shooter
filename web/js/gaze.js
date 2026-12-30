@@ -8,7 +8,7 @@
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const nap = (ms) => new Promise((r) => setTimeout(r, ms)), rid = () => Math.random().toString(36).slice(2, 10);
   /* The words in a message, and what they mean: mode and kind of waves. */
-  const WORDS = { coop: ['coop', ''], coop2: ['coop', ''], rush: ['coop', 'rush'], base: ['coop', 'base'], team: ['team', ''], party: ['team', ''], party2: ['team', ''], party3: ['team', ''], duel: ['duel', ''] };
+  const WORDS = { coop: ['coop', ''], coop2: ['coop', ''], rush: ['coop', 'rush'], base: ['coop', 'base'], tower: ['coop', 'tower'], heist: ['coop', 'heist'], bus: ['coop', 'bus'], team: ['team', ''], party: ['team', ''], party2: ['team', ''], party3: ['team', ''], duel: ['duel', ''] };
   const whole = (v, lo, hi, or) => (Number.isInteger(v) ? clamp(v, lo, hi) : or);
   const COLOUR = ['#9cc9ff', '#ff9d8f'];
 
@@ -79,7 +79,7 @@
       if (s.s !== 'show' && typeof s.sg === 'string') return { gid: s.sg.slice(0, 20), ask: true };
       const word = s.s === 'show' ? WORDS[s.sm] : [s.s, s.play || ''];
       if (!word || !/^(coop|team|duel)$/.test(word[0]) || (word[0] === 'duel' && s.o === undefined) || typeof s.g !== 'string') return null;
-      const [mode, play] = word, host = s.s === 'show' || mode === 'duel' ? p : this.host(mode, s.g), world = host && CS.placeOf(host.raw.o), w = (host && Array.isArray(host.raw.w) && host.raw.w) || [];
+      const [mode, play] = word, host = s.s === 'show' || mode === 'duel' ? p : this.host(mode, s.g), world = host && CS.mapFor(play, CS.placeOf(host.raw.o)), w = (host && Array.isArray(host.raw.w) && host.raw.w) || [];
       if (!host || !world || !CS.MAPS[world]) return null;
       const at = { gid: s.g, mode, play, world, level: 1 };
       if (mode === 'coop') at.level = whole(w[5], 0, 2, 1);
@@ -191,7 +191,7 @@
       g.gone = here ? 0 : g.gone + 0.2;
       const s = (friend && friend.raw) || {}, over = game.phase === 'over' || (g.gone > 4 && g.t > 5);
       let line = '';
-      if (at.mode === 'coop') line = at.play === 'rush' ? `Boss ${game.wave || 1} of ${CS.RUSH.length}` : game.phase === 'rest' ? (game.wave ? `Wave ${game.wave} is done` : 'It starts in a moment') : `Wave ${game.wave}${game.left ? `, ${game.left} to beat` : ''}`;
+      if (at.mode === 'coop') line = game.quest ? game.quest.line() : at.play === 'rush' ? `Boss ${game.wave || 1} of ${CS.RUSH.length}` : game.phase === 'rest' ? (game.wave ? `Wave ${game.wave} is done` : 'It starts in a moment') : `Wave ${game.wave}${game.left ? `, ${game.left} to beat` : ''}`;
       else if (at.mode === 'team') line = CS.TEAM.names[game.kind] + (game.party ? (game.kind === 'infect' || game.kind === 'hide' ? `, ${game.uncaught().length} left` : game.kind === 'giant' ? `, ${game.small().filter((q) => !q.out).length} left` : game.outs ? `, ${game.inGame().length} left` : '') : game.kind === 'paint' ? `. Blue ${game.points[0]}%, red ${game.points[1]}%` : `. Blue ${game.points[0]}, red ${game.points[1]}`);
       else { const two = all.map((q) => { const p = net.people.get(q.id), them = [...net.people.values()].find((o) => o !== p && o.inGame), lost = (n) => { let k = 0; for (; n; n >>>= 1) k += n & 1; return k; }; return `${q.name} ${q.won !== undefined ? q.won : them ? lost(whole(them.mask, 0, 1 << 20, 0) || whole((them.raw.r || [])[1], 0, 1 << 20, 0)) : 0}`; }); line = 'Duel. ' + two.join(', '); }
       if (s.pa && !over) line = s.pa === 2 ? `${g.name} picks an upgrade` : `${g.name} has paused the game`;

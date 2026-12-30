@@ -177,7 +177,7 @@
       if (!busy) { m.want(SONGS[CS.season] ? CS.season : 'menu'); m.soft(false); return; }
       const boss = this.reel || game.phase === 'over' ? null : game.foes.find((f) => f.kind === 'boss' && !f.dead);
       const up = keyOf(game.world);
-      if (!boss && !this.reel && game.mode === 'survival' && (game.play === 'rush' || game.wave % 5 === 4)) m.ready('boss', up);
+      if (!boss && !this.reel && game.mode === 'survival' && (game.play === 'rush' || (game.quest ? game.quest.id !== 'tower' || game.wave % 10 === 9 : game.wave % 5 === 4))) m.ready('boss', up);
       m.want(boss ? 'boss' : '', up);
       m.soft(this.overlay && this.overlay !== 'perks');
       if (boss) m.rush(boss.hp < boss.max * 0.3 ? 1.06 : 1);

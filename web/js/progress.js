@@ -19,6 +19,7 @@
     ['Hot Feet', 'Win Floor is lava'], ['Full of Surprises', 'Win Surprise mode'],
     ['Secret Finder', 'Find a secret place'], ['Nothing Stays Hidden', 'Find 15 secret places'],
     ['Giant Slayer', 'Beat the giant together'], ['Big Foot', 'Win as the giant'], ['Painter', 'Win a Paint battle'], ['Cold Hands', 'Win a Snowball fight'], ['House Rules', 'Win with Your own rules'],
+    ['Top Floor', 'Reach floor 10 of the Endless tower'], ['Skyscraper', 'Reach floor 25 of the Endless tower'], ['Clean Getaway', 'Get away with a Treasure robbery'], ['Diamond Hands', 'Bring the diamond to the van'], ['Everybody Home', 'Save everybody in Save the bus'],
   ];
   CS.awardsIn = (got) => CS.AWARDS.filter(([name]) => got.includes(name)).length;
 
@@ -62,7 +63,10 @@
     /* 3.8: photos you took, and how many presents of the day you opened. */
     'photos', 'gifts',
     /* 3.9: wins in the four new modes, and friends you turned back from a snowman. */
-    'giantwins', 'paintwins', 'snowwins', 'ownwins', 'thawed'];
+    'giantwins', 'paintwins', 'snowwins', 'ownwins', 'thawed',
+    /* 4.0: the highest floor of the Endless tower and all the floors you cleared, robberies that worked out, the most gold in one of
+       them and all of it, buses you brought home and the people in them. */
+    'towerbest', 'floors', 'heists', 'heistbest', 'gold', 'buses', 'people'];
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -70,7 +74,7 @@
   CS.rushTime = (n) => (n > 0 ? (SLOWEST - n) / 10 : 0);
   CS.rushMark = (seconds) => Math.max(1, SLOWEST - Math.max(1, Math.round(seconds * 10)));
   /* These keep the best there was. Everything else adds up. */
-  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas', 'gifts'];
+  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas', 'gifts', 'towerbest', 'heistbest'];
 
   /* ================= missions ================= */
 
@@ -137,6 +141,8 @@
     row('waves', 'rushes', 'Boss rush', 'Beat all six bosses in a row {n} times', [1, 5, 20], [250, 600, 1500]),
     row('waves', 'bases', 'Base builder', 'Hold out for {n} waves in Build your base', [3, 15, 60, 200]),
     row('waves', 'basebest', 'Stronghold', 'Hold out until wave {n} in Build your base', [3, 6, 10, 15], [80, 200, 500, 1200]),
+    row('waves', 'towerbest', 'Head in the clouds', 'Reach floor {n} of the Endless tower', [5, 10, 20, 30], [80, 200, 600, 1500]),
+    row('waves', 'floors', 'Going up', 'Clear {n} floors of the Endless tower', [3, 25, 100, 300]),
     row('waves', 'clean', 'Spotless', 'Clear {n} waves without being hit', [2, 10, 40, 150]),
     row('waves', 'perks', 'Upgraded', 'Choose {n} upgrades', [5, 30, 120, 400]),
     row('waves', 'boxes', 'Finders keepers', 'Pick up {n} things', [10, 60, 250, 1000]),
@@ -164,6 +170,11 @@
     row('play', 'snowwins', 'Cold hands', 'Win {n} Snowball fights', [1, 5, 20], [100, 300, 900]),
     row('play', 'thawed', 'Warm heart', 'Save {n} friends who are snowmen', [3, 15, 60], [60, 200, 600]),
     row('play', 'ownwins', 'House rules', 'Win {n} times with Your own rules', [1, 5, 20], [80, 200, 600]),
+    row('play', 'heists', 'Clean getaway', 'Get away with {n} Treasure robberies', [1, 5, 20], [100, 300, 900]),
+    row('play', 'heistbest', 'Heavy pockets', 'Bring {n} bags of gold home from one robbery', [5, 10, 16], [80, 250, 700]),
+    row('play', 'gold', 'Gold fingers', 'Bring {n} bags of gold to the van', [10, 60, 250], [60, 200, 600]),
+    row('play', 'buses', 'Bus driver', 'Bring {n} buses home', [1, 5, 20], [100, 300, 900]),
+    row('play', 'people', 'Everybody on board', 'Save {n} people in Save the bus', [15, 80, 300], [60, 200, 600]),
     row('play', 'zips', 'High wire', 'Ride {n} zip lines', [5, 25, 100, 400]),
     row('play', 'hooks', 'Up we go', 'Land on {n} roofs with the grappling hook', [5, 25, 100, 400]),
     row('play', 'photos', 'Photographer', 'Take {n} photos', [1, 10, 50, 200], [30, 100, 300, 1000]),
@@ -180,7 +191,7 @@
     row('play', 'awards', 'Trophy shelf', 'Earn {n} awards', [3, 8, 15], [100, 250, 750]),
     row('play', 'owned', 'Good customer', 'Own {n} things from the shop', [1, 5, 15, 30], [30, 100, 300, 1000]),
   ];
-  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo') : r.text).replace('{n}', num(n)); });
+  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo').replace('{n} Treasure robberies', 'a Treasure robbery').replace('{n} buses', 'a bus') : r.text).replace('{n}', num(n)); });
   CS.MISSION_COUNT = CS.ROWS.reduce((s, r) => s + r.ns.length, 0) + Object.values(CS.MISSIONS).reduce((s, l) => s + l.length, 0);
 
   /* On how many maps you have been in the secret room. */
@@ -422,7 +433,7 @@
 
   /* Coins are worked out, never stored: what you did, minus what you bought. So playing on two phones
      can never lose or double them, and everybody starts with coins for what they did before there was a shop. */
-  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + (save.more.bonus || 0) + ((save.more.gunwins || 0) + (save.more.survived || 0)) * 40 + (save.more.catches || 0) * 3 + (((save.more.lastwins || 0) + (save.more.lavawins || 0) + (save.more.mixwins || 0) + (save.more.giantwins || 0) + (save.more.paintwins || 0) + (save.more.snowwins || 0) + (save.more.ownwins || 0)) * 50 + (save.more.unseen || 0) * 40 + (save.more.found || 0) * 5 + (save.more.bases || 0) * 10) + CS.awardsIn(save.got) * 100
+  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + (save.more.bonus || 0) + ((save.more.gunwins || 0) + (save.more.survived || 0)) * 40 + (save.more.catches || 0) * 3 + (((save.more.lastwins || 0) + (save.more.lavawins || 0) + (save.more.mixwins || 0) + (save.more.giantwins || 0) + (save.more.paintwins || 0) + (save.more.snowwins || 0) + (save.more.ownwins || 0)) * 50 + (save.more.unseen || 0) * 40 + (save.more.found || 0) * 5 + (save.more.bases || 0) * 10 + ((save.more.heists || 0) + (save.more.buses || 0)) * 50 + (save.more.floors || 0) * 10 + (save.more.gold || 0) * 5 + (save.more.people || 0) * 3) + CS.awardsIn(save.got) * 100
     + CS.EARNED.reduce((s, id) => s + CS.progressOf(id, save).filter((m) => m.done).length * GUN_COINS, 0)
     + CS.dailyCoins(save.daily) + CS.roadCoins(save.road)
     + CS.rowsOf(save).reduce((s, r) => s + r.coins.slice(0, r.done).reduce((a, b) => a + b, 0), 0);
@@ -437,8 +448,8 @@
      Like coins they are worked out and never stored: the ones of this month are all there are now, less what you had when it began. */
   CS.STARS = [
     { n: 1, text: 'for every enemy', of: (s) => s.total.kills }, { n: 3, text: 'for every player you beat', of: (s) => s.more.takedowns },
-    { n: 5, text: 'for every wave you clear', of: (s) => s.more.waves }, { n: 2, text: 'for every minute in a game', of: (s) => s.more.minutes },
-    { n: 25, text: 'for every battle or duel you win', of: (s) => s.total.duels + ['teams', 'gunwins', 'survived', 'lastwins', 'unseen', 'rushes', 'lavawins', 'mixwins', 'giantwins', 'paintwins', 'snowwins', 'ownwins'].reduce((n, k) => n + (s.more[k] || 0), 0) },
+    { n: 5, text: 'for every wave or floor you clear', of: (s) => s.more.waves + (s.more.floors || 0) }, { n: 2, text: 'for every minute in a game', of: (s) => s.more.minutes },
+    { n: 25, text: 'for every battle, duel, robbery or bus you win', of: (s) => s.total.duels + ['teams', 'gunwins', 'survived', 'lastwins', 'unseen', 'rushes', 'lavawins', 'mixwins', 'giantwins', 'paintwins', 'snowwins', 'ownwins', 'heists', 'buses'].reduce((n, k) => n + (s.more[k] || 0), 0) },
     { n: 40, text: 'for every mission of the day', of: (s) => s.more.dailies },
   ];
   CS.starsOf = (save) => CS.STARS.reduce((s, q) => s + q.n * (q.of(save) || 0), 0);
@@ -571,7 +582,7 @@
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
   CS.WORN = ['win', 'edge', 'hat', 'pack'];
-  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted'), goods38 = CS.GOODS.findIndex((g) => g.pages), count38 = CS.FRESH.indexOf('photos'), goods39 = CS.GOODS.length, count39 = CS.FRESH.indexOf('giantwins');
+  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted'), goods38 = CS.GOODS.findIndex((g) => g.pages), count38 = CS.FRESH.indexOf('photos'), goods39 = CS.GOODS.length, count39 = CS.FRESH.indexOf('giantwins'), count40 = CS.FRESH.indexOf('towerbest');
   const MARKS = [
     { mark: '#', goods: [GOODS_271, goods31], counts: [0, count31], worn: ['win'], coat: true },
     { mark: '$1', goods: [goods31, goods32], counts: [count31, count32], worn: ['edge', 'hat'] },
@@ -587,7 +598,9 @@
     /* And for 3.8. */
     { mark: '$8', goods: [goods38, goods39], counts: [count38, count39], worn: [] },
     /* 3.9 only counts something. Whatever sells something next has to end goods39 before its own first thing. */
-    { mark: '$9', goods: [goods39, CS.GOODS.length], counts: [count39, CS.FRESH.length], worn: [] },
+    { mark: '$9', goods: [goods39, CS.GOODS.length], counts: [count39, count40], worn: [] },
+    /* Nor does 4.0 sell anything. */
+    { mark: '%1', goods: [CS.GOODS.length, CS.GOODS.length], counts: [count40, CS.FRESH.length], worn: [] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };

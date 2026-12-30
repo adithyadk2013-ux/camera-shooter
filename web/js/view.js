@@ -456,7 +456,7 @@
       if (w.orbit) c.yaw += dt * 0.42; else c.yaw += CS.wrap(w.yaw - c.yaw) * (1 - Math.exp(-5 * dt));
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), side = w.orbit ? 0 : 0.5, want = w.far || (w.orbit ? 3.3 : 3), hy = c.y + 1.55, up = w.far ? 0.42 : w.orbit ? 0.18 : 0.3, all = this.game.solids;
       /* Round your base: over the things that you built. */
-      if (w.far) this.game.solids = all.filter((s) => !s.core && !s.built);
+      if (w.far) this.game.solids = all.filter((s) => !s.core && !s.built && !s.rolls && s.kind !== 'bigsafe' && s.kind !== 'busstop');
       const d = [s * want + k * side, up * want, k * want - s * side], len = Math.hypot(...d), u = d.map((q) => q / len), wall = this.game.rayWorld([c.x, hy, c.z], u, len + 0.3);
       this.game.solids = all;
       let far = wall && wall.solid ? Math.max(0.7, wall.t - 0.3) : len;

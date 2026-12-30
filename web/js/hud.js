@@ -97,7 +97,7 @@
       this.flag('hud', 'range', game.mode === 'range');
       this.flag('hud', 'thing', Boolean(me.thing));
       this.hide('tried', game.mode !== 'range');
-      this.basePanel(s);
+      this.basePanel(s); this.questPanel(s);
       this.text('score', me.score.toLocaleString('en'));
       this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
       const melee = Boolean(gun.def.reach || gun.def.pitch), clip = me.magSize();
@@ -202,6 +202,7 @@
       if (me.alive) for (const d of game.drops) if (d.type === 'rocket') this.treasure(s, d, cx, cy, u);
       if (game.mode === 'team') { if (CS.TEAM.late(game.kind)) this.late(s, cx, cy, u); else if (game.party) this.party(s, cx, cy, u); else this.battle(s, cx, cy, u); }
       if (game.core) this.baseMarks(s, cx, cy, u);
+      if (game.quest) this.questMarks(s, cx, cy, u);
       if (s.find && s.find.is === 'open' && me.alive) this.treasure(s, s.find.door, cx, cy, u, 'Secret door', '#ffc83c', '#ffeeb8');
       if (this.calls.length) this.calling(s, dt, cx, cy, u);
 

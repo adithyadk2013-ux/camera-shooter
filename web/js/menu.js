@@ -763,13 +763,13 @@
       box.textContent = '';
       if (!inRoom) return;
       const host = net.host('coop');
-      $('together').textContent = host ? `Join ${host.name} ${CS.MAPS[CS.placeOf(host.raw.o)].where}, ${host.raw.play === 'rush' ? 'boss' : 'wave'} ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
+      $('together').textContent = host ? CS.QUESTS[host.raw.play] ? `Join ${host.name}: ${CS.MODES.find((m) => m.id === host.raw.play).name}` : `Join ${host.name} ${CS.MAPS[CS.placeOf(host.raw.o)].where}, ${host.raw.play === 'rush' ? 'boss' : 'wave'} ${(host.raw.w || [1])[0] || 1}` : 'Play waves together';
       $('where').hidden = Boolean(host);
       const fight = net.battle();
       $('tobattle').textContent = fight ? (CS.TEAM.party(fight.kind) ? `Join ${fight.host.name}: ${CS.TEAM.names[fight.kind]}` : `Join ${fight.host.name}'s team battle`) : 'Game modes';
       for (const p of net.people.values()) {
         const who = p.signed ? this.nameTag(p) : make('b', { textContent: p.name });
-        const what = p.raw.s === 'coop' ? (p.raw.play === 'rush' ? 'in a boss rush' : p.raw.play === 'base' ? 'building a base' : 'fighting waves') : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' || p.raw.s === 'show' ? 'playing alone' : p.raw.s === 'watch' ? 'watching' : 'ready', li = make('li', {}, who, make('span', { textContent: what }));
+        const what = p.raw.s === 'coop' ? (p.raw.play === 'rush' ? 'in a boss rush' : p.raw.play === 'base' ? 'building a base' : { tower: 'in the endless tower', heist: 'robbing a safe', bus: 'saving the bus' }[p.raw.play] || 'fighting waves') : p.raw.s === 'duel' ? 'in a duel' : p.raw.s === 'team' ? 'in a battle' : p.raw.s === 'solo' || p.raw.s === 'show' ? 'playing alone' : p.raw.s === 'watch' ? 'watching' : 'ready', li = make('li', {}, who, make('span', { textContent: what }));
         if (!['duel', 'team'].includes(p.raw.s)) { const b = make('button', { textContent: 'Duel' }); b.addEventListener('click', () => { this.tap(); net.challenge(p.id); this.roomNote(`Challenge sent to ${p.name}. Waiting for an answer.`); }); li.append(b); }
         if (net.seenGame(p)) { const b = make('button', { textContent: 'Watch', className: 'main' }); b.setAttribute('aria-label', `Watch ${p.name} play`); b.addEventListener('click', () => { this.tap(); this.app.gazeOn(p.id); }); li.append(b); }
         box.append(li);

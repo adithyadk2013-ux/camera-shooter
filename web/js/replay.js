@@ -56,7 +56,7 @@
       if (SEEN.has(type)) this.mark(type, { ...d, ...(d.bolt ? { bolt: { ...d.bolt } } : {}), ...(d.rocket ? { rocket: { ...d.rocket } } : {}) });
       if (type === 'kill') { const hit = this.hits.get(d.foe); if (d.info.by === me.id) this.beat(d.foe, d.info.part || !hit ? d.info : hit.info); }
       if (type === 'felled' && d.killer && d.killer === game.mySeat && d.victim !== d.killer) { const f = d.victim.f, hit = f && this.hits.get(f); if (f) this.beat(f, hit && this.clock - hit.at < 4 ? hit.info : {}, d.victim.name); }
-      if (['fresh', 'back', 'revive'].includes(type)) { this.fence = this.clock + 0.02; this.kills = []; }
+      if (['fresh', 'back', 'revive'].includes(type) || (type === 'quest' && d.what === 'floor')) { this.fence = this.clock + 0.02; this.kills = []; }
       if ((type === 'match' && game.won > game.lost) || type === 'rushed' || (type === 'teamover' && d.won)) this.last();
     }
     mark(type, d) { this.marks.push({ at: this.clock, type, d }); }
@@ -103,6 +103,7 @@
       if (game.mixed) f.mixed = game.mixed;
       if (game.kind === 'snow') f.icies = game.seats.filter((s) => s.icy && !game.standing(s)).map((s) => ({ ...s.icy, n: s.n, side: s.side }));
       if (this.lifts.length) f.lifts = this.lifts.map((s) => [s.y0, s.y1]);
+      if (game.quest) f.quest = game.quest.still();
       this.frames.push(f);
     }
     /* Keep it: from a little before the first of them until a little after the last. */
@@ -139,6 +140,8 @@
       if (game.towers) own('lavaNow', () => this.lava);
       if (game.mixed) own('mixed', game.mixed);
       if (game.kind === 'snow') own('icies', []);
+      /* The job as it was back then: how far the bus was, which floor it was and what stood on it. */
+      if (game.quest) { own('quest', Object.create(game.quest)); const { solids } = clip.frames[0].quest; if (solids) own('solids', solids); }
       this.you = this.ghost('you');
       /* How everybody looked when the tape first saw them. */
       for (const f of clip.frames) for (const l of ['foes', 'pals']) for (const [real, a] of f[l]) if (!this.ghosts.has(real)) this.ghosts.set(real, { ...a });
@@ -183,6 +186,7 @@
       if (A.lava) this.lava = { ...A.lava, y: lerp(A.lava.y, B.lava.y, k) };
       if (A.mixed) g.mixed = A.mixed;
       if (A.icies) g.icies = A.icies;
+      if (A.quest) { for (const x in A.quest) Object.defineProperty(g.quest, x, { value: A.quest[x], writable: true, configurable: true, enumerable: true }); if (A.quest.d !== undefined) { g.quest.d = lerp(A.quest.d, B.quest.d, k); g.quest.at = CS.BUS.pose(g.quest.d); } }
       if (A.zone) this.zone = { ...A.zone, r: lerp(A.zone.r, B.zone.r, k) };
       if (A.lifts) this.clip.lifts.forEach((s, i) => { const q = this.ghost(s); q.y0 = lerp(A.lifts[i][0], B.lifts[i][0], k); q.y1 = lerp(A.lifts[i][1], B.lifts[i][1], k); });
     }

@@ -116,7 +116,7 @@
     get outs() { return T.once(this.kind) || this.lives > 0; },
     /* Seconds until somebody is back. */
     get backIn() { return this.mixed ? CS.MIX.back : this.kind === 'paint' ? CS.PAINT.back : this.kind === 'snow' ? CS.SNOW.thaw : T.back; },
-    paceOf(p) { return (this.quick || 1) * (this.kind === 'paint' ? this.slippery(p) : p.big ? CS.GIANT.pace : 1); },
+    paceOf(p) { return (this.quick || 1) * (this.quest ? this.quest.pace(p) : this.kind === 'paint' ? this.slippery(p) : p.big ? CS.GIANT.pace : 1); },
     seatOf(by) { return this.seats.find((s) => s.who === by || 'seat' + s.n === by) || null; },
     /* You take a place. Everyone else is drawn anew, because friends and enemies may have changed sides. */
     sitDown(n) {
