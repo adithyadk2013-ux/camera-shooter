@@ -290,6 +290,20 @@ test('the key to see yourself is V, and gives way to a key you had already chose
   }
   const slid = CS.readKeys(undefined, ['KeyV', 'V']); assert.equal(slid.slide[0], 'KeyV'); assert.ok(slid.behind[0] && slid.behind[0] !== 'KeyV');
 });
+test('the photo key is F, and gives way to a key you had already chosen', () => {
+  assert.deepEqual(CS.readKeys().photo, ['KeyF', 'F']);
+  for (const kept of [{ reload: ['KeyF', 'F'] }, { jump: ['KeyF', 'F'], behind: ['KeyX', 'X'], kit: ['KeyB', 'B'] }, { ...CS.plainKeys(), photo: undefined, slide: ['KeyF', 'F'] }]) {
+    const mine = CS.readKeys(JSON.parse(JSON.stringify(kept))), used = CS.ACTIONS.map((a) => mine[a.id][0]).filter(Boolean);
+    for (const id in kept) if (kept[id]) assert.deepEqual(mine[id], kept[id]); assert.ok(mine.photo[0] && mine.photo[0] !== 'KeyF'); assert.equal(new Set(used).size, used.length);
+  }
+  const slid = CS.readKeys(undefined, ['KeyF', 'F']); assert.equal(slid.slide[0], 'KeyF'); assert.ok(slid.photo[0] && slid.photo[0] !== 'KeyF');
+  assert.deepEqual(CS.readKeys({ photo: ['', ''] }).photo, ['', ''], 'no key at all is fine too');
+});
+test('every key in the list does something', () => {
+  const held = ['forward', 'back', 'left', 'right', 'run', 'kit', 'fire', 'aim'];
+  for (const { id } of CS.ACTIONS) assert.ok(CS.AT_ONCE.includes(id) || held.includes(id) || /^gun[123]$/.test(id), id);
+  for (const id of CS.AT_ONCE) assert.ok(CS.ACTIONS.some((a) => a.id === id), id);
+});
 test('the emote key is T, can be changed, and gives way to a key you had already chosen', () => {
   assert.equal(CS.readKeys().emote[0], 'KeyT');
   const mine = CS.readKeys({ reload: ['KeyT', 'T'] });

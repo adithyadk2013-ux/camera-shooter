@@ -132,6 +132,22 @@
       if (!this.view || this.view.world.real || this.vault) return false;
       return this.overlay === 'over' ? Boolean(this.clip) : Boolean(this.tape && !this.tape.closed && !this.net.mode);
     },
+    /* The same for the whole of this game, for the little camera on the screen. */
+    get canSnap() { return Boolean(this.tape && !this.net.mode); },
+    /* The key on a computer, or the little camera on the screen: straight in from the game, and straight back into it. */
+    snap() {
+      if (this.photo) { this.photoBack(); return; }
+      const free = this.playing;
+      if (free && !this.canPhoto) { this.hud.tip(this.net.mode ? 'Your friends keep playing, so take your photo when the game is over' : this.view.world.real ? 'Not while you look into your own room' : this.vault ? 'Not in the secret room' : this.opt.testing ? 'Not while you try out a map' : 'Not on the practice range', 3); return; }
+      this.photoOn();
+      if (this.photo && free) this.photo.from = null;
+    },
+    /* Whether that key means a photo here: on the page you see when you stop, on the last one, and to leave again. */
+    snapHere(e) {
+      if (!$('card').hidden || (e.target.closest && e.target.closest('input:not([type=range]), textarea, select'))) return false;
+      if (this.photo) return !this.photo.shot && !/^(Key[WASDQE]|Arrow|Space|Enter)/.test(e.code);
+      return this.canPhoto && this.overlay === this.menu.at && (this.overlay === 'pause' || this.overlay === 'over');
+    },
     photoOn() {
       if (this.photo || this.reel || !this.canPhoto) return;
       const from = this.overlay, { view, game } = this, clip = from === 'over' ? this.clip : this.tape.now();
@@ -293,7 +309,7 @@
       this.dirty = true;
     },
     /* Back to where you came from. */
-    photoBack() { const { photo: p } = this; if (!p) return; const to = p.from; this.photoOff(); this.cover(to); this.menu.show(to); this.dirty = true; },
+    photoBack() { const { photo: p } = this; if (!p) return; const to = p.from; this.photoOff(); if (!to) { this.menu.at = 'pause'; this.resume(); return; } this.cover(to); this.menu.show(to); this.dirty = true; },
   });
 
   /* ================= buttons and fingers ================= */
@@ -340,9 +356,9 @@
       const { photo: p } = this.app, s = $('phototime'), long = p.clip.to - p.clip.from;
       this.at = 'photo';
       Object.assign(s, { min: p.clip.from, max: p.clip.to, step: 0.05, value: p.t, disabled: long < 0.2 });
-      $('photohint').textContent = CS.device.touch ? 'One finger turns the camera. Two fingers move it and zoom.' : 'Drag to turn, scroll to zoom, W A S D to move.';
+      $('photohint').textContent = this.app.input.isTouch ? 'One finger turns the camera. Two fingers move it and zoom.' : 'Drag to turn, scroll to zoom, W A S D to move, E and Q to go up and down. Space takes the photo, Esc goes back.';
       $('photohint').classList.remove('gone');
-      clearTimeout(this.hintGone); this.hintGone = setTimeout(() => $('photohint').classList.add('gone'), 6000);
+      clearTimeout(this.hintGone); this.hintGone = setTimeout(() => $('photohint').classList.add('gone'), this.app.input.isTouch ? 6000 : 10000);
       this.photoClock(); this.photoFit();
       $('photogo').focus({ preventScroll: true });
     },

@@ -383,6 +383,14 @@ body:not(.playing):not(.placing) #hud, body:not(.playing) #glass { display: none
 #boss i { display: block; height: 100%; background: #ff3b28; transform-origin: 0 50%; }
 
 .mouse .touch { display: none !important; }
+/* Photo mode: on a computer a little camera with its key. On a phone it is on the page you see when you stop. */
+#snap { position: absolute; right: calc(var(--r) + 8px); top: calc(var(--t) + 60px); width: 48px; height: 52px; padding: 0; display: grid; place-content: center; justify-items: center; gap: 2px; background: rgba(15, 19, 20, .42); }
+#snap svg { width: 25px; height: 25px; }
+#snap kbd { margin: 0; padding: 0; background: none; color: #fff; font-size: 13px; }
+#snap kbd:empty { display: none; }
+.touchy #snap, .real #snap, #snap[hidden] { display: none; }
+#topause kbd { margin: 0 0 0 8px; color: #fff; background: rgba(255, 255, 255, .2); }
+.touchy #topause kbd, #topause kbd:empty { display: none; }
 #stick { position: absolute; left: calc(var(--l) + 26px); bottom: calc(var(--b) + 22px); width: 124px; height: 124px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .55); background: rgba(15, 19, 20, .2); }
 #stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(255, 255, 255, .85); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
 #fire { position: absolute; right: calc(var(--r) + 26px); bottom: calc(var(--b) + 24px); width: 96px; height: 96px; padding: 0; border-radius: 50%; background: rgba(15, 19, 20, .28); border: 4px solid #fff; }

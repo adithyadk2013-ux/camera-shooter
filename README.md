@@ -53,7 +53,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Watch a friend play** and cheer for them, from the friends list or from a room. You can switch it off for yourself in Settings.
 - **Player pages:** tap a name in a list and see what that player wears, their best score, their clan and the gun they like best.
 - **Your best moment as a video,** with a button to download it and one to send it. How that works on each kind of phone is in `web/js/film.js`.
-- **Photo mode:** stop a game, or open it on the last page, and move the camera around: go back a few seconds, change the colours, do an emote, put a frame around it, then download or send the picture (`web/js/photo.js`).
+- **Photo mode:** press F on a computer (or the little camera at the top), "Take a photo" when you stop the game on a phone, or open it on the last page. Then move the camera around: go back a few seconds, change the colours, do an emote, put a frame around it, then download or send the picture (`web/js/photo.js`).
 - **Monster book:** a page for all 11 enemies and 20 bosses, with a tip for each. Beat one to open its page, beat more for its stars. Half the book and the whole book have prizes nobody can buy (`web/js/book.js`).
 - **A present every day:** each one is better than the one before, with something to wear in every seventh. Whoever misses a day loses nothing (`web/js/daily.js`).
 - **Smooth on old phones:** the game looks at the phone, picks how detailed the picture is, and makes it lighter when it stutters. There is a Fastest picture and a switch to save battery in Settings (`web/js/pace.js`).

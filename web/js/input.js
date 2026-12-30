@@ -140,6 +140,7 @@
       pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.mouse(e); else slide(e); });
       for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, (e) => { if (e.pointerType === 'mouse') this.mouse(e); else drop(e); });
       $('pausebtn').addEventListener('click', () => this.app.act('pause'));
+      $('snap').addEventListener('click', () => this.app.act('photo'));
       for (const n of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(n, (e) => { if (!/INPUT|TEXTAREA/.test(e.target.tagName) && e.target.id !== 'code') e.preventDefault(); });
       document.addEventListener('touchmove', (e) => { if (live() && e.cancelable) e.preventDefault(); }, { passive: false });
     }
@@ -211,8 +212,9 @@
         this.edge = this.locked ? 0 : k < 0.07 ? (k - 0.07) / 0.07 : k > 0.93 ? (k - 0.93) / 0.07 : 0;
       });
       addEventListener('keydown', (e) => {
-        if (!this.app.playing) { if (e.code === 'Escape') this.app.act('back'); return; }
+        if (!this.app.playing && e.code === 'Escape') { this.app.act('back'); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (!this.app.playing) { if (!e.repeat && CS.actionOf(this.set.keys, e.code) === 'photo' && this.app.snapHere(e)) { e.preventDefault(); this.app.act('photo'); } return; }
         const what = CS.actionOf(this.set.keys, e.code);
         /* While the emotes are open, the numbers pick one. */
         if (this.app.wheelOn && /^(Digit|Numpad)\d$/.test(e.code)) { e.preventDefault(); if (!e.repeat) this.app.wheelPick((+e.code.slice(-1) + 9) % 10); return; }
@@ -247,7 +249,7 @@
     /* What a key or a button on a controller sets off, and what letting it go ends. */
     does(what) {
       const { app } = this;
-      if (/^(jump|slide|reload|browse|last|about|pause|emote|build)$/.test(what)) app.act(what);
+      if (CS.AT_ONCE.includes(what)) app.act(what);
       else if (/^gun/.test(what)) app.act('slot', +what[3] - 1);
       else if (what === 'kit') { if (app.act('kitdown') === 'hold') this.holding = true; }
       else if (what === 'fire') { this.keyGun = this.firing = true; app.act('trigger'); }

@@ -419,6 +419,7 @@
       this.strip(false);
       $('kit').querySelector('img').src = this.pics[me.kit.id];
       this.hud.shown = {};
+      $('snap').hidden = !this.canSnap;
       this.hints();
       this.uncover();
       if (opt.mode === 'survival' && !opt.testing) { this.warFrom = this.pals.now; this.account.began(); }
@@ -436,7 +437,7 @@
       if (this.game.quest) { this.questHints(); return; }
       if (this.set.total.games > 3) return;
       const t = this.input.isTouch, K = (id) => this.input.label(id);
-      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire. Jump onto cars and roofs, or slide while you walk.` : this.input.isPad ? `Left stick walks, right stick looks. ${K('fire')} fires, ${K('aim')} aims, ${K('jump')} jumps onto things, ${K('slide')} slides while you walk, ${K('browse')} changes weapon, ${K('reload')} reloads, ${K('kit')} throws, ${K('emote')} opens emotes and signals.` : `${['forward', 'left', 'back', 'right'].map(K).join(' ')} to walk, ${K('run')} to sprint, ${K('jump')} to jump onto things, ${K('slide')} to slide while you walk, mouse to look, click to fire, right click to aim, ${K('browse')} to change weapon, ${K('reload')} to reload, ${K('kit')} for your utility, ${K('emote')} for emotes and signals.`;
+      $('hint').textContent = t ? `Left thumb walks. ${this.input.tilting ? 'Slide the screen or tilt your phone to look.' : 'Slide the screen to look, flick it to turn fast.'} Hold the red button to fire. Jump onto cars and roofs, or slide while you walk.` : this.input.isPad ? `Left stick walks, right stick looks. ${K('fire')} fires, ${K('aim')} aims, ${K('jump')} jumps onto things, ${K('slide')} slides while you walk, ${K('browse')} changes weapon, ${K('reload')} reloads, ${K('kit')} throws, ${K('emote')} opens emotes and signals.` : `${['forward', 'left', 'back', 'right'].map(K).join(' ')} to walk, ${K('run')} to sprint, ${K('jump')} to jump onto things, ${K('slide')} to slide while you walk, mouse to look, click to fire, right click to aim, ${K('browse')} to change weapon, ${K('reload')} to reload, ${K('kit')} for your utility, ${K('emote')} for emotes and signals${this.canSnap && K('photo') ? `, ${K('photo')} for photo mode` : ''}.`;
       clearTimeout(this.hintT);
       this.hintT = setTimeout(() => { $('hint').textContent = ''; }, 9000);
     }
@@ -526,6 +527,7 @@
     act(name, data) {
       const { me, game } = this;
       if (name === 'back') { this.goBack(); return ''; }
+      if (name === 'photo') { this.snap(); return ''; }
       if (!this.playing || !me) return '';
       /* Down: every tap or shot shows you somebody else. */
       if (name === 'emote') { this.wheel(!this.wheelOn); return ''; }

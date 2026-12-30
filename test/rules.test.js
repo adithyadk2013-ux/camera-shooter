@@ -1229,7 +1229,7 @@ test('keys: one key does one thing, and odd saves fall back', () => {
   /* The slide key somebody chose before there were others. */
   assert.deepEqual(CS.readKeys(undefined, ['KeyV', 'V']).slide, ['KeyV', 'V']);
   assert.deepEqual(CS.readKeys(undefined, ['F5', 'F5']).slide, ['KeyC', 'C']);
-  assert.deepEqual(CS.readKeys({ jump: ['KeyF', 'F'], run: 7, kit: ['ControlLeft', 'x'], odd: ['KeyZ', 'Z'] }), { ...plain, jump: ['KeyF', 'F'] });
+  assert.deepEqual(CS.readKeys({ jump: ['KeyL', 'L'], run: 7, kit: ['ControlLeft', 'x'], odd: ['KeyZ', 'Z'] }), { ...plain, jump: ['KeyL', 'L'] });
   assert.deepEqual(CS.readKeys({ jump: ['KeyE', 'E'] }), plain, 'two things on one key');
   /* Taking a key from something else swaps the two. */
   const one = CS.setKey(plain, 'slide', 'KeyE', 'E');
