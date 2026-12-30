@@ -4,6 +4,7 @@
   const CS = window.CS, T = window.THREE, $ = (id) => document.getElementById(id), { clamp, lerp, damp, shared } = CS, { KEEN, BUILD, KIT, SWINGS, TIME, fist, grip, guard, GUNMETAL, BLACK, SILVER } = CS.forge;
   const { sin, cos, hypot, abs, min, max, random, PI } = Math, TAU = PI * 2, rand = (a, b) => a + random() * (b - a);
   const seg = (p, a, b) => { const t = clamp((p - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const SKY = new T.Vector3(0, 1, 0), LEAN = new T.Vector3();
   /* The first door is blue, the second one orange. For lamps, and for small lights. */
   const HUE = [[0.08, 0.42, 2.3], [2.5, 0.72, 0.06]], DYE = ['#2f8dff', '#ff8a1c'], VIOLET = [0.85, 0.3, 2.4];
 
@@ -173,7 +174,7 @@
     const m = new T.Mesh(own ? own.parts.mag.geometry : thrown, own ? own.parts.mag.material : coat), pivot = new T.Group(), lean = new T.Group();
     m.quaternion.setFromEuler(new T.Euler(0, 0, PI / 2)).multiply(new T.Quaternion().setFromEuler(new T.Euler(0, -TURN, 0)));
     m.position.set(0.24, 0, 0.09); m.castShadow = true; m.frustumCulled = false;
-    pivot.add(m); lean.add(pivot); lean.scale.setScalar(1.55);
+    pivot.add(m); lean.add(pivot);
     return { root: lean, pivot };
   };
 
@@ -308,8 +309,17 @@
         /* In your hand until the arm is far enough forward. */
         const hidden = r.mine && this.me && r.age < TIME.boomerang * LEAVES * 0.5 && !this.behind;
         q.root.visible = !hidden;
-        q.root.position.set(r.x, r.y, r.z); q.root.rotation.set(0.12, 0, 0.3 * sin(r.age * 2.4)); q.pivot.rotation.y = -r.spin;
-        if (!hidden) for (const s of [0, 2.5]) { const a = -r.spin + s, x = r.x + sin(a) * 0.42, z = r.z + cos(a) * 0.42; fx.lit.add({ x, y: r.y, z, life: 0.16, size: 0.07, grow: -0.2, r: 0.9, g: 0.75, b: 0.45, a: 0.5, cell: 0 }); }
+        /* Lying flat you would only see its edge. So it leans towards whoever looks, and far away it is drawn a bit bigger. */
+        const c = this.camera.position, away = hypot(c.x - r.x, c.y - r.y, c.z - r.z) || 1, big = 1 + clamp((away - 3) * 0.08, 0, 0.9);
+        LEAN.set((c.x - r.x) / away, (c.y - r.y) / away + 0.75 + 0.2 * sin(r.age * 2.4), (c.z - r.z) / away).normalize();
+        q.root.position.set(r.x, r.y, r.z); q.root.quaternion.setFromUnitVectors(SKY, LEAN); q.root.scale.setScalar(1.55 * big); q.pivot.rotation.y = -r.spin;
+        if (!hidden) {
+          /* A bright ribbon along the way it came, and a glow around the blades. Lights show up one picture later, so they are put one step ahead. */
+          const l = q.last || r, dx = r.x - l.x, dy = r.y - l.y, dz = r.z - l.z, far = hypot(dx, dy, dz);
+          if (dt && far > 0.02 && far < 6) for (const [wide, a] of [[0.05, 0.9], [0.16, 0.28]]) fx.lit.add({ x: r.x + dx * 0.4, y: r.y + dy * 0.4, z: r.z + dz * 0.4, lx: dx * 1.08, ly: dy * 1.08, lz: dz * 1.08, size: wide * big, life: 0.26, r: 2.3, g: 1.45, b: 0.5, a, cell: 5, spin: 0 });
+          fx.dot(r.x + dx, r.y + dy, r.z + dz, 0.62 * big, [1.7, 1.1, 0.45], 0.12, 'ring');
+        }
+        q.last = { x: r.x, y: r.y, z: r.z };
         if (dt) this.sound.play('whir', { ...(r.mine && this.me ? { vol: 0.5 / (1 + hypot(r.x - this.eye.x, r.z - this.eye.z) * 0.1), x: r.x, z: r.z } : { x: r.x, z: r.z, vol: 0.6 }), gap: 0.13, vary: 0.05 });
       }
       for (const [r, q] of all) if (!list.includes(r)) { this.scene.remove(q.root); all.delete(r); }
