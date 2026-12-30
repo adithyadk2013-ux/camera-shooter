@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'lands', 'progress', 'rules', 'reach', 'teams']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'progress', 'rules', 'reach', 'teams']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS;
 
 function solo({ world = 'camera', loadout = { primary: 'rifle', utility: 'hook' }, spot, bare = false } = {}) {
@@ -110,7 +110,7 @@ test('mastery: five steps, fewer for blades and the bow, and none for what you t
 /* ---------- outfits and backpacks ---------- */
 const mine = (more = {}) => CS.tidySave({ total: { kills: 90000 }, own: ['bow', 'hook', 's-dino', 'k-drake', 'k-school', 'h-crown'], look: CS.good('s-dino').look, pack: 'k-drake', hat: 'h-crown', loadout: { primary: 'bow', utility: 'hook' }, more: { hooks: 12, bow: 300 }, when: 1798453353000, ...more });
 test('outfits and backpacks are in the shop, travel to the account and come back the same', () => {
-  const shop = CS.GOODS.filter((g) => !g.owner && !g.wars && !g.season && !g.pages && !g.days), suits = shop.filter((g) => g.kind === 'suit'), packs = shop.filter((g) => g.kind === 'pack');
+  const shop = CS.GOODS.filter((g) => !g.owner && !g.wars && !g.season && !g.pages && !g.days && !g.secret), suits = shop.filter((g) => g.kind === 'suit'), packs = shop.filter((g) => g.kind === 'pack');
   assert.equal(suits.length, 8); assert.equal(packs.length, 9);
   for (const g of [...suits, ...packs]) { assert.ok(CS.offerOf(g).open, g.id); assert.ok(g.name && g.price > 0); }
   assert.deepEqual(suits.map((g) => g.look), [18, 19, 20, 21, 22, 23, 24, 25]);

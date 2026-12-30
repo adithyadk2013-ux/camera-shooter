@@ -129,7 +129,7 @@
       this.hud.banner(first ? `Secret place ${n} of ${all}` : 'Treasure!', first ? 'Coins, health and all your bullets' : 'Full health and all your bullets', 3.4);
       this.award('Secret Finder'); if (n >= 15) this.award('Nothing Stays Hidden');
       this.save(); this.missions();
-      if (prize) setTimeout(() => { this.hud.banner(`New ${prize.kind === 'hat' ? 'hat' : 'gun paint'}: ${prize.name}`, 'It waits for you in Weapons', 4); this.sound.play('award', { vol: 0.9 }); this.menu.jackets(); }, 3600);
+      if (prize) setTimeout(() => { this.hud.banner(`New ${{ hat: 'hat', paint: 'gun paint', pack: 'backpack' }[prize.kind]}: ${prize.name}`, 'It waits for you in Weapons', 4); this.sound.play('award', { vol: 0.9 }); this.menu.jackets(); }, 3600);
     },
     /* Back up. quick: the game is over or a new one starts. */
     climb(quick) {

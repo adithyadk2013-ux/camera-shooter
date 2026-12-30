@@ -203,6 +203,8 @@
       if (b.kind === 'bomb' || b.kind === 'meteor') { const big = b.kind === 'bomb'; this.fx.blast(b.x, Math.max(0.1, b.y), b.z, big ? 3 : 2.3); this.sound.play('boom', { x: b.x, z: b.z, vol: big ? 1.4 : 1, rate: big ? 1 : 1.25, far: 60, echo: true, gap: 0.06 }); return; }
       if (b.kind === 'pie') { this.fx.puff(b.x, Math.max(0.1, b.y), b.z, n || [0, 0.8, 0], 9, [1, 0.94, 0.86], 0.3, 0.5, 1.1); this.fx.spark(b.x, b.y, b.z, n || [0, 0.8, 0], 9, [1.4, 0.5, 0.6], 2.6); this.sound.play('snow1', { x: b.x, z: b.z, vol: 1.5, rate: 0.5, gap: 0.05 }); return; }
       if (b.kind === 'book') { this.fx.puff(b.x, Math.max(0.1, b.y), b.z, n || [0, 0.8, 0], 7, [0.95, 0.9, 0.78], 0.22, 0.6, 1); this.fx.spark(b.x, b.y, b.z, n || [0, 0.6, 0], 10, [1.4, 0.7, 2.6], 3.4); this.sound.play('clap', { x: b.x, z: b.z, vol: 1.1, rate: 0.7, gap: 0.05 }); return; }
+      if (b.kind === 'potion') { this.fx.gobs(b.x, Math.max(0.1, b.y), b.z, [0.35, 1, 0.2], 16); this.fx.spark(b.x, b.y, b.z, [0, 0.8, 0], 16, [0.8, 2.4, 0.4], 4); this.sound.play('crack', { x: b.x, z: b.z, vol: 1.2, gap: 0.05 }); this.sound.play('fizz', { x: b.x, z: b.z, vol: 0.8, rate: 0.6 }); return; }
+      if (b.kind === 'ball') { this.fx.puff(b.x, b.y, b.z, n || [0, 0.6, 0], 10, [0.95, 0.95, 0.92], 0.35, 0.5, 1); this.sound.play('pop', { x: b.x, z: b.z, vol: 1.1, rate: 0.6, gap: 0.05 }); return; }
       if (b.kind === 'gum') { this.fx.spark(b.x, b.y, b.z, n || [0, 0.8, 0], 14, [[2, 0.4, 0.8], [0.4, 1.4, 2], [2, 1.6, 0.4]][b.id % 3], 3.4); this.sound.play('pop', { x: b.x, z: b.z, vol: 0.9, gap: 0.05 }); return; }
       if (b.kind === 'rock') { this.fx.slam(b.x, b.z, 2.4); this.sound.play('crash', { x: b.x, z: b.z, vol: 1, rate: 0.6, echo: true }); return; }
       this.fx.spark(b.x, b.y, b.z, n || [0, 0.4, 0], 12, [0.7, 2, 3], 4);
@@ -558,6 +560,7 @@
         if (f.kind === 'boss' && f.state === 'throw') {
           f.trick = game.trickOf(f);
           const q = CS.TRICKS[f.trick];
+          this.bossTrick(f, q, game, dt);
           if (f.trick === 'leap' && f.t > q.at && f.t < q.till) fx.warn({ x: f.hop ? f.hop.tx : f.x, y: f.up, z: f.hop ? f.hop.tz : f.z }, q.slam, clamp((f.t - q.at) / (q.till - q.at), 0, 1));
           if (f.trick === 'quake' && f.t < q.at) fx.warn(f, 2.4, clamp(f.t / q.at, 0, 1));
           /* A red lane on the ground: this way he comes. */
@@ -580,7 +583,7 @@
           }
           if (f.trick === 'charge' && f.t > q.at && f.t < q.till && Math.random() < 0.8) fx.puff(f.x - Math.sin(f.yaw) * 0.6, f.up + 0.2, f.z - Math.cos(f.yaw) * 0.6, [0, 0.5, 0], 2, [0.34, 0.31, 0.3], 0.45, 0.4);
         }
-        if (f.kind === 'boss' && !['neon', 'moon', 'station', 'park', 'candy', 'castle', 'ship', 'deep', 'mall', 'school', 'orbit'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
+        if (f.kind === 'boss' && !['neon', 'moon', 'station', 'park', 'candy', 'castle', 'ship', 'deep', 'mall', 'school', 'orbit', 'bedroom', 'hospital', 'stadium', 'islands'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, f.base === 'train' ? [0.85, 0.86, 0.88] : [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
         /* A moan now and then, from whoever feels like it. */
         if (f.state === 'move' && !['human', 'drone', 'dummy'].includes(f.kind) && (f.moan = (f.moan === undefined ? rand(0, 6) : f.moan) - dt) < 0) { f.moan = rand(3.5, 9); this.sound.play(f.kind === 'runner' || f.kind === 'leaper' ? 'snarl' : f.kind === 'spitter' && Math.random() < 0.5 ? 'gurgle' : VOICE[f.kind] ? pick(VOICE[f.kind]) : WALKERS.includes(f.kind) ? pick(['moan1', 'moan2', 'moan3']) : 'grunt', { x: f.x, z: f.z, vol: f.kind === 'boss' ? 1.1 : 0.75, vary: 0.3, rate: f.kind === 'boss' ? 0.6 : f.kind === 'mini' ? 1.7 : 1, gap: 0.25 }); }
       }

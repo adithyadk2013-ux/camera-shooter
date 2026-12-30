@@ -66,7 +66,10 @@
     'giantwins', 'paintwins', 'snowwins', 'ownwins', 'thawed',
     /* 4.0: the highest floor of the Endless tower and all the floors you cleared, robberies that worked out, the most gold in one of
        them and all of it, buses you brought home and the people in them. */
-    'towerbest', 'floors', 'heists', 'heistbest', 'spare40', 'buses', 'people', 'bags'];
+    'towerbest', 'floors', 'heists', 'heistbest', 'spare40', 'buses', 'people', 'bags',
+    /* 4.1: five more maps, enemies you beat with a trap, and traps you switched on. */
+    'bossbedroom', 'bosstrain', 'bosshospital', 'bossstadium', 'bossislands', 'onbedroom', 'ontrain', 'onhospital', 'onstadium', 'onislands',
+    'secbedroom', 'sectrain', 'sechospital', 'secstadium', 'secislands', 'trap', 'levers'];
   /* No two counters may share a name. The bags of gold were called 'gold' in 4.0.0, like the gold revolver. The place they had in the
      saves stays empty (spare40), so that nobody's enemies turn into bags. */
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
@@ -100,6 +103,8 @@
   const num = (n) => n.toLocaleString('en-US');
   const named = (id) => { const w = CS.WEAPONS[id]; return w.a || (/^(ARX|Uzi)/.test(w.name) ? w.name : w.name[0].toLowerCase() + w.name.slice(1)); };
   const GUNS = [...CS.SLOTS.slice(0, 2).flatMap((s) => s.picks), 'rocket'], BLADES = CS.SLOTS[2].picks;
+  /* The Yeti, but Captain Bones. */
+  const called = (name) => (name.startsWith('The ') ? 'the ' + name.slice(4) : /^(Captain|Giggles|Sergeant|Professor|Commander|Doctor|Big Ted|Stormbeak)/.test(name) ? name : 'the ' + name);
   const gun = (id) => row('guns', id, CS.WEAPONS[id].name, `Beat {n} enemies with the ${named(id)}`, id === 'rocket' ? [5, 25, 75, 200] : id === 'arx' ? [100, 1000, 5000, 20000] : [20, 100, 300, 1000]);
   CS.GROUPS = [['guns', 'Guns'], ['blades', 'Blades and gadgets'], ['foes', 'Enemies'], ['skill', 'Skills'], ['waves', 'Waves and maps'], ['secret', 'Secrets'], ['play', 'Duels and more']];
   CS.ROWS = [
@@ -123,9 +128,9 @@
     row('foes', 'ghosts', 'Ghosts', 'Beat {n} ghosts', [5, 25, 100, 400]),
     row('foes', 'medics', 'Healers', 'Beat {n} healers', [5, 25, 100, 400]),
     row('foes', 'jellies', 'Jellies', 'Beat {n} big jellies', [10, 50, 200, 750]),
-    row('foes', 'pages', 'Monster book', 'Fill {n} pages of the monster book', [5, 13, 26], [100, 400, 1500]),
+    row('foes', 'pages', 'Monster book', 'Fill {n} pages of the monster book', [5, 13, 26, 31], [100, 400, 1500, 2000]),
     row('foes', 'boss', 'The big ones', 'Beat {n} bosses', [2, 5, 15, 50], [100, 200, 500, 1500]),
-    ...CS.PLACES.map((id) => row('foes', 'boss' + id, CS.BOSSES[id].name, `Beat the ${CS.BOSSES[id].name} {n} times`, [1, 5, 20], [100, 250, 800])),
+    ...CS.PLACES.map((id) => row('foes', 'boss' + id, CS.BOSSES[id].name, `Beat ${called(CS.BOSSES[id].name)} {n} times`, [1, 5, 20], [100, 250, 800])),
     row('skill', 'heads', 'Sharp eye', 'Make {n} headshots', [50, 250, 1000, 4000]),
     row('skill', 'aces', 'Head after head', 'Make {n} headshots in one game', [5, 15, 30, 60]),
     row('skill', 'spree', 'Busy day', 'Beat {n} enemies in one game', [25, 60, 120, 250]),
@@ -138,6 +143,8 @@
     row('skill', 'close', 'Too close', 'Beat {n} enemies within arm\'s reach', [20, 100, 400, 1500]),
     row('skill', 'weak', 'Last breath', 'Beat {n} enemies with less than 25 health left', [5, 30, 120, 500]),
     row('skill', 'barrel', 'Red barrel', 'Beat {n} enemies with exploding barrels', [5, 25, 100, 400]),
+    row('skill', 'trap', 'Trapper', 'Beat {n} enemies with a trap', [5, 40, 150, 600]),
+    row('skill', 'levers', 'Switched on', 'Switch on {n} traps', [1, 10, 50, 200], [40, 80, 200, 500]),
     row('waves', 'wave', 'Deeper', 'Reach wave {n}', [3, 7, 12, 18, 25]),
     row('waves', 'waves', 'Wave after wave', 'Clear {n} waves', [5, 30, 120, 500]),
     row('waves', 'rushes', 'Boss rush', 'Beat all six bosses in a row {n} times', [1, 5, 20], [250, 600, 1500]),
@@ -151,7 +158,7 @@
     row('waves', 'hunted', 'Holiday hunter', 'Find {n} hidden things on holidays', [10, 50, 150, 400]),
     ...CS.PLACES.map((id) => row('waves', 'on' + id, CS.MAPS[id].name, `Clear {n} waves ${CS.MAPS[id].where}`, [3, 15, 50])),
     /* The hint is the mission. */
-    row('secret', 'secrets', 'Explorer', 'Find {n} secret places', [1, 5, 10, 15], [100, 400, 800, 2000]),
+    row('secret', 'secrets', 'Explorer', 'Find {n} secret places', [1, 5, 10, 15, 20], [100, 400, 800, 2000, 3000]),
     ...Object.keys(CS.SECRETS).map((id) => row('secret', 'sec' + id, CS.MAPS[id].name, CS.SECRETS[id].hint, [1], [300])).map((r) => ({ ...r, hint: true })),
     row('play', 'duels', 'Duels', 'Win {n} duels', [1, 5, 20, 75], [50, 150, 400, 1200]),
     row('play', 'rounds', 'Round by round', 'Win {n} duel rounds', [5, 25, 100, 350]),
@@ -193,7 +200,7 @@
     row('play', 'awards', 'Trophy shelf', 'Earn {n} awards', [3, 8, 15], [100, 250, 750]),
     row('play', 'owned', 'Good customer', 'Own {n} things from the shop', [1, 5, 15, 30], [30, 100, 300, 1000]),
   ];
-  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo').replace('{n} duels', 'a duel').replace('{n} Paint battles', 'a Paint battle').replace('{n} Snowball fights', 'a Snowball fight').replace('{n} games', 'a game').replace('{n} presents', 'a present').replace('{n} things', 'something').replace('{n} Treasure robberies', 'a Treasure robbery').replace('{n} buses', 'a bus') : r.text).replace('{n}', num(n)); });
+  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo').replace('{n} traps', 'a trap').replace('{n} duels', 'a duel').replace('{n} Paint battles', 'a Paint battle').replace('{n} Snowball fights', 'a Snowball fight').replace('{n} games', 'a game').replace('{n} presents', 'a present').replace('{n} things', 'something').replace('{n} Treasure robberies', 'a Treasure robbery').replace('{n} buses', 'a bus') : r.text).replace('{n}', num(n)); });
   CS.MISSION_COUNT = CS.ROWS.reduce((s, r) => s + r.ns.length, 0) + Object.values(CS.MISSIONS).reduce((s, l) => s + l.length, 0);
 
   /* On how many maps you have been in the secret room. */
@@ -231,7 +238,9 @@
   /* The maps of version 3.1 join in on the first of January 2027. Until then the list stays as it was, or what
      somebody has done today would count for another mission.                                                  */
   CS.NEW_DAYS = Math.round(Date.UTC(2027, 0, 1) / 864e5);
-  const poolOf = (i, day) => (i === 1 && day < CS.NEW_DAYS ? EVERYDAY[i].slice(0, EVERYDAY[i].length - (CS.PLACES.length - CS.OLD_PLACES)) : EVERYDAY[i]);
+  /* The maps of 4.1 join a little later, so that nobody's missions of the day change while they are busy with them. */
+  CS.DAYS_41 = Math.round(Date.UTC(2027, 0, 4) / 864e5);
+  const poolOf = (i, day) => (i === 1 && day < CS.DAYS_41 ? EVERYDAY[i].slice(0, EVERYDAY[i].length - (CS.PLACES.length - (day < CS.NEW_DAYS ? CS.OLD_PLACES : 15))) : EVERYDAY[i]);
   CS.DAY_BONUS = 150;
   /* A number for each day, which changes at midnight where you are. */
   CS.today = (now = Date.now()) => Math.floor((now - new Date(now).getTimezoneOffset() * 60000) / 864e5);
@@ -343,6 +352,8 @@
     { id: 'h-ranger', kind: 'hat', price: 2600, name: 'Monster hat', tier: 'epic', pages: 13 }, { id: 's-ranger', kind: 'suit', price: 9000, name: 'Monster hunter', tier: 'mythic', look: 30, pages: 26 },
     { id: 'h-gift', kind: 'hat', price: 1500, name: 'Surprise box', tier: 'rare', days: 7 }, { id: 'p-wrap', kind: 'paint', price: 2500, name: 'Wrapping paper', tier: 'epic', days: 14 },
     { id: 'k-balloons', kind: 'pack', price: 3500, name: 'Balloons', tier: 'legendary', days: 21 }, { id: 's-gift', kind: 'suit', price: 9000, name: 'Walking present', tier: 'mythic', look: 31, days: 28 },
+    /* And this with 4.1, for all twenty secret places. Never for sale, and never saved, only counted. */
+    { id: 'k-chest', kind: 'pack', price: 9000, name: 'Treasure chest', tier: 'mythic', secret: 20 },
   ];  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
   /* What travels to the other phones is the place in this list, so hats only ever join at the end of the shop.
      'h-crown' to the number that travels, and back. 0 is no hat. */
@@ -584,7 +595,7 @@
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
   CS.WORN = ['win', 'edge', 'hat', 'pack'];
-  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted'), goods38 = CS.GOODS.findIndex((g) => g.pages), count38 = CS.FRESH.indexOf('photos'), goods39 = CS.GOODS.length, count39 = CS.FRESH.indexOf('giantwins'), count40 = CS.FRESH.indexOf('towerbest');
+  const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted'), goods38 = CS.GOODS.findIndex((g) => g.pages), count38 = CS.FRESH.indexOf('photos'), goods41 = CS.GOODS.findIndex((g) => g.secret === 20), goods39 = goods41, count39 = CS.FRESH.indexOf('giantwins'), count40 = CS.FRESH.indexOf('towerbest'), count41 = CS.FRESH.indexOf('bossbedroom');
   const MARKS = [
     { mark: '#', goods: [GOODS_271, goods31], counts: [0, count31], worn: ['win'], coat: true },
     { mark: '$1', goods: [goods31, goods32], counts: [count31, count32], worn: ['edge', 'hat'] },
@@ -600,9 +611,11 @@
     /* And for 3.8. */
     { mark: '$8', goods: [goods38, goods39], counts: [count38, count39], worn: [] },
     /* 3.9 only counts something. Whatever sells something next has to end goods39 before its own first thing. */
-    { mark: '$9', goods: [goods39, CS.GOODS.length], counts: [count39, count40], worn: [] },
+    { mark: '$9', goods: [goods39, goods41], counts: [count39, count40], worn: [] },
     /* Nor does 4.0 sell anything. */
-    { mark: '%1', goods: [CS.GOODS.length, CS.GOODS.length], counts: [count40, CS.FRESH.length], worn: [] },
+    { mark: '%1', goods: [goods41, goods41], counts: [count40, count41], worn: [] },
+    /* 4.1 has a backpack that nobody can buy, and more to count. */
+    { mark: '%2', goods: [goods41, CS.GOODS.length], counts: [count41, CS.FRESH.length], worn: [] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };

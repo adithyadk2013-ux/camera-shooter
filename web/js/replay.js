@@ -4,11 +4,11 @@
 (function () {
   const CS = (globalThis.CS = globalThis.CS || {}), { clamp, lerp } = CS;
   const EVERY = 0.05, KEEP = 9, BEFORE = 2.6, AFTER = 1.5, LONGEST = 5.6, CHAIN = 2.6;
-  const LISTS = ['nades', 'rockets', 'bolts', 'rings', 'mines', 'fires', 'drops'];
+  const LISTS = ['nades', 'rockets', 'bolts', 'rings', 'mines', 'fires', 'drops', 'spills'];
   /* What moves smoothly between two pictures of the tape. */
   const SMOOTH = ['x', 'y', 'z', 'up', 'pace', 'speed', 'pitch', 'low', 'spin', 'r', 'age', 'life', 'fuse', 't', 'pan', 'tip'];
   /* What happened, as far as you can see or hear it. */
-  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'giantup', 'thawed']);
+  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'giantup', 'thawed', 'yoyo', 'steam', 'gust', 'spill', 'trapon', 'trapoff', 'trapready', 'trapstroke']);
   const ease = (k) => k * k * (3 - 2 * k), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   /* ================= how good was that? ================= */
@@ -98,6 +98,7 @@
       const f = { at: this.clock, time: game.time, phase: game.phase, me: you, foes: game.foes.filter((q) => !q.dead).map((q) => [q, { ...q }]), pals: game.players.filter((p) => p !== me).map((p) => [p, { ...p }]) };
       for (const k of LISTS) f[k] = (game[k] || []).map((q) => [q, { ...q }]);
       if (game.flags && game.flags.length) f.flags = game.flags.map((q) => ({ ...q }));
+      if (game.traps && game.traps.length) f.traps = game.traps.map((q) => ({ ...q }));
       if (game.zone) f.zone = game.zoneNow();
       if (game.towers) f.lava = game.lavaNow();
       if (game.mixed) f.mixed = game.mixed;
@@ -134,7 +135,7 @@
       for (const k of ['foes', 'players', ...LISTS]) own(k, []);
       own('time', clip.frames[0].time); own('phase', 'fight'); own('reel', true);
       own('solids', (game.solids || []).map((s) => (clip.lifts.includes(s) ? this.ghost(s) : s)));
-      own('flags', []);
+      own('flags', []); own('traps', []);
       own('standing', (seat) => { const f = seat && (seat === game.mySeat ? this.you : seat.body || seat.f); return f ? (f === this.you ? f : this.ghosts.get(f)) : null; });
       if (game.zone) own('zoneNow', () => this.zone);
       if (game.towers) own('lavaNow', () => this.lava);
@@ -182,7 +183,7 @@
       this.blend(this.you, A.me, B.me, k, fresh);
       g.players = [this.you, ...show(A.pals, B.pals)];
       for (const l of LISTS) g[l] = show(A[l], B[l]);
-      g.flags = A.flags || [];
+      g.flags = A.flags || []; if (A.traps) g.traps = A.traps;
       if (A.lava) this.lava = { ...A.lava, y: lerp(A.lava.y, B.lava.y, k) };
       if (A.mixed) g.mixed = A.mixed;
       if (A.icies) g.icies = A.icies;

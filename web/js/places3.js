@@ -604,6 +604,8 @@
 
   /* ================= all together ================= */
   const each = (map, kind, fn) => map.props.filter((p) => p.kind === kind).map(fn), lampsAs = (kind, h, color, power = 24, far = 13) => (map) => each(map, kind, (p) => ({ at: [p.x, h, p.z], color, power, far })).slice(0, 3);
+  /* For the places after these. */
+  Object.assign(CS.yard, { ring, X90, Z90, signs, on, walls, drift, each, lampsAs, written, book });
   Object.assign(CS.looks, {
     deep: {
       moods: SEA2, bump: 0.75, soil: [0.34, 0.31, 0.22], steps: ['sand1', 'sand2'], grass: 0, falls: ['motes'], bare: () => true, edge: deepEdge, outside: outsideDeep, mist: 0,

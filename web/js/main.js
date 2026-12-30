@@ -148,7 +148,7 @@
       this.view.look = this.set.look; this.view.hat = this.set.hat; this.view.pack = this.set.pack;
       this.showBehind();
       this.knowAll();
-      document.body.classList.toggle('dark', CS.feastDark(CS.season) || ['neon', 'moon', 'deep', 'orbit'].includes(CS.baseOf(kind)));
+      document.body.classList.toggle('dark', CS.feastDark(CS.season) || ['neon', 'moon', 'deep', 'orbit', 'hospital'].includes(CS.baseOf(kind)));
       this.view.video = $('cam');
       this.fit();
     }
@@ -990,6 +990,7 @@
         if (this.game !== game) return;
         if (this.vault) this.vaultStep(dt);
         this.findStep(dt);
+        this.trapHint();
         if (!waits) this.tapeStep(dt);
       }
       if (this.reel) { this.reelStep(dt); return; }

@@ -14,6 +14,7 @@
   /* What a boss does from afar: at is the moment it lets go, takes is the whole move. */
   const TRICKS = { rocks: { at: 0.95, takes: 1.7 }, snow: { at: 0.95, takes: 1.8 }, curse: { at: 0.95, takes: 1.9 }, laser: { at: 1.05, till: 2.05, takes: 2.6 }, leap: { at: 0.75, till: 1.6, takes: 2.6, slam: 4.4, dmg: 34 }, quake: { at: 0.95, takes: 1.9, dmg: 24, far: 15, fast: 9 },
     bombs: { at: 0.95, takes: 1.9 }, pies: { at: 0.95, takes: 1.8 }, meteor: { at: 0.9, till: 2.3, takes: 3 }, charge: { at: 1, till: 2.2, takes: 3, fast: 10, dmg: 32, reach: 1.05 }, roll: { at: 0.95, takes: 1.9 },
+    yoyo: { at: 1, till: 3.1, takes: 3.7, far: 13, dmg: 24, wide: 0.62, tall: 1.15 }, steam: { at: 1.3, till: 2.7, takes: 3.6, far: 15, wide: 2.3, puff: 0.7, dmg: 22, tall: 1.9 }, potion: { at: 0.95, takes: 1.9 }, kick: { at: 0.95, takes: 1.9 }, gust: { at: 1.1, till: 3.4, takes: 4, far: 15, half: 0.95, push: 7.2, dmg: 5, every: 0.45 },
     whirl: { at: 0.9, till: 3, takes: 3.7, far: 11, pull: 4.3, slam: 3.2, dmg: 30 }, flash: { at: 1.5, takes: 2.3, dmg: 14, far: 30 }, books: { at: 0.95, takes: 2 }, spin: { at: 1, till: 4, takes: 4.7, dmg: 16, far: 10, fast: 1.3, arms: 2, high: 0.5 } };
   CS.TRICKS = TRICKS;
   /* How things fly. g: how heavy, hits: it hurts whoever it touches on the way, burst: how close you have to be
@@ -23,7 +24,7 @@
   const FLY = {
     rock: { g: 1, burst: 2.7 }, snow: { g: 1, burst: 2.1 }, spit: { g: 1, hits: 0.42, burst: 1.3, share: 0.6 }, orb: { hits: 0.42 }, plasma: { hits: 0.42 }, laser: { hits: 0.32 },
     bomb: { g: 1, burst: 3.2, low: 0.2 }, pie: { g: 0.7, hits: 0.5, burst: 1.1, share: 0.7 }, meteor: { burst: 2.5 }, gum: { g: 1.1, hits: 0.62, low: 0.42, hop: 0.55 },
-    book: { hits: 0.42, seek: 1.75 },
+    book: { hits: 0.42, seek: 1.75 }, potion: { g: 1, burst: 1.7, share: 0.8, spill: [1.75, 6] }, ball: { g: 1, hits: 0.6, low: 0.5, hop: 0.72, wall: 0.92, life: 6 },
   };
   CS.FLY = FLY;
   /* Hot ground: how much it hurts, and how often. */
@@ -321,6 +322,7 @@
       this.rockets = [];
       this.mines = [];
       this.fires = [];
+      this.spills = [];
       this.drops = [];
       this.queue = [];
       this.spawnIn = 0;
@@ -341,6 +343,9 @@
       if (play === 'base') this.setBase();
       /* A job to do: quest.js. */
       this.quest = CS.QUESTS && CS.QUESTS[play] ? new CS.QUESTS[play](this) : null;
+      /* Traps with a switch: traps.js. */
+      this.traps = [];
+      if (this.layTraps) this.layTraps();
     }
 
     /* ---------- lifts and doors ----------
@@ -677,6 +682,7 @@
       this.nades = [];
       this.rockets = [];
       this.fires = [];
+      this.spills = [];
       this.restoreBarrels();
       const me = this.me, side = me && me.side ? 1 : 0;
       if (me) me.refill(CS.DUEL_SPOTS[side]);
@@ -749,6 +755,8 @@
       this.stepRockets(dt);
       this.stepMines(dt);
       this.stepFires(dt);
+      if (this.traps.length) this.stepTraps(dt);
+      if (this.spills.length) this.stepSpills(dt);
       this.stepDrops(dt);
       for (const s of this.solids) if (s.lit && !s.gone && (s.lit.t -= dt) <= 0) this.burst(s, s.lit.credit);
       if (this.foes.some((f) => f.dead)) this.foes = this.foes.filter((f) => !f.dead);
@@ -1021,7 +1029,7 @@
     /* Only on the phone that runs the enemies. */
     trick(f, def, p, dist, aim, dt) {
       const kind = this.trickOf(f), q = TRICKS[kind], now = !f.done && f.t >= q.at;
-      if (!(['leap', 'charge', 'spin'].includes(kind) && f.t > q.at) && kind !== 'quake') this.face(f, aim, kind === 'laser' ? 1.6 : 2, dt);
+      if (!(['leap', 'charge', 'spin', 'yoyo', 'gust'].includes(kind) && f.t > q.at) && kind !== 'quake') this.face(f, aim, kind === 'laser' ? 1.6 : 2, dt);
       if (now) f.done = true;
       if (now && kind === 'rocks') this.lob(f, p, dist);
       /* One at you, one where you are going, and one beside you. */
@@ -1045,6 +1053,13 @@
       if (now && kind === 'pies') for (let i = -2; i <= 2; i++) { const a = i * 0.17, dx = p.x - f.x, dz = p.z - f.z; this.lob(f, p, dist, { kind: 'pie', dmg: 11, x: f.x + dx * Math.cos(a) + dz * Math.sin(a), z: f.z - dx * Math.sin(a) + dz * Math.cos(a) }); }
       if (now && kind === 'roll') for (let i = -2; i <= 2; i++) this.shootBolt(f, p, 'gum', 7.5, 18, 1.6, i * 0.24);
       if (now && kind === 'books') for (const a of [-1, -0.4, 0.4, 1]) this.shootBolt(f, p, 'book', 6.1, 13, 2.2, a);
+      /* One at your feet, one where you are going, one behind you. */
+      if (now && kind === 'potion') {
+        const nx = (p.x - f.x) / (dist || 1), nz = (p.z - f.z) / (dist || 1);
+        for (const [x, z] of [[p.x, p.z], [p.x + (p.vx || 0) * 0.8 + nz * 2.6, p.z + (p.vz || 0) * 0.8 - nx * 2.6], [p.x + nx * 2.6, p.z + nz * 2.6]]) this.lob(f, p, dist, { kind: 'potion', dmg: 16, x, z });
+      }
+      /* One big ball. In a crowd two, one after each other's side. */
+      if (now && kind === 'kick') for (const a of this.survivors.length > 2 ? [-0.22, 0.22] : [0]) this.shootBolt(f, p, 'ball', 12.5, 26, 0.75, a);
       /* The first one right where you are, the others around you. */
       if (kind === 'meteor') {
         if (now) { f.zap = 0; f.shots = 0; }
@@ -1098,6 +1113,9 @@
       }
       if (kind === 'whirl') { this.whirl(f, q); return; }
       if (kind === 'spin') { this.sweep(f, q, dt); return; }
+      if (kind === 'yoyo') { this.yoyo(f, q); return; }
+      if (kind === 'steam') { this.steam(f, q); return; }
+      if (kind === 'gust') { this.gust(f, q, dt); return; }
       if (f.fell || f.t < (kind === 'leap' ? q.till : q.at) || f.t > q.takes) return;
       f.fell = true;
       if (kind === 'leap') this.strike(f, { ...def, slam: q.slam, dmg: q.dmg });
@@ -1149,6 +1167,60 @@
         me.hurt(q.dmg, f.x, f.z);
         return;
       }
+    }
+    /* A yo-yo that rolls out in a straight line, as far as the first wall, and comes back. Where it is now: */
+    yoyoAt(f, q = TRICKS.yoyo, t = f.t) {
+      if (t < q.at || t > q.till) return null;
+      const d = [Math.sin(f.yaw), 0, Math.cos(f.yaw)], y = f.up + 0.62;
+      if (f.roll === undefined || f.rolled !== f.n) { const wall = this.rayWorld([f.x, y, f.z], d, q.far); f.roll = Math.max(1.6, (wall ? wall.t : q.far) - 0.4); f.rolled = f.n; f.start_ = [f.x, f.z]; }
+      const k = (t - q.at) / (q.till - q.at), go = 0.9 + (f.roll - 0.9) * Math.sin(Math.PI * k);
+      return { x: f.start_[0] + d[0] * go, y, z: f.start_[1] + d[2] * go, go, back: k > 0.5, d };
+    }
+    yoyo(f, q) {
+      const me = this.me, b = this.yoyoAt(f, q);
+      this.once(f, q, 'yoyo');
+      if (!b) { f.nips = 0; return; }
+      /* Once on the way out, and once on the way back. */
+      const way = b.back ? 2 : 1;
+      if (!me || !me.alive || (f.nips || 0) >= way || Math.hypot(me.x - b.x, me.z - b.z) > q.wide + 0.34 || me.y - f.up > q.tall || me.y - f.up < -1.2) return;
+      f.nips = way;
+      me.hurt(q.dmg, f.x, f.z);
+    }
+    /* Steam comes out of the floor in rows: first every second one, then those in between. row: which one somebody stands in. */
+    steamRow(z, q = TRICKS.steam) { return Math.floor(z / q.wide + 0.5); }
+    /* 0: none, 1: the even rows, 2: the odd ones. first: which of them starts changes every time. */
+    steamNow(f, q = TRICKS.steam, t = f.t) { const first = Math.floor(f.n / 3) % 2, part = t >= q.at && t < q.at + q.puff ? 0 : t >= q.till && t < q.till + q.puff ? 1 : -1; return part < 0 ? 0 : (part + first) % 2 ? 2 : 1; }
+    steam(f, q) {
+      const me = this.me, now = this.steamNow(f, q);
+      if (now && f.puffed !== f.n * 4 + now) { f.puffed = f.n * 4 + now; f.scald = false; this.emit('steam', { foe: f, now }); }
+      if (!now || f.scald || !me || !me.alive || me.y > q.tall || Math.hypot(me.x - f.x, me.z - f.z) > q.far || (Math.abs(this.steamRow(me.z, q)) % 2 === 0) !== (now === 1)) return;
+      f.scald = true;
+      me.hurt(q.dmg, f.x, f.z);
+    }
+    /* A storm from his wings, straight ahead. Behind something you are safe, everywhere else it blows you away. */
+    gust(f, q, dt) {
+      const me = this.me;
+      this.once(f, q, 'gust');
+      if (!me || !me.alive || f.t < q.at || f.t > q.till) return;
+      const dx = me.x - f.x, dz = me.z - f.z, d = Math.hypot(dx, dz) || 1;
+      f.gale = 0;
+      if (d > q.far || Math.abs(wrap(Math.atan2(dx, dz) - f.yaw)) > q.half || !this.clear(f.x, f.up + 1.9, f.z, me.x, me.y + 0.9, me.z)) return;
+      f.gale = 1;
+      const v = q.push * (1 - (0.45 * d) / q.far);
+      me.tug = { x: (dx / d) * v, z: (dz / d) * v };
+      if ((f.bite_ = (f.bite_ || 0) - dt) <= 0) { f.bite_ = q.every; me.hurt(q.dmg, f.x, f.z); }
+    }
+    /* What was in a bottle stays on the ground for a while: everybody's phone knows where, from the same bottle. */
+    spill(x, z, y, r, time) { const up = this.floorAt(x, z, y + 0.2); if (this.spills.length > 8) this.spills.shift(); this.spills.push({ x, y: up, z, r, t: time, full: time, tick: 0.35 }); this.emit('spill', { x, y: up, z, r }); }
+    stepSpills(dt) {
+      const me = this.me;
+      for (const q of this.spills) {
+        q.t -= dt;
+        if (!me || !me.alive || Math.abs(me.y - q.y) > 0.3 || Math.hypot(me.x - q.x, me.z - q.z) > q.r) { q.tick = Math.max(q.tick, 0.2); continue; }
+        me.chill = Math.max(me.chill || 0, 0.25);
+        if ((q.tick -= dt) <= 0) { q.tick = 0.6; me.hurt(6, q.x, q.z); this.emit('stung', {}); }
+      }
+      this.spills = this.spills.filter((q) => q.t > 0);
     }
     stepRings(dt) {
       const me = this.me, q = TRICKS.quake;
@@ -1272,7 +1344,7 @@
     /* ---------- things in flight ---------- */
 
     addBolt(b, fresh) {
-      b.life = 4;
+      b.life = (FLY[b.kind] && FLY[b.kind].life) || 4;
       this.bolts.push(b);
       this.emit('bolt', { bolt: b, fresh });
     }
@@ -1293,8 +1365,11 @@
           if (b.kind === 'pie') this.emit('creamed', {});
         }
         if (wall && way.hop && wall.n && wall.n[1] > 0.6 && b.life > 0) { b.vy = Math.max(2.4, -b.vy * way.hop); b.y += 0.02; this.emit('gumhop', { bolt: b }); continue; }
+        /* A football comes back from walls as well. */
+        if (wall && way.wall && wall.n && b.life > 0) { const [nx, , nz] = wall.n, k = 2 * (b.vx * nx + b.vz * nz); b.vx = (b.vx - k * nx) * way.wall; b.vz = (b.vz - k * nz) * way.wall; b.x += nx * 0.03; b.z += nz * 0.03; this.emit('gumhop', { bolt: b }); continue; }
         if (wall) {
           b.life = -1;
+          if (way.spill) this.spill(b.x, b.z, b.y, ...way.spill);
           if (this.core && this.host) this.boltBase(b, wall);
           if (this.quest && this.host) this.quest.bolt(b, wall);
           const dist = way.burst && me && me.alive ? Math.hypot(me.x - b.x, Math.max(0, Math.abs(me.y - b.y) - 0.6), me.z - b.z) : FAR;

@@ -341,6 +341,8 @@
 
   /* ================= putting a character on screen ================= */
 
+  /* How the big ones stand during their tricks, for the ones that came later (trapshow.js). */
+  CS.STANCE = {};
   /* The light of each big one, for the glow around it. */
   CS.GLOWS = {
     arena: { eyes: [1.7, 0.4, 0.12], core: [1.7, 0.6, 0.12] }, station: { eyes: [0.15, 0.45, 0.7], core: [0.12, 0.42, 0.75] }, desert: { eyes: [0.18, 0.7, 0.16], core: [0.18, 0.7, 0.14] },
@@ -508,6 +510,10 @@
         aL = lerp(aL, 0.7, crouch); aR = lerp(aR, 0.7, crouch); aL = aR = lerp(aL, -2.7, fly); aL = aR = lerp(aL, -0.7, land); fL = fR = -0.5; bend += 0.55 * low2 - 0.1 * fly; nod -= 0.5 * low2; jaw = 0.7 * Math.max(fly, land);
         for (const [leg, shin] of [[b.legL, b.shinL], [b.legR, b.shinR]]) { leg.rotation.x += -0.95 * low2 - 0.7 * fly; shin.rotation.x += 1.6 * low2 + 1.2 * fly; }
       }
+    } else if (f.state === 'throw' && CS.STANCE[f.trick]) {
+      const o = CS.TRICKS[f.trick], q = { bend, twist, nod, jaw, aL, aR, fL, fR, oL, oR }, end = o.till || o.at;
+      CS.STANCE[f.trick](q, { f, t, b, o, a: ease(clamp(f.t / o.at, 0, 1)), h: clamp((f.t - o.at) / 0.14, 0, 1), on: 1 - ease(clamp((f.t - end - 0.35) / Math.max(0.1, o.takes - end - 0.35), 0, 1)) });
+      ({ bend, twist, nod, jaw, aL, aR, fL, fR, oL, oR } = q);
     } else if (f.state === 'throw') { const k = clamp(f.t / 0.95, 0, 1), h = clamp((f.t - 0.95) / 0.15, 0, 1); aR = lerp(aR, -3, ease(k)) + h * 1.9; twist += -0.5 * k + h * 0.9; bend += -0.2 * k + 0.5 * h; }
     if (f.state === 'roar') { const k = Math.sin(clamp(f.t / 1.6, 0, 1) * Math.PI); bend -= 0.45 * k; nod -= 0.35 * k; aL -= 0.4 * k; aR -= 0.4 * k; oL += 0.9 * k; oR -= 0.9 * k; jaw = 0.8 * k; twist += Math.sin(t * 40) * 0.03 * k; }
     if (f.state === 'rise' && !big && !man) { const k = 1 - clamp(f.t / def.rise, 0, 1); aL = lerp(aL, -2.9, k); aR = lerp(aR, -2.6, k); twist += Math.sin(f.t * 14) * 0.18 * k; bend *= 1 - k * 0.6; }

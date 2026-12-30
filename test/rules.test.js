@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 require('../web/js/data.js');
 require('../web/js/lands.js');
+require('../web/js/lands2.js');
 require('../web/js/progress.js');
 require('../web/js/rules.js');
 require('../web/js/teams.js');
@@ -771,11 +772,11 @@ test('parts: paid for step by step, and only what fits', () => {
 const OLD_DAYS = ['kills25,high25,blast4', 'boxes6,far15,wave6', 'heads10,shotgun40,duels2'];
 
 test('the missions of the day: the same for everybody, three different ones, and they can all be done', () => {
-  const known = new Set([...CS.MORE, ...CS.LATER, ...CS.TALLY, ...CS.FRESH, 'kills', 'duels', 'games', 'wave']), seen = new Set(), day = CS.NEW_DAYS - 200, young = CS.PLACES.slice(CS.OLD_PLACES).map((id) => 'on' + id);
+  const known = new Set([...CS.MORE, ...CS.LATER, ...CS.TALLY, ...CS.FRESH, 'kills', 'duels', 'games', 'wave']), seen = new Set(), day = CS.NEW_DAYS - 200, young = CS.PLACES.slice(CS.OLD_PLACES).map((id) => 'on' + id), newest = CS.PLACES.slice(15).map((id) => 'on' + id);
   for (let d = day; d < day + 400; d++) {
     const list = CS.dailies(d);
     assert.equal(new Set(list.map((m) => m.k)).size, 3, 'day ' + d);
-    for (const m of list) { assert.ok(known.has(m.k), m.k); assert.ok(m.n > 0 && m.coins > 0 && m.text); assert.ok(!CS.WEAPONS[m.k] || !CS.locked(m.k), m.k + ' is not everybody\'s'); seen.add(m.text); assert.ok(d >= CS.NEW_DAYS || !young.includes(m.k), 'a map that was not there yet'); }
+    for (const m of list) { assert.ok(known.has(m.k), m.k); assert.ok(m.n > 0 && m.coins > 0 && m.text); assert.ok(!CS.WEAPONS[m.k] || !CS.locked(m.k), m.k + ' is not everybody\'s'); seen.add(m.text); assert.ok((d >= CS.NEW_DAYS || !young.includes(m.k)) && (d >= CS.DAYS_41 || !newest.includes(m.k)), 'a map that was not there yet'); }
     assert.notDeepEqual(list, CS.dailies(d + 1));
   }
   assert.ok(seen.size > 35, seen.size + ' different ones');

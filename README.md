@@ -1,6 +1,6 @@
 # Camera Shooter
 
-A first-person wave shooter with fifteen maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base, a jungle temple, a pirate ship, a theme park at night, a volcano, a haunted castle, a candy land, an underwater base, a shopping mall, a school and a space station. You can also play in your own room through the camera.
+A first-person wave shooter with twenty maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base, a jungle temple, a pirate ship, a theme park at night, a volcano, a haunted castle, a candy land, an underwater base, a shopping mall, a school, a space station, a giant bedroom, a moving train, a haunted hospital, a football stadium and sky islands. You can also play in your own room through the camera.
 It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 | Folder | What is in it |
@@ -27,6 +27,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Paint battle:** two teams shoot paint at the floor. You are fast on your own colour, and after two minutes the team with more colour wins.
 - **Snowball fight:** no guns, only snowballs. One hit makes you a snowman, and a friend can free you.
 - **Your own rules:** pick the gravity, the weapon, the speed, the lives and the size for a match with friends.
+- **Traps you can switch on:** two on every map: saw blades, an electric fence, flame jets, ice vents or a big hammer. Shoot the green switch, or walk up to it, and the trap runs for nine seconds. Then it has to rest (`web/js/traps.js`).
 - **Endless tower:** a building without a top. Every floor is harder than the one below, with a twist here and there and a boss on every tenth. You choose an upgrade in the lift.
 - **Treasure robbery:** drill open a safe while the zombies try to stop you, carry the gold to the van and get away before the time runs out. The more you carry, the slower you are. On every map.
 - **Save the bus:** ride along on a bus full of people, on the roof or next to it, pick up more at the stops and clear the road for them.
@@ -34,13 +35,13 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Boss rush:** six bosses, one after the other, against the clock. Alone or with friends.
 - **New enemies:** one that explodes, a ghost that comes through walls, one that heals the others, and a jelly that splits in two.
 - **Reward road:** a new row of 15 free prizes every month, unlocked with stars that you get just by playing. The last one, such as bunny ears or an astronaut helmet, only comes in that month.
-- **Secret places:** every map hides a golden camera. Shoot it in a wave game and a door opens in the ground, with a treasure room below. Five, ten and fifteen rooms give prizes nobody can buy.
+- **Secret places:** every map hides a golden camera. Shoot it in a wave game and a door opens in the ground, with a treasure room below. Five, ten, fifteen and twenty rooms give prizes nobody can buy.
 - **Best moment replay:** after a match you see your coolest shot again from the outside, in slow motion. You can skip it, watch it again, or switch it off in Settings.
 - **Music:** a calm tune in the menu, another one for every holiday, and a fast one while you fight a boss, a bit different on every map. Its loudness has its own slider in Settings. The game works the tunes out itself (`web/js/music.js`, `web/js/tunes.js`), so there is nothing to download.
 - **Real weapons in hand:** everybody holds what they are really using, from the bat to the rocket launcher.
 - **Bow and grappling hook:** hold to pull the string and let go to shoot; the longer you pull, the harder the arrow hits. The hook pulls you up onto roofs in wave games, again and again.
 - **Weapon mastery:** the more enemies you beat with a weapon, the cooler it looks: bronze, silver, gold, glowing, legend. Friends see it too.
-- **My look:** a page where you turn your character around and try things on before you buy them: 11 full outfits from a banana to a walking present, 14 backpacks from a school bag to dragon wings, jackets and hats.
+- **My look:** a page where you turn your character around and try things on before you buy them: 11 full outfits from a banana to a walking present, 16 backpacks from a school bag to dragon wings, jackets and hats.
 - **See yourself while you play:** the little person at the top on phones, V on a computer, or a switch in Settings. Your hands wear the outfit too, and in team battles everybody keeps their own, with a blue or red ring at their feet (`web/js/behind.js`).
 - **Hats and blade paint:** 38 hats from a baseball cap to a little UFO, and 15 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
 - **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
@@ -53,7 +54,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Player pages:** tap a name in a list and see what that player wears, their best score, their clan and the gun they like best.
 - **Your best moment as a video,** with a button to download it and one to send it. How that works on each kind of phone is in `web/js/film.js`.
 - **Photo mode:** stop a game, or open it on the last page, and move the camera around: go back a few seconds, change the colours, do an emote, put a frame around it, then download or send the picture (`web/js/photo.js`).
-- **Monster book:** a page for all 11 enemies and 15 bosses, with a tip for each. Beat one to open its page, beat more for its stars. Half the book and the whole book have prizes nobody can buy (`web/js/book.js`).
+- **Monster book:** a page for all 11 enemies and 20 bosses, with a tip for each. Beat one to open its page, beat more for its stars. Half the book and the whole book have prizes nobody can buy (`web/js/book.js`).
 - **A present every day:** each one is better than the one before, with something to wear in every seventh. Whoever misses a day loses nothing (`web/js/daily.js`).
 - **Smooth on old phones:** the game looks at the phone, picks how detailed the picture is, and makes it lighter when it stutters. There is a Fastest picture and a switch to save battery in Settings (`web/js/pace.js`).
 - **The rarest things in the game:** a glow in the dark set that only the owner of the game has and can give away.
@@ -68,7 +69,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Maps you can climb:** jump onto crates, cars and walls. A stack of tyres throws you up onto a roof. Zombies climb after you. On the moon you jump higher.
 - **Moving:** sprint, jump and slide. Bullets at head height go over you while you slide.
 - **Aiming:** every gun can be aimed. Hold a grenade, bomb or mine to see in white where it will land.
-- **Missions:** 547 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
+- **Missions:** 592 of them. Most pay coins, some unlock a weapon: Uzi, crossbow, machine gun, ray gun, gold revolver, daggers, and the ARX for 500,000 enemies. Three more every day.
 - **Daggers:** while they are your blade you can jump a second time in mid air. It is ready again when you land.
 - **Upgrades:** scopes, silencers, bigger magazines and more damage for your guns, bought with coins. More damage only counts in waves.
 - **Shop:** coins buy guns, blades, gadgets, gear for waves, paint for guns and blades, jackets, outfits, backpacks and hats. There is no real money anywhere.
@@ -120,7 +121,7 @@ Scores are worked out on each player's own phone. The rules stop anyone from cha
 
 ## After changing the game
 
-    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js test/glow.test.js test/feasts.test.js test/book.test.js test/crowd.test.js test/quest.test.js
+    node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js test/glow.test.js test/feasts.test.js test/book.test.js test/crowd.test.js test/quest.test.js test/traps.test.js
     node tools/build.js
 
 The second line refreshes the list of files that are saved for playing offline.

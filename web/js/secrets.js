@@ -105,6 +105,7 @@
     arena: ['#8c2f22', '#ff9a3c', '#8f8a80'], station: ['#1f5f8c', '#7fd0ff', '#9aa3a8'], desert: ['#a8551e', '#ffc04a', '#c2a273'], neon: ['#a3125f', '#ff4fb8', '#6f6a86'], moon: ['#3a4a86', '#9fc4ff', '#8d9096'], jungle: ['#27682f', '#8cff6a', '#7f8a6a'],
     ship: ['#7a1f1f', '#4fe0c8', '#8a7256'], park: ['#6a2a9a', '#ff7ad9', '#8f8398'], volcano: ['#7a1a08', '#ff5a1e', '#67605e'], castle: ['#4a1f6b', '#a06bff', '#7b7f8c'], candy: ['#d13a7c', '#ff9ad0', '#c9a7a0'],
     deep: ['#0f5f73', '#3df0ff', '#7f9492'], mall: ['#b8322c', '#ffd23c', '#a69f95'], school: ['#1f5a3a', '#ffe066', '#a06a52'], orbit: ['#26327a', '#7f8cff', '#8b93a3'],
+    bedroom: ['#7a3fb0', '#ffe07a', '#a4b4c4'], train: ['#7a2a24', '#ffb04a', '#8a7a68'], hospital: ['#1f6a5a', '#7affb0', '#9aa8a2'], stadium: ['#1f4fa0', '#ffffff', '#9aa09a'], islands: ['#5a3f9a', '#7affe8', '#c2b8a6'],
   };
   CS.vaultGlow = (map) => (STYLE[map] || STYLE.arena)[1];
   const X = 4.6, BACK = -6.7, FRONT = 5.9, WALL = 2.65, TOP = 4.35, CHEST = -3.75, STAND = -5.45, RIBS = [5.6, 2.7, -0.2, -3.1, -6];

@@ -1,7 +1,7 @@
 /* The secret places of version 3.4, and what you get for them. Run with: node --test test/secret.test.js */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['data', 'lands', 'progress', 'rules']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'progress', 'rules']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, IDS = Object.keys(CS.SECRETS);
 
 /* The ground you can get to on a map, and whether you can see a spot from there. */
@@ -28,14 +28,14 @@ for (const id of IDS) test(`${id}: you can find the golden camera, and walk to t
   assert.ok(!(g.props || []).some((p) => p.to && Math.hypot(p.x - dx, p.z - dz) < 1), 'no zip line on top of it');
 });
 
-test('finding them pays once, gives prizes at 5, 10 and 15, and stays with your account', () => {
+test('finding them pays once, gives prizes at 5, 10, 15 and 20, and stays with your account', () => {
   const save = CS.tidySave({ total: { kills: 10 } }), start = CS.coins(save);
   save.more['sec' + IDS[0]] = 1;
   assert.equal(CS.secretsIn(save), 1); assert.equal(CS.coins(save) - start, 400);
   save.more['sec' + IDS[0]] = 9;
   assert.equal(CS.coins(save) - start, 400, 'a second visit pays nothing');
   const prizes = CS.GOODS.filter((g) => g.secret);
-  assert.deepEqual(prizes.map((g) => g.secret), [5, 10, 15]);
+  assert.deepEqual(prizes.map((g) => g.secret), [5, 10, 15, 20]);
   for (let n = 0; n <= IDS.length; n++) {
     const s = CS.tidySave({}); IDS.slice(0, n).forEach((id) => { s.more['sec' + id] = 1; });
     const back = CS.tidySave(JSON.parse(JSON.stringify(CS.packSave(s))));

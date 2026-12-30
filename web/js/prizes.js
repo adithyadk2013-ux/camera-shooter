@@ -50,6 +50,31 @@
     }, move(m, t, b) { const fast = b.flying ? 0.24 : 0; m.rotation.x = -fast + sin(t * 1.3 + i * 1.1) * 0.045; m.rotation.z = sin(t * 1.05 + i * 1.7) * 0.06; } })),
   };
 
+  /* ================= a treasure chest, open, and full to the top ================= */
+  CS.PACKS.chest = {
+    make(k) {
+      const wood = { color: '#7a4a22', rough: 0.7, paint: (x, y, z) => ({ dim: 0.8 + 0.2 * sin(y * 90 + sin(x * 20) * 1.5) }) }, iron = { color: '#d9a634', rough: 0.25, metal: 0.95, wear: 0.15 };
+      CS.packStraps(k, { color: '#4a2c14', rough: 0.7 });
+      k.place({ at: [0, 0.13, -0.285] }, () => {
+        k.box(0.372, 0.2, 0.24, { at: [0, 0.1, 0], ...wood, bevel: 0.012 }); for (const y of [0.05, 0.1, 0.15]) k.box(0.376, 0.005, 0.244, { at: [0, y, 0], color: '#3d2410', rough: 0.9, bevel: 0.001 });
+        for (const x of [-0.165, -0.06, 0.06, 0.165]) k.box(0.03, 0.212, 0.252, { at: [x, 0.1, 0], ...iron, bevel: 0.005 }); for (const y of [0.012, 0.192]) k.box(0.384, 0.024, 0.254, { at: [0, y, 0], ...iron, bevel: 0.005 });
+        for (const x of [-0.165, -0.06, 0.06, 0.165]) for (const y of [0.05, 0.1, 0.15]) k.ball(0.007, { at: [x, y, -0.128], ...iron, dim: 1.2, seg: 6, rows: 4 });
+        k.box(0.07, 0.075, 0.02, { at: [0, 0.165, -0.132], ...iron, bevel: 0.008 }); k.can(0.011, 0.011, 0.006, { at: [0, 0.172, -0.144], rot: [PI / 2, 0, 0], seg: 10, ...INK }); k.box(0.008, 0.024, 0.006, { at: [0, 0.157, -0.144], bevel: 0.001, ...INK });
+        /* A heap of coins with jewels and a crown in it. */
+        k.ball([0.165, 0.075, 0.105], { at: [0, 0.195, 0], ...GOLD, seg: 18, rows: 10 }); const r = CS.random(17);
+        for (let i = 0; i < 34; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 0.95, x = sin(a) * d * 0.155, z = cos(a) * d * 0.1, y = 0.197 + 0.074 * Math.sqrt(Math.max(0, 1 - d * d)); k.can(0.021, 0.021, 0.006, { at: [x, y, z], rot: [(r() - 0.5) * 1.6, 0, (r() - 0.5) * 1.6], seg: 12, ...GOLD, glow: 0.12 }); }
+        for (const [x, y, z, c, s] of [[-0.1, 0.262, -0.04, '#ff3355', 0.026], [0.09, 0.262, -0.045, '#35c8ff', 0.028], [0.02, 0.27, -0.06, '#4dff8a', 0.021], [0.13, 0.235, 0.03, '#c06aff', 0.023]]) k.loft([[-s, 0.002, 0.002], [0, s, s], [s * 0.4, s * 0.72, s * 0.72], [s * 0.45, 0.002, 0.002]], { at: [x, y, z], rot: [0.5, 0, x * 3], seg: 8, flat: true, color: c, glow: 0.9, rough: 0.05 });
+        k.place({ at: [-0.02, 0.272, 0.015], rot: [-0.25, 0.3, 0.22] }, () => { k.loft([[0, 0.052, 0.052], [0.028, 0.055, 0.055]], { seg: 18, open: true, ...GOLD }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; k.loft([[0.02, 0.018, 0.006], [0.062, 0.003, 0.003]], { at: [sin(a) * 0.053, 0, cos(a) * 0.053], rot: [0, a, 0], seg: 6, ...GOLD }); k.ball(0.007, { at: [sin(a) * 0.053, 0.066, cos(a) * 0.053], color: i % 2 ? '#ff3355' : '#35c8ff', glow: 1, seg: 7, rows: 5 }); } });
+        for (let i = 0; i < 9; i++) k.ball(0.0095, { at: [0.09 + i * 0.012, 0.222 - i * i * 0.0016, -0.1 - i * 0.004], color: '#fbf4ea', rough: 0.15, seg: 7, rows: 5 });
+      });
+    },
+    /* The lid is on hinges: it moves a little as you walk, and swings open when you fly. */
+    parts: [{ at: [0, 0.335, -0.165], make(k) {
+      const wood = { color: '#7a4a22', rough: 0.7, paint: (x, y) => ({ dim: 0.8 + 0.2 * sin(y * 90) }) }, iron = { color: '#d9a634', rough: 0.25, metal: 0.95 }, arch = (w, x, R, o) => { const pts = [[0, 0]]; for (let i = 0; i <= 10; i++) { const a = (i / 10) * PI; pts.push([-0.12 + cos(a) * R, sin(a) * R * 0.75]); } k.slab(pts.slice(1), w, { at: [x, 0, 0], rot: [0, -PI / 2, 0], bevel: 0.004, ...o }); };
+      arch(0.372, 0, 0.12, wood); for (const x of [-0.165, -0.06, 0.06, 0.165]) arch(0.03, x, 0.128, iron); k.box(0.384, 0.022, 0.254, { at: [0, 0.006, -0.12], ...iron, bevel: 0.005 }); k.box(0.33, 0.004, 0.21, { at: [0, -0.006, -0.12], color: '#8c1f2a', rough: 0.95, bevel: 0.001 });
+    }, move(m, t, b) { m.rotation.x = 1.0 + sin(t * 2.1) * 0.04 + (b.flying ? 0.35 : 0); } }],
+  };
+
   /* Cloth round a body that stands open in front. rows, from the bottom up: height, how wide, how deep, how far open. fold: how deep the folds are. */
   function sheet(k, rows, o, fold = 0, N = 40) {
     const p = [], n = [], t = [], R = rows.length;

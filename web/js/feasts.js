@@ -5,7 +5,7 @@
   const CS = window.CS, T = window.THREE, TAU = Math.PI * 2, { sin, cos, min, max, abs, floor, PI } = Math, { clamp } = CS;
   const rand = (a, b) => a + Math.random() * (b - a), C = (r, g, b) => new T.Color(r, g, b), rgb = (hex, k = 1) => { const c = new T.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
   /* No sky to see, or no weather. */
-  const INSIDE = ['mall', 'deep', 'orbit'], AIRLESS = ['mall', 'deep', 'orbit', 'moon'];
+  const INSIDE = ['mall', 'deep', 'orbit', 'bedroom', 'hospital'], AIRLESS = ['mall', 'deep', 'orbit', 'moon', 'bedroom', 'hospital'];
   /* night: it stays dark. bulbs: the colours of the lights. hang: what is on the strings between them. lie: what is painted on the
      ground. stand: the little things at the walls. air, sky: what flies. find: what is hidden. pop: what happens when you find it.
      hat: what some zombies wear. */
@@ -30,7 +30,7 @@
 
   /* ================= the light =================
      Every map has its own day and night. A holiday starts from one of them and colours it. */
-  const mix = (a, b, k) => a.clone().lerp(b, k), FAINT = { moon: 0.12, orbit: 0.12, deep: 0.4, mall: 0.5 };
+  const mix = (a, b, k) => a.clone().lerp(b, k), FAINT = { moon: 0.12, orbit: 0.12, deep: 0.4, mall: 0.5, bedroom: 0.5, hospital: 0.4 };
   const DAY = {
     valentine: (m, k) => ({ fog: mix(m.fog, C(0.66, 0.36, 0.42), 0.62 * k), glow: mix(m.glow, C(1.25, 0.55, 0.52), 0.75 * k), sky: mix(m.sky, C(0.42, 0.2, 0.46), 0.75 * k), sun: mix(m.sun, C(1, 0.78, 0.72), k), top: mix(m.top, C(0.72, 0.46, 0.6), 0.55 * k), under: mix(m.under, C(0.4, 0.22, 0.24), 0.5 * k), power: max(m.power, 2.7), lamp: max(m.lamp, 0.6) }),
     holi: (m, k) => ({ fog: mix(m.fog, C(0.74, 0.62, 0.55), 0.5 * k), glow: mix(m.glow, C(1.2, 0.95, 0.6), 0.6 * k), sky: mix(m.sky, C(0.1, 0.32, 0.74), 0.85 * k), sun: mix(m.sun, C(1, 0.93, 0.8), k), top: mix(m.top, C(0.55, 0.62, 0.74), 0.5 * k), under: mix(m.under, C(0.44, 0.36, 0.3), 0.5 * k), power: max(m.power, 3.4) }),
