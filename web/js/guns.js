@@ -527,7 +527,7 @@
       if (b.pair) { const m = new T.Mesh(b.body.geometry(), stuff); m.position.set(0.075, -0.055, -0.02); m.rotation.z = -0.34; root.add(m); }
       const turn = new T.Group();
       turn.add(root);
-      root.rotation.y = kit ? 0.5 : edge ? { katana: 1.2, knife: 1.1, axe: 1.1, daggers: 1.1 }[id] || 0.3 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : id === 'bow' ? 0.7 : 0.2);
+      root.rotation.y = kit ? (id === 'portal' ? 2.2 : 0.5) : edge ? { katana: 1.2, knife: 1.1, axe: 1.1, daggers: 1.1 }[id] || 0.3 : b.melee ? 0.12 : Math.PI / 2 + (id === 'crossbow' ? 0.62 : id === 'bow' ? 0.7 : 0.2);
       if (id === 'crossbow') root.rotation.x = 0.35;
       turn.rotation.z = id === 'bow' ? 1.2 : kit ? (/medkit|shield/.test(id) ? -0.9 : -0.2) : b.melee ? 1.4 : 0.06;
       scene.add(turn);
@@ -662,7 +662,7 @@
       this.flick = 0;
       this.drumTurn += Math.PI / 3;
       this.flash.rotation.z = Math.random() * 6.3;
-      this.flashSize = (s.quiet ? 0 : { rocket: 0.5, shotgun: 0.34, sniper: 0.36, revolver: 0.27, gold: 0.3, lmg: 0.26, uzi: 0.15, arx: 0.22, burst: 0.22, double: 0.46, minigun: 0.24, rail: 0.42, twin: 0.18, flare: 0.3 }[id] || 0.2) * (0.8 + Math.random() * 0.45);
+      this.flashSize = (s.quiet ? 0 : { rocket: 0.5, shotgun: 0.34, sniper: 0.36, revolver: 0.27, gold: 0.3, lmg: 0.26, uzi: 0.15, arx: 0.22, burst: 0.22, double: 0.46, minigun: 0.24, rail: 0.42, twin: 0.18, flare: 0.3, lever: 0.32, tommy: 0.19, dragon: 0.5, lobber: 0.34, icegun: 0.09, zapper: 0.24 }[id] || 0.2) * (0.8 + Math.random() * 0.45);
       this.flash.material.color.set(s.glow || '#ffffff');
       this.pop.color.set(s.glow || '#ffb765');
       /* Two guns take turns. */
@@ -777,14 +777,21 @@
         if (!reload) {
           const kick = clamp(this.flick / 0.09, 0, 1);
           if (spec.slip) P.slide.position.z = p.gun.mag <= 0 && !this.raiseHold ? spec.slip : spec.slip * Math.sin(kick * Math.PI);
-          else if (!spec.pump && !spec.boltAction && !spec.drum && !spec.breaks) P.slide.position.z = 0.035 * Math.sin(kick * Math.PI);
+          else if (!spec.pump && !spec.boltAction && !spec.drum && !spec.breaks && !spec.lever) P.slide.position.z = 0.035 * Math.sin(kick * Math.PI);
+          if (spec.lever) {
+            /* Flip the lever forward and back, round the pin at its front end. */
+            const [turn, py, pz] = spec.lever, q = this.wasShells ? (this.pumpT = (this.pumpT || 0) + dt) : this.flick, w = bump(q, 0.1, 0.22, 0.27, 0.41), a = turn * w, c = Math.cos(a), s2 = Math.sin(a);
+            P.slide.rotation.x = a; P.slide.position.set(0, py - (py * c - pz * s2), pz - (py * s2 + pz * c));
+            rx += 0.09 * w; rz += 0.05 * w; y -= 0.008 * w;
+            if (this.wasShells && q > 0.45) { this.wasShells = false; this.pumpT = 0; }
+          }
           if (spec.pump) {
             const q = this.wasShells ? (this.pumpT = (this.pumpT || 0) + dt) : this.flick, w = bump(q, this.wasShells ? 0.05 : 0.22, this.wasShells ? 0.18 : 0.34, this.wasShells ? 0.24 : 0.4, this.wasShells ? 0.4 : 0.54);
             P.slide.position.z = spec.pump * w; P.left.position.z = spec.pump * w; rx += 0.05 * w; rz += 0.05 * w;
             if (this.wasShells && q > 0.45) { this.wasShells = false; this.pumpT = 0; }
           }
           if (spec.boltAction) { const w = bump(this.flick, 0.3, 0.5, 0.62, 0.85), lift = bump(this.flick, 0.2, 0.32, 0.8, 0.95); P.slide.position.set(0, 0.012 * lift, spec.boltAction * w); P.slide.rotation.z = 0.9 * lift; rz += 0.16 * lift; rx += 0.05 * lift; y -= 0.012 * lift; } else if (P.slide && !spec.drum) P.slide.rotation.z = 0;
-        } else { this.pumpT = 0; if (P.slide && !spec.drum) P.slide.rotation.z = 0; }
+        } else { this.pumpT = 0; if (P.slide && !spec.drum) P.slide.rotation.z = 0; if (spec.lever) { P.slide.rotation.x = 0; P.slide.position.set(0, 0, 0); } }
         if (spec.motor) { this.whirl = (this.whirl || 0) + (p.spun || 0) * 34 * dt; P.slide.rotation.z = this.whirl; P.slide.position.set(...spec.drum); } else if (spec.drum) { P.slide.rotation.z = damp(P.slide.rotation.z, this.drumTurn, 16, dt); if (!reload) P.slide.position.set(...spec.drum); }
         if (spec.breaks && !reload) P.mag.visible = false;
         /* A heavy motor makes your hands shake. */

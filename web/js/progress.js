@@ -69,7 +69,12 @@
     'towerbest', 'floors', 'heists', 'heistbest', 'spare40', 'buses', 'people', 'bags',
     /* 4.1: five more maps, enemies you beat with a trap, and traps you switched on. */
     'bossbedroom', 'bosstrain', 'bosshospital', 'bossstadium', 'bossislands', 'onbedroom', 'ontrain', 'onhospital', 'onstadium', 'onislands',
-    'secbedroom', 'sectrain', 'sechospital', 'secstadium', 'secislands', 'trap', 'levers'];
+    'secbedroom', 'sectrain', 'sechospital', 'secstadium', 'secislands', 'trap', 'levers',
+    /* 4.2: enemies you beat with the boomerang and with a black hole, flights with the jetpack, trips through a portal, and
+       things that the boomerang brought you. */
+    'boomerang', 'blackhole', 'flights', 'doors', 'fetched',
+    /* and what you beat with the six new guns. */
+    'lever', 'tommy', 'dragon', 'lobber', 'icegun', 'zapper'];
   /* No two counters may share a name. The bags of gold were called 'gold' in 4.0.0, like the gold revolver. The place they had in the
      saves stays empty (spare40), so that nobody's enemies turn into bags. */
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
@@ -93,6 +98,13 @@
     gold: [{ k: 'awards', n: 10, text: 'Earn 10 awards' }],
     arx: [{ k: 'kills', n: 500000, text: 'Beat 500,000 enemies' }],
     daggers: [{ k: 'jumps', n: 150, text: 'Jump 150 times' }, { k: 'blades', n: 40, text: 'Beat 40 enemies with a blade' }, { k: 'air', n: 10, text: 'Beat 10 enemies while you are in the air' }],
+    /* From version 4.2 on, from easy to hard. */
+    lever: [{ k: 'zombies', n: 150, text: 'Beat 150 zombies' }, { k: 'far', n: 15, text: 'Beat 15 enemies from 15 metres or more' }, { k: 'ondesert', n: 5, text: 'Clear 5 waves in the desert town' }],
+    tommy: [{ k: 'kills', n: 300, text: 'Beat 300 enemies' }, { k: 'close', n: 40, text: 'Beat 40 enemies within arm\'s reach' }, { k: 'waves', n: 40, text: 'Clear 40 waves' }],
+    dragon: [{ k: 'shotgun', n: 75, text: 'Beat 75 enemies with the shotgun' }, { k: 'barrel', n: 15, text: 'Beat 15 enemies with exploding barrels' }, { k: 'onvolcano', n: 5, text: `Clear 5 waves ${CS.MAPS.volcano.where}` }],
+    lobber: [{ k: 'grenade', n: 40, text: 'Beat 40 enemies with grenades' }, { k: 'blast', n: 6, text: 'Beat 6 enemies with one blast' }, { k: 'brutes', n: 25, text: 'Beat 25 brutes' }],
+    icegun: [{ k: 'runners', n: 80, text: 'Beat 80 runners' }, { k: 'slides', n: 100, text: 'Slide 100 times' }, { k: 'onstation', n: 5, text: 'Clear 5 waves at the snow station' }],
+    zapper: [{ k: 'drones', n: 120, text: 'Shoot down 120 drones' }, { k: 'boss', n: 10, text: 'Beat 10 bosses' }, { k: 'wave', n: 15, text: 'Reach wave 15' }],
   };
   const GUN_COINS = 75;
 
@@ -114,6 +126,8 @@
     row('blades', 'firebomb', 'Fire bomb', 'Beat {n} enemies with fire bombs', [10, 50, 150, 500]),
     row('blades', 'mine', 'Mine', 'Beat {n} enemies with mines', [10, 50, 150, 500]),
     row('blades', 'icebomb', 'Freeze bomb', 'Freeze {n} enemies', [10, 50, 200, 600]),
+    row('blades', 'blackhole', 'Black hole', 'Beat {n} enemies with a black hole', [10, 50, 150, 500]),
+    row('blades', 'fetched', 'Good dog', 'Let your boomerang bring you {n} things', [3, 15, 60, 200]),
     row('blades', 'shield', 'Shield', 'Let your shield stop {n} damage', [100, 500, 2000, 6000]),
     row('blades', 'heals', 'Medkit', 'Use {n} medkits', [5, 25, 75, 200]),
     row('foes', 'kills', 'Everyone', 'Beat {n} enemies', [100, 1000, 5000, 25000, 100000], [50, 200, 800, 3000, 8000]),
@@ -186,6 +200,8 @@
     row('play', 'people', 'Everybody on board', 'Save {n} people in Save the bus', [15, 80, 300], [60, 200, 600]),
     row('play', 'zips', 'High wire', 'Ride {n} zip lines', [5, 25, 100, 400]),
     row('play', 'hooks', 'Up we go', 'Land on {n} roofs with the grappling hook', [5, 25, 100, 400]),
+    row('play', 'flights', 'Lift off', 'Fly {n} times with the jetpack', [5, 50, 250, 1000]),
+    row('play', 'doors', 'Now you see me', 'Walk through {n} portals', [5, 50, 250, 1000]),
     row('play', 'photos', 'Photographer', 'Take {n} photos', [1, 10, 50, 200], [30, 100, 300, 1000]),
     row('play', 'emotes', 'Show off', 'Use {n} emotes', [3, 25, 100, 400]),
     row('play', 'dailies', 'Day by day', 'Finish {n} daily missions', [3, 15, 60, 200], [60, 150, 400, 1200]),
@@ -216,6 +232,10 @@
   /* Every number a mission can ask for. save: { best, total, tally, more, own, got } */
   const have = (save) => ({ ...save.more, ...save.tally, ...save.total, wave: save.best.wave, awards: CS.awardsIn(save.got), owned: (save.own || []).length, parts: CS.partCount(save.parts), secrets: CS.secretsIn(save), pages: CS.pagesIn(save) });
   /* How far along each mission of a gun is. */
+  /* Whoever had done these before the guns came gets them right away, but nobody told them: they can claim them. */
+  CS.LATE_GUNS = ['lever', 'tommy', 'dragon', 'lobber', 'icegun', 'zapper'];
+  /* Guns that wait for you: all missions done, and you did not pick them up yet. claim: unlocked on this phone, claimed: picked up here. */
+  CS.toClaim = (save, { claim = [], claimed = [] }) => CS.EARNED.filter((id) => !claimed.includes(id) && (claim.includes(id) || CS.LATE_GUNS.includes(id)) && CS.progressOf(id, save).every((m) => m.done));
   CS.progressOf = (id, save) => {
     const all = have(save);
     return CS.MISSIONS[id].map((m, i) => { const tag = id + (i + 1), done = save.got.includes(tag) || (all[m.k] || 0) >= m.n; return { ...m, tag, done, at: done ? m.n : all[m.k] || 0 }; });
@@ -332,7 +352,7 @@
     /* And these with 3.5: a bow, a hook, full outfits (what they look like is in suits.js) and backpacks (packs.js). */
     { id: 'bow', kind: 'gun', price: 900 }, { id: 'hook', kind: 'gadget', price: 1200 },
     ...[['banana', 1200, 'Banana', 'rare'], ['ninja', 1500, 'Ninja', 'rare'], ['pirate', 1900, 'Pirate', 'epic'], ['bones', 2200, 'Skeleton', 'epic'], ['knight', 2600, 'Knight', 'epic'], ['robot', 3200, 'Robot', 'legendary'], ['dino', 3800, 'Dinosaur', 'legendary'], ['hero', 4500, 'Superhero', 'legendary']].map(([id, price, name, tier], i) => ({ id: 's-' + id, kind: 'suit', price, name, tier, look: 18 + i })),
-    ...[['school', 300, 'School bag', 'common'], ['teddy', 600, 'Teddy bear', 'common'], ['guitar', 900, 'Guitar', 'rare'], ['shell', 1100, 'Turtle shell', 'rare'], ['boom', 1400, 'Loudspeaker', 'rare'], ['tank', 1800, 'Fish tank', 'epic'], ['jet', 2600, 'Jetpack', 'epic'], ['wings', 3400, 'Angel wings', 'legendary'], ['drake', 4200, 'Dragon wings', 'legendary']].map(([id, price, name, tier]) => ({ id: 'k-' + id, kind: 'pack', price, name, tier })),
+    ...[['school', 300, 'School bag', 'common'], ['teddy', 600, 'Teddy bear', 'common'], ['guitar', 900, 'Guitar', 'rare'], ['shell', 1100, 'Turtle shell', 'rare'], ['boom', 1400, 'Loudspeaker', 'rare'], ['tank', 1800, 'Fish tank', 'epic'], ['jet', 2600, 'Toy jetpack', 'epic'], ['wings', 3400, 'Angel wings', 'legendary'], ['drake', 4200, 'Dragon wings', 'legendary']].map(([id, price, name, tier]) => ({ id: 'k-' + id, kind: 'pack', price, name, tier })),
     /* And these with 3.6: they glow in the dark, and nothing is rarer. Only the owner of the game has them, and only the owner can
        give them to somebody. Never for sale, in no code, and never saved: the account itself is the key (gifts in account.js).
        What they look like is in glow.js. */
@@ -354,6 +374,8 @@
     { id: 'k-balloons', kind: 'pack', price: 3500, name: 'Balloons', tier: 'legendary', days: 21 }, { id: 's-gift', kind: 'suit', price: 9000, name: 'Walking present', tier: 'mythic', look: 31, days: 28 },
     /* And this with 4.1, for all twenty secret places. Never for sale, and never saved, only counted. */
     { id: 'k-chest', kind: 'pack', price: 9000, name: 'Treasure chest', tier: 'mythic', secret: 20 },
+    /* And these with 4.2: see gadgets.js. */
+    { id: 'jetpack', kind: 'gadget', price: 4000 }, { id: 'boomerang', kind: 'blade', price: 1600 }, { id: 'portal', kind: 'gadget', price: 3000 }, { id: 'blackhole', kind: 'gadget', price: 2400 },
   ];  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
   /* What travels to the other phones is the place in this list, so hats only ever join at the end of the shop.
      'h-crown' to the number that travels, and back. 0 is no hat. */
@@ -407,12 +429,14 @@
      an emote, and one that you can only get there. What you saved is kept with the thing itself (cuts).          */
   CS.CUTS = [0, 20, 30, 50];
   CS.priceOf = (g, cut = 0) => Math.round((g.price * (100 - (CS.CUTS[cut] || 0))) / 1000) * 10;
-  const sales = new Map(), OLDER = CS.GOODS.findIndex((g) => g.id === 'b-frost');
+  const sales = new Map(), OLDER = CS.GOODS.findIndex((g) => g.id === 'b-frost'), NEWER = CS.GOODS.findIndex((g) => g.id === 'jetpack');
+  /* The same goes for what came with 4.2: from the 6th of January 2027 on. */
+  CS.DAYS_42 = Date.UTC(2027, 0, 6) / 864e5;
   CS.salesOf = (day) => {
     if (!(day > 0)) return [];
     if (!sales.has(day)) {
       /* What came with 3.1 joins on a day of its own, so that the four of today do not change with an update. */
-      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : CS.GOODS).filter((g) => g.road === undefined && !g.owner && !CS.wonOnly(g));
+      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : day < CS.DAYS_42 ? CS.GOODS.slice(0, NEWER) : CS.GOODS).filter((g) => g.road === undefined && !g.owner && !CS.wonOnly(g));
       const plain = all.filter((g) => !g.daily && !g.season && g.kind !== 'emote'), pools = [plain.filter((g) => g.price < 1000), plain.filter((g) => g.price >= 1000), all.filter((g) => g.kind === 'emote'), all.filter((g) => g.daily)];
       sales.set(day, pools.map((pool, i) => {
         const n = pool.length, r = CS.random(Math.floor(day / n) * 89 + i * 37 + 11), order = pool.map((_, j) => j);
@@ -595,6 +619,7 @@
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
   CS.WORN = ['win', 'edge', 'hat', 'pack'];
+  const goods42 = CS.GOODS.findIndex((g) => g.id === 'jetpack'), count42 = CS.FRESH.indexOf('boomerang');
   const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted'), goods38 = CS.GOODS.findIndex((g) => g.pages), count38 = CS.FRESH.indexOf('photos'), goods41 = CS.GOODS.findIndex((g) => g.secret === 20), goods39 = goods41, count39 = CS.FRESH.indexOf('giantwins'), count40 = CS.FRESH.indexOf('towerbest'), count41 = CS.FRESH.indexOf('bossbedroom');
   const MARKS = [
     { mark: '#', goods: [GOODS_271, goods31], counts: [0, count31], worn: ['win'], coat: true },
@@ -615,7 +640,9 @@
     /* Nor does 4.0 sell anything. */
     { mark: '%1', goods: [goods41, goods41], counts: [count40, count41], worn: [] },
     /* 4.1 has a backpack that nobody can buy, and more to count. */
-    { mark: '%2', goods: [goods41, CS.GOODS.length], counts: [count41, CS.FRESH.length], worn: [] },
+    { mark: '%2', goods: [goods41, goods42], counts: [count41, count42], worn: [] },
+    /* 4.2 sells four things, and counts what you do with them. */
+    { mark: '%3', goods: [goods42, CS.GOODS.length], counts: [count42, CS.FRESH.length], worn: [] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };

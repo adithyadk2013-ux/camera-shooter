@@ -142,6 +142,7 @@
       const { grid } = game;
       this.flow = grid.flood(T.cage.x, T.cage.z + 3, this.flow || new Uint16Array(grid.n * grid.n));
       Object.assign(game, { drops: [], mines: [], fires: [], bolts: [], rings: [], nades: [], rockets: [] });
+      game.clearGadgets();
       game.pull = this.twist === 'moon' ? Math.min(this.pull, 0.42) : this.pull;
       game.emit('quest', { what: 'floor', floor });
     }

@@ -102,7 +102,7 @@
       const list = this.pool[kind] || (this.pool[kind] = []), want = CS.buildModel(kind, look);
       const i = list.findIndex((b) => b.mesh.geometry === want);
       const b = i >= 0 ? list.splice(i, 1)[0] : new CS.Body(kind, look);
-      b.asked = look;
+      b.asked = look; b.burns = undefined;
       b.own.uGone.value = 0;
       b.own.uFlash.value = 0;
       b.own.uIce.value = 0;
@@ -306,7 +306,8 @@
       const mine = by === (this.me && this.me.id), def = mine && this.me.gun.id === weapon ? this.me.gun.def : CS.WEAPONS[weapon];
       if (!mine) return;
       this.arms.fired(weapon);
-      if (def.quiet) this.hushed(weapon); else this.sound.play(weapon, { vol: def.cone ? 0.6 : def.auto ? 0.85 : 1.15, vary: 0.07, echo: !def.cone, gap: def.cone ? 0.11 : def.spin ? 0.06 : 0.02 });
+      const own = CS.SHOTS && CS.SHOTS[weapon];
+      if (def.quiet) this.hushed(weapon); else this.sound.play(weapon, { vol: own && own.vol ? own.vol : def.cone ? 0.6 : def.auto ? 0.85 : 1.15, vary: 0.07, echo: !def.cone, gap: def.cone ? 0.11 : def.spin ? 0.06 : 0.02 });
       this.kickUp = (this.kickUp || 0) + def.kick * (this.me.scoped ? 0.6 : 1);
       this.kickSide = (this.kickSide || 0) + (Math.random() - 0.5) * def.kick * 0.8;
       this.fx.shake = Math.max(this.fx.shake, def.shake * 0.35);
@@ -316,12 +317,12 @@
       if (def.quiet) this.fx.puff(m.x, m.y, m.z, [0, 0.4, 0], 1, [0.5, 0.5, 0.5], 0.05, 0.3, 0.5);
       else if (!bolt) this.fx.muzzle(m.x, m.y, m.z, def.pellets ? 1.7 : quick ? 0.8 : 1.2);
       lines.forEach((l, i) => {
-        if (weapon === 'rail') { this.fx.beam(from, l.end, [0.7, 1.7, 3.2]); this.fx.beam(from, l.end, [0.5, 1.2, 2.8]); } else if (zap) this.fx.beam(from, l.end);
+        if (own) own.line(this, from, l.end, i === 0); else if (weapon === 'rail') { this.fx.beam(from, l.end, [0.7, 1.7, 3.2]); this.fx.beam(from, l.end, [0.5, 1.2, 2.8]); } else if (zap) this.fx.beam(from, l.end);
         else if (!quick || this.me.gun.mag % 2) this.fx.tracer(from, l.end, bolt ? [0.9, 0.86, 0.74] : undefined, weapon === 'sniper' ? 0.03 : bolt ? 0.022 : 0.014, def.pellets ? 0.4 : 0.8);
         if (!l.hit && l.wall) { this.fx.impact(l.end, l.wall); if (i < 2) this.sound.play(l.wall.solid && /bus|car|van|barrel/.test(l.wall.solid.kind) ? 'ping' : 'thud', { x: l.end[0], z: l.end[2], vol: 0.35, vary: 0.4 }); }
       });
       const s = Math.sin(this.me.yaw), c = Math.cos(this.me.yaw);
-      if (['rifle', 'pistol', 'uzi', 'lmg', 'arx', 'burst', 'minigun', 'twin'].includes(weapon) && (!def.spin || this.me.gun.mag % 2)) this.fx.shell(this.eye.x + c * 0.16 - s * 0.35, this.eye.y - 0.12, this.eye.z - s * 0.16 - c * 0.35, [c, -s], Math.random() < 0.5 ? () => this.sound.play('ping', { vol: 0.07, rate: 1.7, vary: 0.4 }) : null);
+      if (['rifle', 'pistol', 'uzi', 'lmg', 'arx', 'burst', 'minigun', 'twin', 'tommy'].includes(weapon) && (!def.spin || this.me.gun.mag % 2)) this.fx.shell(this.eye.x + c * 0.16 - s * 0.35, this.eye.y - 0.12, this.eye.z - s * 0.16 - c * 0.35, [c, -s], Math.random() < 0.5 ? () => this.sound.play('ping', { vol: 0.07, rate: 1.7, vary: 0.4 }) : null);
     }
     /* Through a silencer: a cough, with only a little of the gun left in it. */
     hushed(weapon, at = {}) { const heavy = CS.WEAPONS[weapon].dmg > 50 || CS.WEAPONS[weapon].pellets; this.sound.play('hush', { ...at, vol: heavy ? 0.95 : 0.7, rate: heavy ? 0.78 : 1.05, vary: 0.14, gap: 0.02 }); this.sound.play(weapon, { ...at, vol: 0.09, gap: 0.05 }); }
@@ -329,11 +330,12 @@
     /* Somebody else's gun: bots, rivals and friends. */
     on_foeshot({ foe: f, from, to, hit, weapon, quiet }) {
       if (weapon === 'flame') { this.fx.stream(from, to); this.sound.play('flame', { x: from[0], z: from[2], vol: 0.8, gap: 0.11 }); if (f && f.kick !== undefined) f.kick = 1; return; }
-      if (weapon === 'raygun') this.fx.beam(from, to); else if (weapon === 'rail') this.fx.beam(from, to, [0.7, 1.7, 3.2]); else this.fx.tracer(from, to, [2.6, 1.3, 0.6], 0.02, 0.9);
-      if (weapon !== 'crossbow' && !quiet) { this.fx.muzzle(from[0], from[1], from[2], 0.7); this.fx.dot(from[0], from[1], from[2], 0.42, weapon === 'raygun' ? [0.8, 2.8, 1.4] : weapon === 'rail' ? [0.7, 1.7, 3.2] : [2.6, 1.7, 0.8], 1, 'flash'); }
+      const own = CS.SHOTS && CS.SHOTS[weapon];
+      if (own) own.line(this, from, to, true); else if (weapon === 'raygun') this.fx.beam(from, to); else if (weapon === 'rail') this.fx.beam(from, to, [0.7, 1.7, 3.2]); else this.fx.tracer(from, to, [2.6, 1.3, 0.6], 0.02, 0.9);
+      if (weapon !== 'crossbow' && !quiet) { this.fx.muzzle(from[0], from[1], from[2], 0.7); this.fx.dot(from[0], from[1], from[2], 0.42, own ? own.color : weapon === 'raygun' ? [0.8, 2.8, 1.4] : weapon === 'rail' ? [0.7, 1.7, 3.2] : [2.6, 1.7, 0.8], 1, 'flash'); }
       if (f && f.kick !== undefined) f.kick = 1;
       if (quiet) this.hushed(weapon, { x: from[0], z: from[2], far: 16 });
-      else this.sound.play(weapon && CS.WEAPONS[weapon] && CS.WEAPONS[weapon].mag ? weapon : 'pistol', { x: from[0], z: from[2], vol: 0.95, far: 45, echo: true });
+      else this.sound.play(weapon && CS.WEAPONS[weapon] && CS.WEAPONS[weapon].mag ? weapon : 'pistol', { x: from[0], z: from[2], vol: own && own.vol ? own.vol : 0.95, far: 45, echo: true });
       if (!hit) { const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], l = Math.hypot(...d) || 1, w = this.game.rayWorld(from, d.map((v) => v / l), l + 0.3); if (w) this.fx.impact(to, w); if (this.me && this.me.alive) { const e = this.eye, t = clamp(((e.x - from[0]) * d[0] + (e.z - from[2]) * d[2]) / (l * l), 0, 1), near = Math.hypot(from[0] + d[0] * t - e.x, from[2] + d[2] * t - e.z); if (near < 1.2) this.sound.play('swish', { vol: 0.3, rate: 2.4 }); } }
     }
     on_botheal({ foe: f }) { this.fx.healed(f.x, f.z); this.sound.play('heal', { x: f.x, z: f.z, vol: 0.5 }); }
@@ -343,6 +345,7 @@
       if (def.shells) return;
       if (weapon === 'double' || weapon === 'flare') { cue(0.1, 'rack', 0.5); cue(0.56, 'in'); cue(0.82, 'rack'); return; }
       if (weapon === 'crossbow') { cue(0.3, 'out', 0.4); cue(0.78, 'in'); return; }
+      if (weapon === 'lobber') { cue(0.08, 'rack', 0.5); for (let i = 0; i < 4; i++) cue(0.34 + i * 0.12, 'in', 0.5); cue(0.86, 'rack'); return; }
       if (weapon === 'revolver' || weapon === 'gold') { cue(0.12, 'rack', 0.45); cue(0.32, 'ping', 0.3); cue(0.58, 'in', 0.5); cue(0.86, 'rack'); return; }
       cue(0.17, 'out'); cue(0.56, 'in'); cue(0.78, 'rack');
     }
@@ -408,11 +411,13 @@
     lying(on) {
       if (!on) { if (this.self) { this.store(this.self); this.self = null; } return; }
       const { me } = this;
-      if (!this.self) { this.self = this.borrow('human', this.myLook); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); this.self.wear(this.hat, this.myLook, this.pack); this.arm(this.self, { look: this.myLook, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id] }); }
+      if (!this.self) { this.self = this.borrow('human', this.myLook); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); this.self.wear(this.hat, this.myLook, this.back); this.arm(this.self, { look: this.myLook, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id] }); }
       const b = this.self;
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
       b.mesh.rotation.x = -1.45; b.mesh.position.y = 0.14;
     }
+    /* A real jetpack takes the place of your backpack. */
+    get back() { return this.me && this.me.jets ? 'k-jet' : this.pack; }
     get myLook() { const g = this.game, s = g.mySeat, now = s && g.guiseOf ? g.guiseOf(s) : undefined; return now === undefined ? this.look || 0 : now; }
     /* In a battle a hat belongs to a place, because bots and people come and go. */
     hatOf(o) { const s = o.seat === undefined ? null : (this.game.seats || [])[o.seat]; return (s ? s.hat : o.hat) || ''; }
@@ -431,7 +436,7 @@
       if (this.actor && this.actor.asked !== look) { this.store(this.actor); this.actor = null; }
       if (!this.actor) this.actor = this.borrow('human', look);
       const b = this.actor;
-      b.wear(this.hat, this.myLook, this.pack);
+      b.wear(this.hat, this.myLook, this.back); b.burns = me.jets ? false : undefined;
       b.hold('');
       CS.pose(b, { kind: 'human', look: this.myLook, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0, act }, this.t);
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
@@ -547,7 +552,7 @@
         b.root.position.set(f.x, f.y, f.z);
         b.root.rotation.y = f.yaw;
         b.own.uFlash.value = f.flash > 0 ? (b.big > 1.7 ? 0.1 : 0.5) * clamp(f.flash / 0.1, 0, 1) : 0;
-        b.own.uIce.value = damp(b.own.uIce.value, f.ice > 0 ? 1 : 0, f.ice > 0 ? 20 : 9, dt);
+        b.own.uIce.value = damp(b.own.uIce.value, f.ice > 0 ? 1 : f.cold ? game.coldOf(f) * 0.62 : 0, f.ice > 0 ? 20 : 9, dt);
         if (f.fire && dt) fx.burning(f, CS.ENEMIES[f.kind].height, CS.ENEMIES[f.kind].size * 0.6);
         if (f.kind === 'human' && f.guard) fx.bubble(f.x, f.y, f.z);
         const dx = f.x - this.eye.x, dz = f.z - this.eye.z, d = Math.hypot(dx, dz);
@@ -609,7 +614,7 @@
         const act = p.alive && p.act ? this.acting(p) : null, look = (p.look || 0) + (act ? CS.BARE : 0);
         if (q && q.look !== look) { this.store(q.body); q.body = this.borrow('human', look); q.look = look; }
         if (!q) { q = { body: this.borrow('human', look), look, pace: 0, x: p.x, z: p.z, speed: 0 }; this.peers.set(p.id, q); }
-        q.body.wear(p.hat, p.look || 0, p.pack);
+        q.body.wear(p.hat, p.look || 0, p.jet ? 'k-jet' : p.pack); q.body.burns = p.jet ? p.jet === 2 : undefined;
         q.rise = damp(q.rise || 0, clamp(((p.y || 0) - (q.wasY === undefined ? p.y || 0 : q.wasY)) / Math.max(dt, 1e-3), -9, 9), 9, dt); q.wasY = p.y || 0;
         this.sizeUp(q.body, p);
         this.arm(q.body, p, act);
@@ -618,7 +623,7 @@
         if (went < 1) q.pace += went;
         q.speed = damp(q.speed, went / Math.max(dt, 1e-4), 10, dt);
         q.fallen = damp(q.fallen || 0, p.alive ? 0 : 1, 6, dt);
-        CS.pose(q.body, { kind: 'human', flying: Math.abs(q.rise) > 0.9, act, look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, swipe: p.slash === undefined ? -1 : game.time - p.slash, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
+        CS.pose(q.body, { kind: 'human', flying: Math.abs(q.rise) > 0.9 || p.jet === 2, act, look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, swipe: p.slash === undefined ? -1 : game.time - p.slash, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
         q.y = damp(q.y === undefined ? p.y || 0 : q.y, p.y || 0, 24, dt);
         q.body.root.visible = (p.thing === undefined || !p.alive) && !p.away;
         if (p.away) continue;

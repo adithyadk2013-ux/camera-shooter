@@ -4,11 +4,12 @@
 (function () {
   const CS = (globalThis.CS = globalThis.CS || {}), { clamp, lerp } = CS;
   const EVERY = 0.05, KEEP = 9, BEFORE = 2.6, AFTER = 1.5, LONGEST = 5.6, CHAIN = 2.6;
-  const LISTS = ['nades', 'rockets', 'bolts', 'rings', 'mines', 'fires', 'drops', 'spills'];
+  const LISTS = ['nades', 'rockets', 'bolts', 'rings', 'mines', 'fires', 'drops', 'spills', 'rangs', 'holes', 'portals'];
   /* What moves smoothly between two pictures of the tape. */
   const SMOOTH = ['x', 'y', 'z', 'up', 'pace', 'speed', 'pitch', 'low', 'spin', 'r', 'age', 'life', 'fuse', 't', 'pan', 'tip'];
   /* What happened, as far as you can see or hear it. */
-  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'giantup', 'thawed', 'yoyo', 'steam', 'gust', 'spill', 'trapon', 'trapoff', 'trapready', 'trapstroke']);
+  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'giantup', 'thawed', 'yoyo', 'steam', 'gust', 'spill', 'trapon', 'trapoff', 'trapready', 'trapstroke',
+    'rang', 'rangclack', 'hole', 'portal', 'ported', 'whoosh', 'doorgone']);
   const ease = (k) => k * k * (3 - 2 * k), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   /* ================= how good was that? ================= */
@@ -70,7 +71,7 @@
       this.kills.push(clock);
       const q = {
         kind: foe.kind, part: info.part, far: Math.hypot(foe.x - me.x, foe.z - me.z), air: me.alive && !me.grounded, slide: me.skidding > 0, weak: me.alive && me.hp < 25,
-        blade: Boolean(weapon.reach), blast: info.part === 'blast', spin: Boolean(old && Math.abs(turn(me.yaw - old.me.yaw)) > 2), chain: this.kills.length,
+        blade: Boolean(weapon.reach || weapon.comes), blast: info.part === 'blast', spin: Boolean(old && Math.abs(turn(me.yaw - old.me.yaw)) > 2), chain: this.kills.length,
         name: name || (seat && seat.name) || foe.name || (foe.kind === 'boss' && CS.BOSSES && CS.BOSSES[foe.base] ? CS.BOSSES[foe.base].name : foe.kind === 'human' ? 'Your rival' : (CS.ENEMIES[foe.kind] || {}).name || 'Enemy'),
       };
       this.lately = { q, at: clock, first: this.kills[0], foe };
@@ -94,7 +95,7 @@
     }
     snap() {
       const { game, me } = this, seat = game.mySeat;
-      const you = { id: 'you', name: me.name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, alive: me.alive, holds: me.gun ? me.gun.id : '', low: me.low || 0, skid: me.skidding > 0 ? 1 : 0, guard: Boolean(me.guard), act: me.act || null, slash: this.slash, thing: me.thing && seat ? seat.thing : undefined, rot: me.rot, big: me.big, ...this.face() };
+      const you = { id: 'you', name: me.name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, alive: me.alive, holds: me.gun ? me.gun.id : '', low: me.low || 0, skid: me.skidding > 0 ? 1 : 0, guard: Boolean(me.guard), act: me.act || null, slash: this.slash, thing: me.thing && seat ? seat.thing : undefined, jet: me.jets ? me.flying ? 2 : 1 : 0, rot: me.rot, big: me.big, ...this.face() };
       const f = { at: this.clock, time: game.time, phase: game.phase, me: you, foes: game.foes.filter((q) => !q.dead).map((q) => [q, { ...q }]), pals: game.players.filter((p) => p !== me).map((p) => [p, { ...p }]) };
       for (const k of LISTS) f[k] = (game[k] || []).map((q) => [q, { ...q }]);
       if (game.flags && game.flags.length) f.flags = game.flags.map((q) => ({ ...q }));

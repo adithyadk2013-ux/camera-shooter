@@ -5,7 +5,7 @@
    Whatever arrives from other people is checked here before the game uses it.                     */
 (function () {
   const CS = window.CS, { clamp, damp, wrap } = CS;
-  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice', 'snow', 'rock', 'paint'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit', 'bomb', 'pie', 'meteor', 'gum', 'book', 'potion', 'ball'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
+  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice', 'snow', 'rock', 'paint', 'hole', 'shell'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit', 'bomb', 'pie', 'meteor', 'gum', 'book', 'potion', 'ball'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
   /* Which version of the game somebody has, as far as it matters to others: 27 knows the enemies and the modes of version 2.7. */
   const ERA = CS.ERA, STAND_IN = { spitter: ['zombie', 27], riot: ['zombie', 27], leaper: ['runner', 27], exploder: ['runner', 28], ghost: ['zombie', 28], medic: ['zombie', 28], splitter: ['zombie', 28], mini: ['runner', 28] };
   const stand = (kind, era) => (STAND_IN[kind] && era < STAND_IN[kind][1] ? STAND_IN[kind][0] : kind);
@@ -147,7 +147,7 @@
       if (type === 'slash' && me && d.by === me.id) this.say(GLIMPSE, 'w');
       /* What the bots throw comes from the host, with the number of their place. */
       const bot = team && type === 'throw' && this.game.host && d.nade.mine && this.game.seats[d.nade.seat] && this.game.seats[d.nade.seat].who === 'bot';
-      if (type === 'throw' && me && (d.by === me.id || bot)) { const n = d.nade; this.say(CS.TOSS[n.kind] ? 1.4 : KEEP, 'g', cm(n.x), cm(n.y), cm(n.z), cm(n.vx), cm(n.vy), cm(n.vz), cm(n.fuse), cm(n.radius), Math.max(0, THROWN.indexOf(n.kind)), ...(bot ? [n.seat] : [])); }
+      if ((type === 'throw' || type === 'lobbed') && me && (d.by === me.id || bot)) { const n = d.nade; this.say(CS.TOSS[n.kind] ? 1.4 : KEEP, 'g', cm(n.x), cm(n.y), cm(n.z), cm(n.vx), cm(n.vy), cm(n.vz), cm(n.fuse), cm(n.radius), Math.max(0, THROWN.indexOf(n.kind)), ...(bot ? [n.seat] : [])); }
       /* The giant shakes the ground. */
       if (team && type === 'stomp' && !d.told) this.say(KEEP, 'l', cm(d.x), cm(d.y), cm(d.z));
       /* Building: a guest asks the host for it. b: put it there, u: repair it or make it stronger, x: take it away. */
@@ -158,6 +158,7 @@
       if (type === 'minegone' && !d.mine.remote) { const m = d.mine; this.say(KEEP, 'n', m.id, cm(m.x), cm(m.y), cm(m.z), cm(m.radius)); }
       if (type === 'launch' && me && d.by === me.id) { const r = d.rocket; this.say(KEEP, 'r', cm(r.x), cm(r.y), cm(r.z), cm(r.vx), cm(r.vy), cm(r.vz), cm(r.radius), r.weapon === 'flare' ? 1 : 0); }
       if (type === 'jump' && me) this.say(GLIMPSE, 'j');
+      if (type === 'rang' && me && d.by === me.id) { const r = d.rang; this.say(KEEP, 'd', ...r.o.map(cm), ...r.d.map((q) => Math.round(q * 1000)), cm(r.far)); }
       if (type === 'hook' && me && d.on && d.by === me.id) this.say(KEEP, 'c', cm(d.at[0]), cm(d.at[1]), cm(d.at[2]));
       /* Emotes and quick signals travel as a number: there is nothing to read in them but what is in our own lists. */
       if (type === 'emote' && me && d.by === me.id) this.say(KEEP, 'e', CS.EMOTES.findIndex((q) => q.id === d.id));
@@ -194,6 +195,10 @@
       /* The bow looks like a crossbow to an app from before 3.5, so the real thing comes with how well you know it. */
       const mark = (app.marks || {})[me.gun.id] || 0;
       if (mark || me.gun.id === 'bow') s.hw = [CS.WEAPON_IDS.indexOf(me.gun.id), mark];
+      /* 4.2: a jetpack on your back (2 while it burns), and the doors of your portal gun. */
+      if (me.jets) s.jt = me.flying ? 2 : 1;
+      const doors = game.portals.filter((q) => q.by === me.id);
+      if (doors.length && this.mode === 'coop') s.po = doors.map((q) => [q.k, cm(q.x), cm(q.y), cm(q.z), Math.round(q.yaw * 100)]);
       /* In a secret room: nobody sees you, and nothing goes after you. */
       if (me.away) s.p.push(1);
       this.out = this.out.filter((e) => this.time - e.t < e.life && !(e.d[1] === 'h' && this.mode === 'coop' && e.d[0] <= this.acked));
@@ -314,6 +319,8 @@
       p.mark = known ? int(hw[1], 0, CS.MASTERY.length - 1) : 0;
       const seat = this.mode === 'team' && this.game.seats.find((q) => q.who === p.id);
       for (const q of seat ? [seat.f, seat.body] : [p.body, this.mode === 'duel' && this.foe]) if (q) { q.holds = p.weapon; q.mark = p.mark; }
+      p.jet = int(s.jt, 0, 2);
+      if (this.mode === 'coop' && this.game.copyPortals) { const at = []; for (const q of list(s.po, 2)) if (Array.isArray(q) && (q[0] === 0 || q[0] === 1)) at[q[0]] = { x: num(q[1] / 100, -half, half), y: num(q[2] / 100, 0, 14), z: num(q[3] / 100, -half, half), yaw: num(q[4] / 100, -7, 7) }; this.game.copyPortals(p.id, at); }
       p.thing = s.t === undefined ? undefined : int(s.t, 0, CS.HIDES.length - 1);
       if (!p.inGame) this.arrive(p);
       for (const e of list(s.e, 60)) if (Array.isArray(e) && Number.isInteger(e[0]) && e[0] > p.seq) { p.seq = e[0]; this.event(p, e); }
@@ -352,6 +359,7 @@
       if (this.game && this.mode === 'team') { if (!this.gaze) this.app.left(p.name); return; }
       if (!p.body || !this.game) return;
       this.game.players = this.game.players.filter((q) => q !== p.body);
+      if (this.game.copyPortals) this.game.copyPortals(p.id, []);
       p.body = null;
       if (!this.gaze) this.app.left(p.name);
     }
@@ -385,6 +393,8 @@
           if (!game.host) break;
           const f = game.foes.find((q) => q.id === a[0] && !q.dead);
           if (f) game.hurtFoe(f, clamp(a[1], 1, 2500), { by: p.id, part: PARTS[int(a[2], 0, 7)], at: [f.x, f.y + CS.ENEMIES[f.kind].height * 0.6, f.z], dir: [a[3] / 100, 0, a[4] / 100] });
+          /* A guest's freeze ray: only the host can turn somebody to ice. */
+          if (f && !f.dead && (CS.WEAPONS[p.weapon] || {}).chill && game.chill) game.chill(f, CS.WEAPONS[p.weapon], clamp(a[1] / CS.WEAPONS[p.weapon].dmg, 0.6, 8));
           break;
         }
         case 's': {
@@ -431,6 +441,14 @@
         }
         case 'c': { const half = game.half || 60; game.emit('hook', { by: p.id, on: true, at: [num(a[0] / 100, -half, half), num(a[1] / 100, 0, 14), num(a[2] / 100, -half, half)] }); break; }
         case 'i': { const q = game.traps[int(a[0], 0, 9, 99)]; if (q) game.switchOn(q, false, p.id); break; }
+        /* A boomerang: it comes back to them, and what it hits is counted on their phone. */
+        case 'd': {
+          const half = game.half || 60;
+          if (!game.addRang || game.rangs.some((q) => q.by === p.id)) break;
+          at.slash = game.time;
+          game.emit('rang', { by: p.id, rang: game.addRang([num(a[0] / 100, -half, half), num(a[1] / 100, 0, 14), num(a[2] / 100, -half, half)], [a[3], a[4], a[5]].map((q) => clamp(q / 1000, -1, 1)), { by: p.id, who: at, far: clamp(a[6] / 100, 2, 16) }) });
+          break;
+        }
         case 'j': view.sound.play('hop', { x: at.x, z: at.z, vol: 0.5 }); break;
         case 'x': { const s = game.solids[int(a[0], 0, 999)]; if (s && s.blast && !s.gone) { this.burstAt.set(s.id, this.time); game.burst(s, null, team && mine && mine.side !== game.side ? p.id : null); } break; }
         case 't': { const d = game.drops.find((q) => q.id === a[0]); this.took.set(a[0], this.time); if (d) { d.life = 0; game.emit('take', { drop: d, mine: false }); } break; }
@@ -614,7 +632,7 @@
           const far = Math.hypot(q.x - b.x, q.z - b.z) > 4;
           b.x = far ? q.x : damp(b.x, q.x, 11, dt); b.z = far ? q.z : damp(b.z, q.z, 11, dt); b.y = damp(b.y, q.y, 14, dt);
           b.yaw += wrap(q.yaw - b.yaw) * (1 - Math.exp(-14 * dt)); b.pitch = damp(b.pitch, q.pitch, 12, dt);
-          b.hp = p.hp; b.maxHp = p.maxHp; b.alive = p.alive; b.score = p.score; b.guard = p.guard; b.away = p.away; b.gun = p.weapon;
+          b.hp = p.hp; b.maxHp = p.maxHp; b.alive = p.alive; b.score = p.score; b.guard = p.guard; b.away = p.away; b.gun = p.weapon; b.jet = p.jet || 0;
         } else if (this.foe) { this.foe.tx = q.x; this.foe.tz = q.z; this.foe.tup = q.y; this.foe.tyaw = q.yaw + Math.PI; this.foe.pitch = q.pitch; if (this.foe.state === 'rise') { this.foe.x = q.x; this.foe.z = q.z; this.foe.up = q.y; } }
       }
     }

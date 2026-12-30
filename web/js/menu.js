@@ -370,6 +370,12 @@
       this.record();
       this.greet();
       this.newsBar();
+      /* A gun waits for you: a dot on Missions, and a word about it once each time you open the game. */
+      const waits = pics ? this.app.toClaim : [];
+      this.picked = null;
+      $('toawards').classList.toggle('ready', waits.length > 0);
+      if (waits.length) this.job = 'unlock';
+      if (waits.length && !this.told) { this.told = true; setTimeout(() => { if (this.at === 'home' && $('daily').hidden) this.toast(waits.length > 1 ? `${waits.length} guns to claim in Missions` : `Claim your ${CS.WEAPONS[waits[0]].name} in Missions`); }, 1600); }
       $('toshop').classList.toggle('ready', CS.giftNow(set.gift).ready);
       this.roadDot();
       const { spot } = this.app, go = $('mapnow');
@@ -386,12 +392,15 @@
     }
     record() { const { best } = this.app.set, now = this.app.eventLine; $('record').classList.toggle('event', Boolean(now)); if (now) { $('record').textContent = now; return; } $('record').textContent = best.wave ? `Best run: wave ${best.wave}, ${best.score.toLocaleString('en')} points.` : CS.MAPS[this.app.place].line; }
 
+    /* The card of one gun on the Missions page. */
+    toGun(id) { this.job = 'unlock'; this.open('awards'); $('gun-' + id).scrollIntoView({ block: 'center' }); }
+
     rack() {
       const { set, pics } = this.app, box = $('rack'), bench = $('tobench');
       $('torange').onclick = () => { this.app.sound.wake(); this.tap(); this.app.practise(); };
       bench.onclick = () => { this.app.sound.wake(); this.tap(); this.kindOf = 'part'; this.bench = set.loadout.primary; this.asking = null; this.open('shop'); };
       $('tolook').onclick = () => { this.app.sound.wake(); this.tap(); this.toLook(); };
-      const save = this.app.progress(), mine = CS.openGuns(save);
+      const save = this.app.progress(), mine = CS.openGuns(save), waits = this.app.toClaim;
       this.app.markPics();
       this.jackets();
       box.textContent = '';
@@ -400,7 +409,8 @@
         row.setAttribute('role', 'radiogroup');
         row.setAttribute('aria-label', s.name);
         for (const id of s.picks) {
-          const w = CS.WEAPONS[id], b = make('button', {}, make('img', { src: pics[id], alt: '' }), make('b', { textContent: w.name.replace('ethrower', 'e\u00adthrower') }), make('span', { textContent: w.blurb }));
+          const wait = waits.includes(id);
+          const w = CS.WEAPONS[id], b = make('button', {}, make('img', { src: pics[id], alt: '' }), make('b', { textContent: w.name.replace('ethrower', 'e\u00adthrower').replace('merang', 'mer\u00adang') }), make('span', { textContent: w.blurb }));
           if (w.shop && !mine.includes(id)) {
             const g = CS.good(id);
             b.className = 'locked';
@@ -417,7 +427,15 @@
             b.prepend(icon(LOCK));
             b.lastChild.textContent = list.length > 1 ? `${list.filter((m) => m.done).length} of ${list.length} missions` : id === 'arx' ? '500,000 kills' : `${list[0].at} of ${list[0].n} awards`;
             b.setAttribute('aria-label', `${w.name}, locked. See its missions`);
-            b.addEventListener('click', () => { this.app.sound.wake(); this.tap(); this.job = 'unlock'; this.open('awards'); $('gun-' + id).scrollIntoView({ block: 'center' }); });
+            b.addEventListener('click', () => { this.app.sound.wake(); this.tap(); this.toGun(id); });
+            row.append(b);
+            continue;
+          }
+          if (wait) {
+            /* Finished, but still on the Missions page. */
+            b.className = 'due'; b.lastChild.replaceWith(make('i', { textContent: 'Claim it' }));
+            b.setAttribute('aria-label', `${w.name}, ready to claim in Missions`);
+            b.addEventListener('click', () => { this.app.sound.wake(); this.tap(); this.toGun(id); });
             row.append(b);
             continue;
           }
@@ -581,14 +599,30 @@
       guns.hidden = job !== 'unlock'; box.hidden = job === 'unlock' || job === 'awards'; box.classList.toggle('today', job === 'today'); ul.hidden = dl.hidden = job !== 'awards';
       const left = this.dayLeft();
       $('jobnote').textContent = job === 'today' ? `Three new missions every day, and ${CS.DAY_BONUS} more coins if you finish all three. The next ones come in ${left}.` : job === 'unlock' ? 'Finish all the missions of a gun and it is yours to keep, in every game mode.' : job === 'secret' ? 'Every map hides a small golden camera. Shoot it when you play waves, and a secret door opens in the ground. Here is where to look.' : job === 'awards' ? `${CS.awardsIn(got)} of ${CS.AWARDS.length} awards. Each one gives you 100 coins.` : 'Each one pays coins the moment you finish it.';
-      if (job === 'unlock') for (const id of CS.EARNED) {
+      const waits = this.app.toClaim, just = this.picked || (this.picked = new Set()), turn = (id) => (waits.includes(id) || just.has(id) ? 0 : CS.progressOf(id, save).every((m) => m.done) ? 2 : 1);
+      /* What you can claim comes first, what you have comes last. One you just claimed stays where it is. */
+      if (job === 'unlock') for (const id of [...CS.EARNED].sort((a, b) => turn(a) - turn(b))) {
         const w = CS.WEAPONS[id], list = CS.progressOf(id, save), left = list.filter((m) => !m.done).length, jobs = make('ul'), gift = left && save.given.includes(id);
         for (const m of list) {
           const bar = make('i');
           bar.style.transform = `scaleX(${Math.min(1, m.at / m.n)})`;
           jobs.append(make('li', { className: m.done ? 'done' : '' }, make('span', { textContent: m.text }), make('b', { textContent: m.done ? 'Done' : m.n > 1 ? `${m.at.toLocaleString('en')} / ${m.n.toLocaleString('en')}` : 'Not yet' }), make('div', {}, bar)));
         }
-        guns.append(make('li', { id: 'gun-' + id, className: left ? '' : 'got' }, make('img', { src: pics[id], alt: '' }), make('div', {}, make('h3', { textContent: w.name }), make('span', { textContent: gift ? 'A gift, yours already. The missions still pay coins.' : left ? w.blurb : 'Unlocked. Choose it in Weapons.' })), jobs));
+        const wait = waits.includes(id), worn = set.loadout[w.slot] === id, card = make('li', { id: 'gun-' + id, className: (left ? '' : 'got') + (wait ? ' due' : '') }, make('img', { src: pics[id], alt: '' }), make('div', {}, make('h3', { textContent: w.name }), make('span', { textContent: gift ? 'A gift, yours already. The missions still pay coins.' : left ? w.blurb : wait ? 'All missions done. It is yours!' : worn ? 'Yours. You carry it now.' : 'Yours. ' + w.blurb })), jobs);
+        if (wait || (!left && !worn)) {
+          const b = make('button', { type: 'button', textContent: wait ? 'Claim' : 'Use it', className: wait ? 'claim' : 'use' });
+          b.setAttribute('aria-label', `${b.textContent}: ${w.name}`);
+          b.addEventListener('click', () => {
+            this.app.sound.wake();
+            if (wait) { just.add(id); this.app.claim(id); this.toast(`${w.name} is yours`); } else { this.tap(); this.app.wear(id); this.toast(`You carry it now: ${w.name}`); }
+            this.awards();
+            const now = $('gun-' + id), next = now.querySelector('button');
+            if (wait) { now.classList.add('fresh'); now.scrollIntoView({ block: 'nearest' }); }
+            if (next) next.focus({ preventScroll: true });
+          });
+          jobs.before(b);
+        }
+        guns.append(card);
       }
       if (job === 'today') {
         const day = CS.dayFor(set.daily);
@@ -706,9 +740,9 @@
       if (!id) return;
       const w = CS.WEAPONS[id], todo = fresh ? null : all[0].list.filter((m) => !m.done).sort((x, y) => y.at / y.n - x.at / x.n)[0];
       b.textContent = '';
-      b.append(make('img', { src: app.pics[id], alt: '' }), make('b', { textContent: fresh ? 'You unlocked: ' + news.map((n) => CS.WEAPONS[n].name).join(', ') : 'Next gun: ' + w.name }), make('span', { textContent: fresh ? 'Choose it in Weapons.' : `${todo.text}${todo.n > 1 ? `, ${todo.at.toLocaleString('en')} so far` : ''}.` }));
-      b.dataset.go = fresh ? 'arms' : 'awards';
-      if (!fresh) this.job = 'unlock';
+      b.append(make('img', { src: app.pics[id], alt: '' }), make('b', { textContent: fresh ? 'You unlocked: ' + news.map((n) => CS.WEAPONS[n].name).join(', ') : 'Next gun: ' + w.name }), make('span', { textContent: fresh ? 'Tap here to claim it.' : `${todo.text}${todo.n > 1 ? `, ${todo.at.toLocaleString('en')} so far` : ''}.` }));
+      b.dataset.go = 'awards';
+      this.job = 'unlock';
     }
 
     /* ---------- team battles ---------- */

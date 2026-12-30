@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '4.1.1';
+  CS.VERSION = '4.2.0';
   /* Whose game this is: a name to show. What the owner may do is decided in the database, not here. */
   CS.OWNER = 'BLOXER';
 
@@ -92,6 +92,24 @@
     paintbomb: { slot: 'utility', hidden: true, name: 'Paint bomb', dmg: 40, radius: 2.7, rate: 0.7, count: 2, max: 2, throws: 'paint', blurb: 'A big splash' },
     club: { slot: 'melee', hidden: true, name: 'Giant club', dmg: 75, rate: 0.95, reach: 4.2, arc: 0.95, assist: 0, kick: 0, shake: 0.5, blurb: 'Sends them flying' },
     boulder: { slot: 'utility', hidden: true, name: 'Rock', dmg: 46, radius: 2.7, rate: 3, count: Infinity, max: Infinity, throws: 'rock', blurb: 'As big as a car tyre' },
+    /* These came with version 4.2: see gadgets.js.
+       comes  how far it flies before it turns round and comes back to your hand
+       jets   you wear it, and it burns while you hold the button for a jump or the one for your gadget
+       doors  a portal gun: two doors that belong together                                                */
+    boomerang: { slot: 'melee', shop: true, vs: 0.5, name: 'Boomerang', dmg: 105, comes: 13, rate: 0.3, auto: true, assist: 0.03, kick: 0, shake: 0.06, blurb: 'Hits them on the way out and on the way back' },
+    jetpack: { slot: 'utility', shop: true, name: 'Jetpack', rate: 0.2, count: Infinity, max: Infinity, jets: true, blurb: 'Hold jump to fly. It fills up on the ground' },
+    portal: { slot: 'utility', shop: true, name: 'Portal gun', short: 'Portal', rate: 0.6, count: Infinity, max: Infinity, doors: true, blurb: 'In at the blue door, out at the orange one' },
+    blackhole: { slot: 'utility', shop: true, name: 'Black hole bomb', short: 'Black hole', dmg: 240, radius: 3.6, rate: 0.7, count: 2, max: 4, throws: 'hole', blurb: 'Pulls them all together, and then it blows up' },
+    /* Six more guns to earn, also from version 4.2: see newguns.js.
+       lob    a grenade that comes down where you aim, how fast it flies there
+       chill  how much colder a bullet makes them. At 1 they are ice for cold seconds
+       arcs   lightning that jumps on: to how many, how far, and what is left of it each time */
+    lever: { slot: 'primary', earn: true, vs: 0.8, name: 'Cowboy rifle', dmg: 92, rate: 0.52, mag: 8, spare: 64, reload: 0.34, shells: true, spread: 0.003, zoom: 1.7, pierce: 2, bloom: 0, fall: [24, 48, 0.7], assist: 0.028, kick: 0.03, shake: 0.38, blurb: 'Eight heavy bullets, and a lever to flip' },
+    tommy: { slot: 'primary', earn: true, name: 'Tommy gun', dmg: 21, rate: 0.078, auto: true, mag: 50, spare: 250, reload: 2.2, spread: 0.013, zoom: 1.35, bloom: 0.0045, fall: [11, 26, 0.5], assist: 0.028, kick: 0.007, shake: 0.14, blurb: 'A big round drum full of bullets' },
+    dragon: { slot: 'primary', earn: true, vs: 0.7, name: 'Dragon shotgun', short: 'Dragon', dmg: 12, pellets: 9, burn: [30, 2.6], rate: 0.76, mag: 6, spare: 36, reload: 0.42, shells: true, spread: 0.055, zoom: 1.25, bloom: 0, fall: [4, 13, 0.25], assist: 0.03, kick: 0.05, shake: 0.65, blurb: 'Spits fire, and they keep on burning' },
+    lobber: { slot: 'primary', earn: true, vs: 0.4, name: 'Grenade launcher', short: 'Launcher', dmg: 165, radius: 3.4, lob: 24, rate: 0.6, mag: 6, spare: 30, reload: 2.8, spread: 0.003, zoom: 1.35, bloom: 0, assist: 0.03, kick: 0.045, shake: 0.6, blurb: 'Six grenades, one after the other' },
+    icegun: { slot: 'secondary', earn: true, vs: 0.8, name: 'Freeze ray', dmg: 15, rate: 0.1, auto: true, chill: 0.16, cold: 2.6, mag: 45, spare: Infinity, reload: 1.5, spread: 0.003, zoom: 1.3, bloom: 0, fall: [14, 30, 0.5], assist: 0.034, kick: 0.003, shake: 0.05, blurb: 'Keep it on them until they are ice' },
+    zapper: { slot: 'primary', earn: true, vs: 0.6, name: 'Lightning gun', short: 'Lightning', dmg: 58, rate: 0.34, auto: true, arcs: [4, 5.5, 0.72], mag: 24, spare: 120, reload: 1.9, spread: 0, zoom: 1.4, bloom: 0, assist: 0.045, kick: 0.014, shake: 0.22, blurb: 'Lightning that jumps from one to the next' },
   };
   CS.WEAPON_IDS = Object.keys(CS.WEAPONS); /* Their order travels between phones, so only add at the end. */
   CS.EARNED = CS.WEAPON_IDS.filter((id) => CS.WEAPONS[id].earn);
@@ -108,8 +126,8 @@
     { id: 'power', name: 'More damage', price: [500, 1200, 2500], text: ['10% more damage in waves', '20% more damage in waves', '35% more damage in waves'] },
   ];
   /* Only ever add at the end: what each gun wears is saved by its place in this list. */
-  CS.TUNED = ['rifle', 'shotgun', 'sniper', 'crossbow', 'lmg', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx', 'pistol', 'revolver', 'uzi', 'raygun', 'gold', 'twin', 'flare'];
-  const NOT = { scope: ['flame'], quiet: ['crossbow', 'double', 'flame', 'rail', 'minigun', 'raygun', 'flare'], mag: ['double', 'flare'], power: [] };
+  CS.TUNED = ['rifle', 'shotgun', 'sniper', 'crossbow', 'lmg', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx', 'pistol', 'revolver', 'uzi', 'raygun', 'gold', 'twin', 'flare', 'lever', 'tommy', 'dragon', 'lobber', 'icegun', 'zapper'];
+  const NOT = { scope: ['flame', 'lobber'], quiet: ['crossbow', 'double', 'flame', 'rail', 'minigun', 'raygun', 'flare', 'dragon', 'lobber', 'icegun', 'zapper'], mag: ['double', 'flare'], power: [] };
   /* Whether this part goes on this gun. */
   CS.takes = (id, part) => CS.TUNED.includes(id) && !NOT[part].includes(id);
   CS.POWER = [1, 1.1, 1.2, 1.35];
@@ -131,10 +149,10 @@
   /* Where the two of you stand when a round starts. A bot takes the last one. */
   CS.DUEL_SPOTS = [{ x: 1.6, z: 7.6, yaw: 0 }, { x: -1.6, z: -9.2, yaw: Math.PI }, { x: -1.2, z: -9.4, yaw: 0 }];
   CS.SLOTS = [
-    { id: 'primary', name: 'Primary', picks: ['rifle', 'shotgun', 'sniper', 'bow', 'crossbow', 'lmg', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx'] },
-    { id: 'secondary', name: 'Secondary', picks: ['pistol', 'revolver', 'uzi', 'raygun', 'gold', 'twin', 'flare'] },
-    { id: 'melee', name: 'Melee', picks: ['katana', 'knife', 'daggers', 'bat', 'axe', 'hammer', 'saber'] },
-    { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield', 'hook'] },
+    { id: 'primary', name: 'Primary', picks: ['rifle', 'shotgun', 'sniper', 'bow', 'crossbow', 'lmg', 'lever', 'tommy', 'dragon', 'lobber', 'zapper', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx'] },
+    { id: 'secondary', name: 'Secondary', picks: ['pistol', 'revolver', 'uzi', 'raygun', 'icegun', 'gold', 'twin', 'flare'] },
+    { id: 'melee', name: 'Melee', picks: ['katana', 'knife', 'daggers', 'bat', 'axe', 'hammer', 'saber', 'boomerang'] },
+    { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield', 'hook', 'jetpack', 'portal', 'blackhole'] },
   ];
 
   /* ---------- emotes and signals ----------

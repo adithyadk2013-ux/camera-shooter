@@ -71,11 +71,11 @@
       if (this.double && this.double.look !== look) this.putAway();
       const q = this.double || (this.double = { body: this.borrow('human', look), look, pace: me.walked || 0, speed: 0, lean: 0, px: me.x, pz: me.z }), b = q.body, now = Math.hypot(me.vx, me.vz), frozen = game.kind === 'snow' && !me.alive;
       q.on = on && !frozen;
-      b.wear(this.hat, look, this.pack);
+      b.wear(this.hat, look, this.back); b.burns = me.jets ? me.flying : undefined;
       this.sizeUp(b, me);
       this.arm(b, { look, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id] || 0 });
       q.speed = damp(q.speed, me.alive ? now : 0, 12, dt);
-      const swipe = q.cut === undefined ? -1 : game.time - q.cut, air = !me.grounded && Math.abs(me.vy || 0) > 0.9;
+      const swipe = q.cut === undefined ? -1 : game.time - q.cut, air = me.flying || (!me.grounded && Math.abs(me.vy || 0) > 0.9);
       CS.pose(b, { kind: 'human', flying: air, act: null, look, pace: me.walked || 0, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: me.pitch, swipe, low: me.low || 0, lean: this.legs(q, { x: me.x, y: me.y, z: me.z, low: me.low, skid: 0 }, me.yaw + Math.PI, dt) }, this.t);
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
       const down = me.alive ? 0 : this.fall || 0;
@@ -99,7 +99,7 @@
       const { me } = this, was = [this.eye.x, this.eye.y, this.eye.z];
       this.eye.set(me.x, me.eye, me.z);
       try { on_shot.call(this, d); } finally { this.eye.set(...was); }
-      if (!me.gun.def.quiet && !/crossbow|bow|flame|paintgun|snowball/.test(d.weapon)) { const m = this.tipOf(); this.fx.dot(m.x, m.y, m.z, 0.42, d.weapon === 'raygun' ? [0.8, 2.8, 1.4] : d.weapon === 'rail' ? [0.7, 1.7, 3.2] : [2.6, 1.7, 0.8], 1, 'flash'); }
+      if (!me.gun.def.quiet && !/crossbow|bow|flame|paintgun|snowball/.test(d.weapon)) { const m = this.tipOf(); this.fx.dot(m.x, m.y, m.z, 0.42, CS.SHOTS[d.weapon] ? CS.SHOTS[d.weapon].color : d.weapon === 'raygun' ? [0.8, 2.8, 1.4] : d.weapon === 'rail' ? [0.7, 1.7, 3.2] : [2.6, 1.7, 0.8], 1, 'flash'); }
     },
     on_slash(d) { on_slash.call(this, d); if (this.double && this.me && d.by === this.me.id) this.double.cut = this.game.time; },
     update(dt, me, o) { if (!me) { this.putAway(); this.backK = 0; } update.call(this, dt, me, o); },

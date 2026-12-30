@@ -5,7 +5,7 @@
 
   class App {
     constructor() {
-      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, behind: false, saver: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, house: [], own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {} };
+      const kept = store.json('cs2', {}), base = { sens: 1, sound: 0.8, music: 0.6, gyro: true, help: true, hold: true, steps: true, buzz: true, lefty: false, aimTap: false, replay: true, seen: true, behind: false, saver: false, quality: 'auto', level: 1, world: 'arena', map: 'arena', look: 0, team: 'fight', size: 2, loadout: {}, best: { wave: 0, score: 0 }, total: { kills: 0, duels: 0, games: 0 }, tally: {}, more: {}, house: [], own: [], paint: '', win: '', parts: {}, daily: null, cuts: {}, gift: null, off: {}, claim: [], claimed: [] };
       const set = (this.set = { ...base, ...(kept && typeof kept === 'object' ? kept : {}) });
       /* Anything odd in what was saved falls back to a sensible choice. */
       set.level = CS.LEVELS[set.level] ? set.level : 1;
@@ -201,7 +201,7 @@
     /* What you are carrying, on the buttons. */
     hands() {
       const now = this.me.gun.def;
-      this.sound.soon(this.me.gun.id, ...(now.spin ? ['spin'] : []), ...(now.reach ? ['swish', 'slice', 'whack'] : []), ...(now.draw ? ['pull', 'taut', 'nock', 'stick'] : []), ...({ firebomb: ['fireup', 'crash'], icebomb: ['freeze', 'crack'], mine: ['clunk', 'beep'], shield: ['guard', 'block'], hook: ['hookshot', 'hookbite', 'reel'] }[this.me.kit.id] || []));
+      this.sound.soon(this.me.gun.id, ...(now.spin ? ['spin'] : []), ...(now.reach ? ['swish', 'slice', 'whack'] : []), ...(now.draw ? ['pull', 'taut', 'nock', 'stick'] : []), ...({ firebomb: ['fireup', 'crash'], icebomb: ['freeze', 'crack'], mine: ['clunk', 'beep'], shield: ['guard', 'block'], hook: ['hookshot', 'hookbite', 'reel'], jetpack: ['jet', 'jetup', 'jetout'], portal: ['portal', 'zap', 'through'], blackhole: ['holein', 'holeout', 'boom'] }[this.me.kit.id] || []), ...(now.comes ? ['swish', 'whir', 'caught', 'clack', 'whack'] : []));
       const { me, pics } = this;
       if (!me) return;
       /* Gun game and Infection give you one weapon, so there is nothing to change to. */
@@ -432,6 +432,7 @@
     }
     hints() {
       this.hintBehind(this.game);
+      this.hintGadget(this.game);
       if (this.me.hops && !this.set.more.daggers) setTimeout(() => { if (this.playing) this.hud.tip('Daggers: jump, then jump again in the air', 4); }, this.set.total.games > 3 ? 3500 : 9500);
       if (this.game.core) { this.hud.banner('Build your base', 'Keep the power core safe', 3); this.forgeHint(); return; }
       if (this.game.quest) { this.questHints(); return; }
@@ -644,7 +645,7 @@
     flip(gun, id) { const { set } = this, was = set.off[gun] || []; set.off = { ...set.off, [gun]: was.includes(id) ? was.filter((k) => k !== id) : [...was, id] }; this.save(); this.dress(); }
     /* Put on or pick what you own. Gear is always on. */
     wear(id) {
-      const g = CS.good(id), { set } = this, slot = CS.WEAPONS[id] && CS.WEAPONS[id].slot;
+      const g = CS.good(id) || {}, { set } = this, slot = CS.WEAPONS[id] && CS.WEAPONS[id].slot;
       if (slot) set.loadout[slot] = id;
       if (g.kind === 'paint') set.paint = set.paint === id ? '' : id;
       if (g.look !== undefined) set.look = g.look;
@@ -663,6 +664,8 @@
       const { name, slot } = CS.WEAPONS[id], { me } = this, all = CS.earnedGuns(this.progress()), kind = slot === 'melee' ? 'blade' : 'gun';
       if (id === 'arx') this.award('ARX Legend');
       if (this.unlocked) this.unlocked.push(id);
+      if (!this.set.claim.includes(id)) this.set.claim = [...this.set.claim, id];
+      this.save();
       if (this.idle || !me) this.menu.toast(`New ${kind} unlocked: ${name}`);
       else {
         if (!this.ended) { me.own(id); this.hands(); }
@@ -671,6 +674,16 @@
       this.sound.play('award', { vol: 1 });
       this.award('New Toy');
       if (['uzi', 'crossbow', 'lmg', 'raygun'].every((g) => all.includes(g))) this.award('Collector');
+    }
+    get toClaim() { return CS.toClaim(this.progress(), this.set); }
+    /* Pick it up on the Missions page. */
+    claim(id) {
+      const { set } = this;
+      if (!this.toClaim.includes(id)) return false;
+      set.claimed = [...set.claimed, id]; set.claim = set.claim.filter((k) => k !== id);
+      this.save();
+      this.sound.play('award', { vol: 1 }); this.buzz(60);
+      return true;
     }
     buzz(ms) { if (!this.set.buzz) return; if (this.input.isTouch) device.buzz(ms); else if (this.input.isPad) this.input.rumble(typeof ms === 'number' ? ms : ms[0]); }
 
@@ -787,7 +800,7 @@
       if (far <= 2.2) this.tally('close');
       if (me.hp < 25) this.tally('weak');
       this.tally('streak', me.streak); this.tally('spree', me.kills); this.tally('aces', me.heads);
-      if (CS.WEAPONS[info.weapon] && CS.WEAPONS[info.weapon].reach) { this.tally('blades'); if (++this.run.blades >= 15) this.award('Blade Master'); }
+      if (CS.WEAPONS[info.weapon] && (CS.WEAPONS[info.weapon].reach || info.weapon === 'boomerang')) { this.tally('blades'); if (++this.run.blades >= 15) this.award('Blade Master'); }
       if (me.high) { this.tally('high'); if (++this.run.high >= 10) this.award('Roof Party'); }
       this.missions();
       if (me.streak % 10 === 0 || me.streak === 5) this.hud.tip(me.streak + ' kill streak');
@@ -985,6 +998,7 @@
           turn = input.turn(dt, me, view, game, this.locked);
           if (input.firing && !me.queued && !this.forge && !this.vault) me.fire(this.ray(), this.slack); else if (me.taut) this.vault || this.forge ? (me.taut = 0) : me.loose();
         } else input.turnX = input.turnY = 0;
+        input.move.up = input.lifts;
         const cuts = Math.max(1, Math.ceil(dt / 0.034)), stop = { x: 0, y: 0 };
         /* In a secret room you walk about in there. Alone, the game outside waits for you. */
         const away = Boolean(this.vault), waits = away && !this.net.mode;
@@ -1003,7 +1017,7 @@
       if (dt && !this.ended) this.wander(dt);
       /* The sights do not give away who looks like a crate. */
       if (this.vault) this.locked = false;
-      else if (this.playing && me.alive && (this.lookN = (this.lookN || 0) + 1) % 3 === 0) { const h = game.trace(ray.o, ray.d, { slack: (me.gun.def.assist || 0.02) * this.slack, range: me.gun.def.reach || 60 }); this.locked = !me.thing && h.hits.length > 0 && !CS.veiled(h.hits[0].foe, view.t); }
+      else if (this.playing && me.alive && (this.lookN = (this.lookN || 0) + 1) % 3 === 0) { const h = game.trace(ray.o, ray.d, { slack: (me.gun.def.assist || 0.02) * this.slack, range: me.gun.def.reach || me.gun.def.comes || 60 }); this.locked = !me.thing && h.hits.length > 0 && !CS.veiled(h.hits[0].foe, view.t); }
       if (dt) this.feastStep(dt);
       view.indoors = Boolean(this.vault);
       view.update(dt, me, { ray, watch, holding: input.holding, turnX: turn.x, turnY: turn.y, roll: view.world.real && input.tilting ? input.roll : 0 });

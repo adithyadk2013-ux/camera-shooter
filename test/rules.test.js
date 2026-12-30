@@ -6,6 +6,7 @@ require('../web/js/lands.js');
 require('../web/js/lands2.js');
 require('../web/js/progress.js');
 require('../web/js/rules.js');
+require('../web/js/bullets.js');
 require('../web/js/teams.js');
 require('../web/js/last.js');
 require('../web/js/hide.js');
@@ -590,6 +591,7 @@ test('unlocked guns can be carried, picked and fired', () => {
     assert.equal(p.gun.id, id);
     const f = put(g, 'zombie', 0, -5);
     assert.ok(p.fire(level(p)), id + ' fires');
+    if (p.gun.def.lob) run(0.6);
     assert.ok(f.hp < f.max, id + ' does damage');
     p.gun.mag = 0;
     assert.ok(p.reloading > 0 || p.reload(), id + ' reloads');
@@ -651,14 +653,15 @@ test('missions: ten awards unlock the gold revolver', () => {
 });
 
 test('missions: every one can be counted, and everything fits in a saved account', () => {
-  const known = [...CS.TALLY, ...CS.MORE, 'kills', 'duels', 'games', 'wave', 'awards'];
+  const known = [...CS.TALLY, ...CS.COUNTED, 'kills', 'duels', 'games', 'wave', 'awards'];
   for (const [id, list] of Object.entries(CS.MISSIONS)) { assert.ok(CS.WEAPONS[id].earn); for (const m of list) { assert.ok(known.includes(m.k), m.k); assert.ok(m.n > 0 && m.text); } }
   assert.deepEqual(Object.keys(CS.MISSIONS), CS.EARNED);
-  const all = CS.tidySave({ best: { wave: 1000, score: 1e7 }, total: { kills: 1e7, duels: 1e7, games: 1e7 }, tally: Object.fromEntries(CS.TALLY.map((k) => [k, 1e7])), more: Object.fromEntries([...CS.MORE, ...CS.LATER].map((k) => [k, 1e7])), got: CS.AWARDS.map(([n]) => n), loadout: { primary: 'crossbow', secondary: 'raygun' }, when: Date.now() });
+  const all = CS.tidySave({ best: { wave: 1000, score: 1e7 }, total: { kills: 1e7, duels: 1e7, games: 1e7 }, tally: Object.fromEntries(CS.TALLY.map((k) => [k, 1e7])), more: Object.fromEntries(CS.COUNTED.map((k) => [k, 1e7])), got: CS.AWARDS.map(([n]) => n), loadout: { primary: 'crossbow', secondary: 'raygun' }, when: Date.now() });
   assert.deepEqual(CS.earnedGuns(all), CS.EARNED);
-  /* The database takes 3000 letters. An app keeps the first 100 words, and there are never that many. */
-  assert.ok(JSON.stringify(CS.packSave(all)).length < 1700);
-  assert.ok(CS.packSave(all).got.length < 90);
+  /* The database takes 3000 letters. An app keeps the first 100 words that are awards or missions, and there are never that many. */
+  assert.ok(JSON.stringify(CS.packSave(all)).length < 2700);
+  assert.ok(all.got.length < 100);
+  assert.deepEqual(CS.tidySave(CS.packSave(all)).got.slice().sort(), all.got.slice().sort());
 });
 
 test('missions: two phones on one account keep the most of each count', () => {
@@ -971,7 +974,7 @@ test('bullets at head height go over somebody who slides', () => {
 /* ---------- aiming ---------- */
 
 test('every gun can be aimed, blades cannot, and it comes back after a reload', () => {
-  for (const id of CS.CYCLE) assert.equal(Boolean(CS.WEAPONS[id].zoom), !CS.WEAPONS[id].reach, id);
+  for (const id of CS.CYCLE) assert.equal(Boolean(CS.WEAPONS[id].zoom), !(CS.WEAPONS[id].reach || CS.WEAPONS[id].comes), id);
   const { p, run } = setup();
   assert.ok(p.aim(true)); run(0.1);
   assert.ok(p.scoped);

@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - run: node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js test/glow.test.js test/feasts.test.js test/book.test.js test/crowd.test.js test/quest.test.js test/traps.test.js
+      - run: node --test test/rules.test.js test/teams.test.js test/later.test.js test/newyear.test.js test/secret.test.js test/town.test.js test/base.test.js test/road.test.js test/wild.test.js test/reach.test.js test/glow.test.js test/feasts.test.js test/book.test.js test/crowd.test.js test/quest.test.js test/traps.test.js test/gadgets.test.js test/guns.test.js
       - run: node tools/build.js
       - uses: actions/upload-pages-artifact@v5
         with: { path: web }

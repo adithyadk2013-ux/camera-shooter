@@ -16,7 +16,7 @@
     { id: 'one', name: 'One hit', line: 'A single hit is enough, so do not miss', gun: 'revolver', force: 9, easy: 2.6, foe: 100 },
     { id: 'hops', name: 'Frog legs', line: 'Jump again and again, even in the air', gun: 'burst', hops: 9 },
     { id: 'heads', name: 'Big heads', line: 'You cannot miss heads like these', gun: 'pistol', head: 2.3 },
-    { id: 'lucky', name: 'Lucky guns', line: 'A new gun every six seconds', every: 6, guns: ['rifle', 'shotgun', 'revolver', 'uzi', 'crossbow', 'lmg', 'raygun', 'arx', 'burst', 'double', 'minigun', 'rail', 'twin', 'katana', 'bat', 'sniper'] },
+    { id: 'lucky', name: 'Lucky guns', line: 'A new gun every six seconds', every: 6, guns: ['rifle', 'shotgun', 'revolver', 'uzi', 'crossbow', 'lmg', 'raygun', 'arx', 'burst', 'double', 'minigun', 'rail', 'twin', 'katana', 'bat', 'sniper', 'lever', 'tommy', 'dragon', 'zapper', 'icegun'] },
     { id: 'thirst', name: 'Vampires', line: 'You get weaker all the time. Hits make you strong again', gun: 'uzi', drain: 7, sip: 0.6 },
     { id: 'fog', name: 'Thick fog', line: 'You only see what is close', gun: 'double', far: 8 },
     { id: 'rockets', name: 'Rocket party', line: 'Rockets for everybody', gun: 'rocket', soft: 0.17, easy: 2.4, foe: 40, burst: 3 },

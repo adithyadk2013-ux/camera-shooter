@@ -319,6 +319,10 @@
       this.bolts = [];
       this.rings = [];
       this.nades = [];
+      /* A boomerang in the air, a black hole, and the doors of a portal gun: see gadgets.js. */
+      this.rangs = [];
+      this.holes = [];
+      this.portals = [];
       this.rockets = [];
       this.mines = [];
       this.fires = [];
@@ -683,6 +687,7 @@
       this.rockets = [];
       this.fires = [];
       this.spills = [];
+      if (this.clearGadgets) this.clearGadgets();
       this.restoreBarrels();
       const me = this.me, side = me && me.side ? 1 : 0;
       if (me) me.refill(CS.DUEL_SPOTS[side]);
@@ -753,6 +758,7 @@
       this.stepRings(dt);
       this.stepNades(dt);
       this.stepRockets(dt);
+      if (this.stepGadgets) this.stepGadgets(dt);
       this.stepMines(dt);
       this.stepFires(dt);
       if (this.traps.length) this.stepTraps(dt);
@@ -811,6 +817,8 @@
 
     follow(f, dt) {
       if (f.tx === undefined) return;
+      /* It went through a portal over there. */
+      if (f.kind !== 'human' && Math.hypot(f.tx - f.x, f.tz - f.z) > 3.4) { f.x = f.tx; f.z = f.tz; if (f.tup !== undefined) f.up = f.tup; this.emit('snapped', { foe: f }); }
       f.x = damp(f.x, f.tx, 9, dt);
       f.z = damp(f.z, f.tz, 9, dt);
       f.yaw += wrap(f.tyaw - f.yaw) * (1 - Math.exp(-10 * dt));
@@ -1425,22 +1433,26 @@
         if (CS.TOSS && CS.TOSS[n.kind]) { this.stepToss(n, dt); continue; }
         n.vy -= GRAVITY * dt;
         const v = [n.vx * dt, n.vy * dt, n.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len];
-        const wall = this.rayWorld([n.x, n.y, n.z], d, len + 0.08);
+        /* Through a portal, and on the other side it flies on. */
+        const sent = this.portals.length > 1 && this.sendOn(n, d, len + 0.1), wall = !sent && this.rayWorld([n.x, n.y, n.z], d, len + 0.08);
         if (wall) {
           const go = Math.max(0, wall.t - 0.08), k = n.vx * wall.n[0] + n.vy * wall.n[1] + n.vz * wall.n[2];
           n.x += d[0] * go; n.y += d[1] * go; n.z += d[2] * go;
           n.vx = (n.vx - 2 * k * wall.n[0]) * 0.36; n.vy = (n.vy - 2 * k * wall.n[1]) * 0.36; n.vz = (n.vz - 2 * k * wall.n[2]) * 0.36;
           /* A bottle breaks on the first thing it meets. */
-          if (n.kind === 'fire') n.fuse = 0;
+          if (n.kind === 'fire' || n.kind === 'shell') n.fuse = 0;
           else if (-k > 1.2) this.emit('bounce', { nade: n });
-        } else { n.x += v[0]; n.y += v[1]; n.z += v[2]; }
+        } else if (!sent) { n.x += v[0]; n.y += v[1]; n.z += v[2]; }
+        /* One from a launcher goes off as soon as it meets somebody. */
+        if (n.kind === 'shell' && n.fuse > 0) this.stepShell(n, v, d, len);
         n.spin += dt * 9;
         n.fuse -= dt;
         if (n.fuse > 0) continue;
         const y = Math.max(0.15, n.y);
         if (n.kind === 'ice') this.freeze(n.x, y, n.z, n.radius, n.mine ? { by: n.by, weapon: 'icebomb' } : null, n.dmg);
         else if (n.kind === 'fire') this.addFire(n.x, y, n.z, n.radius, n.mine ? { by: n.by, weapon: 'firebomb' } : null, n.dmg);
-        else this.blast(n.x, y, n.z, n.radius, n.dmg, n.mine ? { by: n.by, weapon: 'grenade' } : null);
+        else if (n.kind === 'hole') this.addHole(n.x, n.y, n.z, { by: n.by, mine: n.mine, dmg: n.dmg, radius: n.radius });
+        else this.blast(n.x, y, n.z, n.radius, n.dmg, n.mine ? { by: n.by, weapon: n.weapon || 'grenade' } : null);
       }
       this.nades = this.nades.filter((n) => n.fuse > 0);
     }
@@ -1524,6 +1536,7 @@
     stepRockets(dt) {
       for (const r of this.rockets) {
         const v = [r.vx * dt, r.vy * dt, r.vz * dt], len = Math.hypot(...v) || 1e-6, d = [v[0] / len, v[1] / len, v[2] / len], o = [r.x, r.y, r.z];
+        if (this.portals.length > 1 && this.sendOn(r, d, len)) continue;
         const wall = this.rayWorld(o, d, len);
         let end = wall ? wall.t : len, met = Boolean(wall);
         for (const f of this.foes) { if (f.dead) continue; const h = this.hitFoe(f, o, d, end); if (h) { end = h.t; met = true; } }
@@ -1734,6 +1747,10 @@
       this.spun = this.spinFor = 0;
       /* How far back the string of a bow is, from 0 to 1. */
       this.taut = 0;
+      /* The tank of a jetpack, whether it burns right now, and the boomerang that has not come back yet: see gadgets.js. */
+      this.fuel = 1;
+      this.flying = this.thrust = this.pressed = false; this.lit = this.sent = this.rested = 0;
+      this.rang = null;
       this.volley = null;
       this.slot = 0;
       this.cool = 0.3;
@@ -1780,7 +1797,7 @@
     /* How many spare bullets you carry for this weapon. */
     room(g) { return Math.round((g.def.spare || 0) * this.pouch); }
     /* Something you aim and throw, rather than use on the spot. */
-    get sets() { return this.lobs || this.kit.id === 'mine' || Boolean(this.kit.def.pulls); }
+    get sets() { return this.lobs || this.kit.id === 'mine' || Boolean(this.kit.def.pulls || this.kit.def.doors); }
     get lobs() { return this.kit.id === 'grenade' || Boolean(this.kit.def.throws); }
     magSize(g = this.gun) { return g.def.launch ? 1 : Math.round((g.def.mag || 0) * this.mods.mag); }
     /* One helping of bullets for this weapon. */
@@ -1809,7 +1826,9 @@
       this.skidRest -= dt;
       this.skidWish -= dt;
       this.scoped = this.wants && this.canAim;
-      if (!this.alive) { this.running = false; this.skidding = 0; this.zip = null; this.low = damp(this.low, 0, 9, dt); this.leap(dt); return; }
+      if (!this.alive) { this.running = false; this.skidding = 0; this.zip = null; this.low = damp(this.low, 0, 9, dt); if (this.flying) this.burn(dt); this.leap(dt); return; }
+      /* The button is held down: only a jetpack cares. */
+      this.thrust = Boolean(ctl.up);
       this.flung = Math.max(0, this.flung - dt);
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw), push = Math.min(1, Math.hypot(ctl.x, ctl.y)), len = Math.hypot(ctl.x, ctl.y) || 1;
       this.running = Boolean(ctl.run && ctl.y > 0.35 && !this.scoped);
@@ -1846,6 +1865,8 @@
         this.x += (dx || 0.01) * k; this.z += dz * k;
         this.game.slide(this, this.girth, this.y);
       }
+      if (this.game.portals.length > 1) this.goThrough(dt);
+      if (this.jets || this.flying) this.burn(dt);
       if (this.zip) this.glide(dt); else this.leap(dt);
       const { spin } = this.gun.def, was = this.spun;
       this.spinFor -= dt;
@@ -1990,8 +2011,8 @@
     refill(spot) {
       Object.assign(this, { x: spot.x, z: spot.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: spot.yaw, pitch: 0, eye: 1.45, grounded: true, wish: 0, owed: 0, skidding: 0, skidRest: 0, skidWish: 0, low: 0, hp: this.maxHp, alive: true, reloading: 0, bloom: 0, wants: false, scoped: false, queued: null, cool: 0.3, kitCool: 0, guard: null, volley: null, spun: 0, spinFor: 0, zip: null, on: null, flung: 0 });
       for (const id in this.bag) { const g = this.bag[id]; g.mag = this.magSize(g); g.spare = this.only && g.def.mag ? 999 : this.room(g); }
-      this.kit.count = this.only ? 0 : this.kit.def.pulls ? Infinity : 2;
-      this.taut = 0;
+      this.kit.count = this.only ? 0 : this.kit.def.count === Infinity ? Infinity : 2;
+      this.taut = this.sent = 0; this.fuel = 1; this.rang = null;
     }
 
     stride(metres) { this.steps++; this.owed = Math.min(2.4, this.owed + metres); }
@@ -2008,6 +2029,7 @@
       if (this.cool > 0) { if (this.cool < 0.16) this.queued = { ray, slack, until: game.time + 0.2 }; return false; }
       if (def.reach) return this.slash(ray, def);
       if (def.pitch) return this.pitchIt(ray, slack, def);
+      if (def.comes) return this.throwRang(ray, slack, def);
       if (g.mag <= 0 && this.reloading > 0) return false;
       if (g.mag <= 0) {
         if (!this.reload()) { const next = this.guns[1]; game.emit('empty', {}); if (this.slot === 0 && next && next.mag + next.spare > 0) this.equip(1); else this.swap('pistol'); }
@@ -2039,11 +2061,13 @@
       this.shots++;
       if (def.launch) { this.launch(ray, slack, def); if (g.mag <= 0) this.reload(); return; }
       if (def.cone) { this.torch(ray, def); if (g.mag <= 0) this.reload(); return; }
+      if (def.lob) { this.lobIt(ray, slack, def); if (g.mag <= 0) this.reload(); return; }
       const base = !this.scoped ? def.spread : def.scoped !== undefined ? def.scoped : def.spread * (def.pellets ? 0.75 : 0.45), wide = (def.draw ? (1 - this.taut) * def.wild : 0) + base + this.bloom * (this.scoped ? 0.6 : 1) + Math.min(0.02, Math.hypot(this.vx, this.vz) * 0.0018);
       const lines = [], tally = new Map(), deep = def.draw && this.taut < 1 ? 1 : def.pierce || 1;
       for (let i = 0; i < (def.pellets || 1); i++) {
-        const d = this.scatter(ray.d, wide), hit = game.trace(ray.o, d, { slack: def.assist * slack * (def.pellets ? 0.5 : 1), pierce: deep, ...(def.far ? { range: def.far } : {}) });
-        lines.push({ end: hit.hits.length && deep < 2 ? hit.hits[0].at : hit.end, hit: hit.hits.length > 0, wall: hit.wall });
+        const d = this.scatter(ray.d, wide), hit = game.trace(ray.o, d, { slack: def.assist * slack * (def.pellets ? 0.5 : 1), pierce: deep, doors: true, ...(def.far ? { range: def.far } : {}) });
+        /* Through a portal: the line ends there, and goes on at the other one. */
+        if (hit.door) { lines.push({ end: hit.door.at, hit: hit.hits.length > 0, wall: null }); game.emit('beyond', { by: this.id, weapon: g.id, ...hit.door }); } else lines.push({ end: hit.hits.length && deep < 2 ? hit.hits[0].at : hit.end, hit: hit.hits.length > 0, wall: hit.wall });
         for (const h of hit.hits) {
           const t = tally.get(h.foe) || { dmg: 0, best: h };
           const head = h.part === 'head' || h.part === 'eye';
@@ -2063,6 +2087,7 @@
       game.emit('shot', { weapon: g.id, ray, lines, by: this.id, ...(def.draw ? { pull: this.taut } : {}) });
       if (tally.size) this.hits++;
       for (const [foe, t] of tally) if (t.best.mul <= 0) game.emit('plated', { foe, at: t.best.at, by: this.id }); else game.hurtFoe(foe, t.dmg, { part: t.best.part, at: t.best.at, dir: ray.d, by: this.id, weapon: g.id });
+      if (tally.size && (def.burn || def.chill || def.arcs)) this.sting(def, tally, ray);
       if (g.mag <= 0) this.reload();
     }
 
@@ -2214,6 +2239,7 @@
     /* What you see before you let go: the way through the air, and the spot. */
     preview(ray) {
       if (this.kit.def.pulls) return this.hookLine(ray);
+      if (this.kit.def.doors) return this.doorLine(ray);
       if (this.kit.id === 'mine') return { path: null, at: this.minePlace(), radius: this.reachOfKit };
       const { from, to } = this.toss(ray), { path, at } = this.game.flight(from, to);
       return { path, at, radius: this.reachOfKit };
@@ -2241,6 +2267,9 @@
         return true;
       }
       if (k.def.pulls) return this.shootHook(ray);
+      if (k.def.doors) return this.openDoor(ray);
+      /* You wear a jetpack. The button lifts you off, and holding it keeps you up. */
+      if (k.def.jets) { if (this.grounded) this.jump(); return true; }
       if (k.id === 'mine') {
         const [x, y, z] = this.minePlace();
         k.count--;
@@ -2256,7 +2285,7 @@
       game.emit('throw', { nade: n, by: this.id });
       return true;
     }
-    addUtility(n) { if (this.kit.def.pulls) this.kitCool = 0; this.kit.count = Math.min(this.kit.def.max + (this.mods.blast > 1 ? 2 : 0) + this.belt, this.kit.count + n); }
+    addUtility(n) { if (this.kit.def.pulls || this.kit.def.doors) this.kitCool = 0; if (this.kit.def.jets) this.fuel = 1; this.kit.count = Math.min(this.kit.def.max + (this.mods.blast > 1 ? 2 : 0) + this.belt, this.kit.count + n); }
     unguard() { this.guard = null; this.game.emit('guard', { on: false }); }
 
     /* ---------- health ---------- */

@@ -47,7 +47,8 @@
         const save = this.progress(), mine = !CS.locked(gun.id) || CS.openGuns(save).includes(gun.id), good = CS.good(gun.id);
         $('triedname').textContent = w.name;
         const each = w.pellets ? `${w.pellets} \u00d7 ${Math.round(w.dmg)}` : Math.round(w.dmg), quick = w.rate ? Math.round((10 * (w.burst ? w.burst[0] || w.burst : 1)) / w.rate) / 10 : 0;
-        fact.push(['Damage', each], ...(w.reach ? [] : [['Bullets', w.mag || 1]]), [w.reach ? 'Swings a second' : 'Shots a second', quick]);
+        if (w.comes) fact.push(['Damage', `${each} + ${each}`], ['Flies', w.comes + ' m']);
+        else fact.push(['Damage', each], ...(w.reach ? [] : [['Bullets', w.mag || 1]]), [w.reach ? 'Swings a second' : 'Shots a second', quick]);
         $('triedfacts').replaceChildren(...fact.map(([k, v]) => make('div', {}, make('dt', { textContent: k }), make('dd', { textContent: String(v) }))));
         $('triedget').textContent = gun.id === 'rocket' ? 'Found twice in every run of waves' : mine ? 'Yours' : good ? `${CS.offerOf(good).price.toLocaleString('en')} coins in the shop` : gun.id === 'arx' ? 'For 500,000 kills' : 'Unlocked with missions';
       }

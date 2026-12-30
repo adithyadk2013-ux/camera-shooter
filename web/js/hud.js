@@ -100,17 +100,19 @@
       this.basePanel(s); this.questPanel(s);
       this.text('score', me.score.toLocaleString('en'));
       this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
-      const melee = Boolean(gun.def.reach || gun.def.pitch), clip = me.magSize();
+      const melee = Boolean(gun.def.reach || gun.def.pitch || gun.def.comes), clip = me.magSize();
       if (this.shown.down !== !me.alive) { this.shown.down = !me.alive; document.body.classList.toggle('down', !me.alive); }
       const key = melee ? 'blade' : gun.mag + '/' + (gun.spare === Infinity || me.only ? '∞' : gun.spare) + (me.reloading > 0 ? 'r' : '');
       if (this.shown.ammo !== key && !this.shown.price) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity || me.only ? '∞' : gun.spare); }
       if (!this.shown.price) this.flag('ammo', 'low', !melee && gun.mag <= clip * 0.25);
-      this.text('kitn', me.kit.count === Infinity ? me.kitCool > 0.95 ? String(Math.ceil(me.kitCool)) : '∞' : String(me.kit.count));
-      this.flag('kit', 'none', me.kit.count <= 0 || (me.kit.count === Infinity && me.kitCool > 0));
+      this.text('kitn', me.jets ? Math.round(me.fuel * 100) + '%' : me.kit.count === Infinity ? me.kitCool > 0.95 ? String(Math.ceil(me.kitCool)) : '∞' : String(me.kit.count));
+      this.flag('kit', 'none', me.jets ? me.fuel < 0.06 : me.kit.count <= 0 || (me.kit.count === Infinity && me.kitCool > 0));
       this.flag('slide', 'none', !me.canSkid && me.skidding <= 0);
       const guard = me.guard ? me.guard.hp / me.guard.full : 0;
-      this.hide('shieldbar', !(guard > 0));
-      if (guard > 0) this.bar('guardbar', guard);
+      /* The same bar shows how much is left in your jetpack. */
+      const tank = me.jets && me.alive && (me.flying || me.fuel < 1);
+      this.hide('shieldbar', !(guard > 0 || tank)); this.flag('shieldbar', 'fuel', tank); this.flag('shieldbar', 'low', tank && me.fuel < 0.25);
+      if (guard > 0 || tank) this.bar('guardbar', guard || me.fuel);
       this.hide('scope', !gun.def.zoom);
       this.flag('scope', 'on', me.wants);
       if (this.shown.slot !== me.slot) { this.shown.slot = me.slot; $('slots').querySelectorAll('[data-slot]').forEach((b, i) => b.setAttribute('aria-pressed', i === me.slot)); }
@@ -306,6 +308,8 @@
       if (me.taut) { const q = (me.scoped ? 26 : 30) * u, full = me.taut >= 1; for (const [w, c] of [[6, 'rgba(8,11,12,.45)'], [3.4, full ? '#ffcf3f' : '#fff']]) { g.lineWidth = w * u; g.strokeStyle = c; g.beginPath(); g.arc(cx, cy, q, Math.PI * 0.5 - Math.PI * 0.8 * me.taut, Math.PI * 0.5 + Math.PI * 0.8 * me.taut); g.stroke(); } }
       /* Looking for something the hook can hold on to. */
       if (me.seek && s.game.time - me.seek.t < 0.12 && me.kit.def.pulls && !me.zip) this.write(me.seek.ok ? me.kitCool > 0 ? 'Not ready yet' : 'Let go to fly there' : 'Aim at a roof or a wall', cx, cy + 58 * u, 15 * u, 700, me.seek.ok && me.kitCool <= 0 ? '#ffcf3f' : '#ffb3a6');
+      /* Or for a place where a door could stand. */
+      if (me.seek && s.game.time - me.seek.t < 0.12 && me.kit.def.doors) this.write(me.seek.ok ? `Let go to open the ${me.nextDoor ? 'orange' : 'blue'} door` : me.seek.why, cx, cy + 58 * u, 15 * u, 700, me.seek.ok ? me.nextDoor ? '#ffb25e' : '#8cc4ff' : '#ffb3a6');
       if (me.reloading > 0 && me.reloadFor && !gun.draw) { g.strokeStyle = 'rgba(8,11,12,.45)'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, r + 13 * u, 0, TAU); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r + 13 * u, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - me.reloading / me.reloadFor)); g.stroke(); }
     }
 

@@ -76,6 +76,14 @@
       for (const id of ['fire', 'kit', 'reload', 'scope', 'about', 'jump', 'slide', 'run', 'emote', 'build', 'behind']) $(id).classList.remove('down');
     }
 
+    /* Is the button for a jump held down, or the one for a gadget that you wear? A jetpack burns that long. */
+    get lifts() {
+      const { me } = this.app, up = (job) => job === 'jump' || job === 'kit';
+      if (!me || !me.jets) return false;
+      if (this.isPad && this.padWas && (this.padWas[CS.PAD.jump] || this.padWas[CS.PAD.kit])) return true;
+      return [...this.fingers.values()].some((f) => up(f.job)) || [...this.keys].some((c) => up(CS.actionOf(this.set.keys, c)));
+    }
+
     /* On a phone one tap starts sprinting and the next one stops it. With keys it lasts while Shift is down. */
     sprint(on) { this.move.run = on; $('run').classList.toggle('on', on); $('run').setAttribute('aria-pressed', on); }
 
@@ -134,7 +142,7 @@
       press('emote', 'press', () => this.app.act('emote'));
       press('build', 'press', () => this.app.act('build'));
       press('behind', 'press', () => this.app.act('behind'));
-      press('jump', 'press', () => this.app.act('jump'));
+      press('jump', 'jump', () => this.app.act('jump'));
       press('slide', 'press', () => this.app.act('slide'));
       press('run', 'press', () => { if (!this.move.run) this.app.act('scope', false); this.sprint(!this.move.run); });
       pad.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.mouse(e); else slide(e); });
