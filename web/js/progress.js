@@ -66,7 +66,9 @@
     'giantwins', 'paintwins', 'snowwins', 'ownwins', 'thawed',
     /* 4.0: the highest floor of the Endless tower and all the floors you cleared, robberies that worked out, the most gold in one of
        them and all of it, buses you brought home and the people in them. */
-    'towerbest', 'floors', 'heists', 'heistbest', 'gold', 'buses', 'people'];
+    'towerbest', 'floors', 'heists', 'heistbest', 'spare40', 'buses', 'people', 'bags'];
+  /* No two counters may share a name. The bags of gold were called 'gold' in 4.0.0, like the gold revolver. The place they had in the
+     saves stays empty (spare40), so that nobody's enemies turn into bags. */
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
   const SLOWEST = 36000;
   /* 95.4 seconds is 1:35.4 */
@@ -172,7 +174,7 @@
     row('play', 'ownwins', 'House rules', 'Win {n} times with Your own rules', [1, 5, 20], [80, 200, 600]),
     row('play', 'heists', 'Clean getaway', 'Get away with {n} Treasure robberies', [1, 5, 20], [100, 300, 900]),
     row('play', 'heistbest', 'Heavy pockets', 'Bring {n} bags of gold home from one robbery', [5, 10, 16], [80, 250, 700]),
-    row('play', 'gold', 'Gold fingers', 'Bring {n} bags of gold to the van', [10, 60, 250], [60, 200, 600]),
+    row('play', 'bags', 'Gold fingers', 'Bring {n} bags of gold to the van', [10, 60, 250], [60, 200, 600]),
     row('play', 'buses', 'Bus driver', 'Bring {n} buses home', [1, 5, 20], [100, 300, 900]),
     row('play', 'people', 'Everybody on board', 'Save {n} people in Save the bus', [15, 80, 300], [60, 200, 600]),
     row('play', 'zips', 'High wire', 'Ride {n} zip lines', [5, 25, 100, 400]),
@@ -191,7 +193,7 @@
     row('play', 'awards', 'Trophy shelf', 'Earn {n} awards', [3, 8, 15], [100, 250, 750]),
     row('play', 'owned', 'Good customer', 'Own {n} things from the shop', [1, 5, 15, 30], [30, 100, 300, 1000]),
   ];
-  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo').replace('{n} Treasure robberies', 'a Treasure robbery').replace('{n} buses', 'a bus') : r.text).replace('{n}', num(n)); });
+  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo').replace('{n} duels', 'a duel').replace('{n} Paint battles', 'a Paint battle').replace('{n} Snowball fights', 'a Snowball fight').replace('{n} games', 'a game').replace('{n} presents', 'a present').replace('{n} things', 'something').replace('{n} Treasure robberies', 'a Treasure robbery').replace('{n} buses', 'a bus') : r.text).replace('{n}', num(n)); });
   CS.MISSION_COUNT = CS.ROWS.reduce((s, r) => s + r.ns.length, 0) + Object.values(CS.MISSIONS).reduce((s, l) => s + l.length, 0);
 
   /* On how many maps you have been in the secret room. */

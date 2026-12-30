@@ -730,7 +730,7 @@ test('there are over 200 new missions, each can be done, and none ever pays less
     assert.ok(counted.has(r.k), r.k); assert.equal(r.ns.length, r.coins.length, r.id); assert.ok(r.hint || r.text.includes('{n}'), r.id);
     for (let i = 1; i < r.ns.length; i++) { assert.ok(r.ns[i] > r.ns[i - 1], r.id); assert.ok(r.coins[i] >= r.coins[i - 1], r.id); }
   }
-  for (const k of CS.COUNTED.filter((q) => !['bonus', 'rushbest', 'nyear', 'gave', 'clanwins', 'gifts'].includes(q) && !/^y[a-z]{4,}$/.test(q))) assert.ok(CS.ROWS.some((r) => r.k === k), k + ' is counted for nothing');
+  for (const k of CS.COUNTED.filter((q) => !['bonus', 'rushbest', 'nyear', 'gave', 'clanwins', 'gifts', 'spare40'].includes(q) && !/^y[a-z]{4,}$/.test(q))) assert.ok(CS.ROWS.some((r) => r.k === k), k + ' is counted for nothing');
   assert.ok(CS.ROWS.find((r) => r.k === 'owned').ns.at(-1) <= CS.GOODS.length);
   assert.ok(CS.ROWS.find((r) => r.k === 'awards').ns.at(-1) <= CS.AWARDS.length);
   assert.ok(CS.ROWS.find((r) => r.k === 'parts').ns.at(-1) <= CS.TUNED.reduce((n, id) => n + CS.PARTS.filter((q) => CS.takes(id, q.id)).reduce((m, q) => m + q.price.length, 0), 0));

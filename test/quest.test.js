@@ -217,7 +217,15 @@ test('odd news from another phone does no harm', () => {
 /* ---------- what you keep ---------- */
 
 test('what the new modes count is kept, and version 3.9 leaves it alone', () => {
-  const save = CS.tidySave({ name: 'ann', got: [], more: { towerbest: 14, floors: 60, heists: 3, heistbest: 17, gold: 40, buses: 2, people: 25 } }), sent = CS.packSave(save), back = CS.tidySave(JSON.parse(JSON.stringify(sent)));
-  for (const k of ['towerbest', 'floors', 'heists', 'heistbest', 'gold', 'buses', 'people']) { assert.equal(back.more[k], save.more[k], k); assert.ok(save.more[k] > 0, k); }
+  const save = CS.tidySave({ name: 'ann', got: [], more: { towerbest: 14, floors: 60, heists: 3, heistbest: 17, bags: 40, buses: 2, people: 25 } }), sent = CS.packSave(save), back = CS.tidySave(JSON.parse(JSON.stringify(sent)));
+  for (const k of ['towerbest', 'floors', 'heists', 'heistbest', 'bags', 'buses', 'people']) { assert.equal(back.more[k], save.more[k], k); assert.ok(save.more[k] > 0, k); }
   assert.ok(sent.got.some((g) => g.startsWith('%1'))); assert.ok(sent.got.every((g) => g.length < 40));
+});
+
+test('no two counters share a name, and a save from 4.0.0 does not turn revolver kills into bags', () => {
+  assert.equal(new Set(CS.COUNTED).size, CS.COUNTED.length); assert.equal(new Set(CS.ROWS.map((r) => r.k)).size, CS.ROWS.length);
+  /* What 4.0.0 wrote: its seven numbers, with the revolver in the fifth place. */
+  const now = CS.packSave(CS.tidySave({ name: 'ann', got: [], more: { gold: 77, towerbest: 9, floors: 8, heists: 3, heistbest: 11, spare40: 77, buses: 2, people: 25 } }));
+  const back = CS.tidySave(JSON.parse(JSON.stringify(now)));
+  assert.deepEqual([back.more.gold, back.more.bags, back.more.towerbest, back.more.buses, back.more.people], [77, 0, 9, 2, 25]);
 });

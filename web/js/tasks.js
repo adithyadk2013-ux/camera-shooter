@@ -54,7 +54,7 @@
         if (n.sound) sound.play(n.sound, { vol: n.vol || 0.6, gap: 0.2, ...(n.sound === 'siren' || n.sound === 'beep' ? { vary: 0 } : {}) });
         if (n.buzz) this.buzz(n.buzz);
       }
-      if (d.what === 'stashed') { this.me.score += d.n * 100; this.tally('gold', d.n); this.missions(); hud.tip(`${count(d.n, 'bag', 'bags')} in the van`, 1.8); sound.play('coin', { vol: 1 }); this.buzz(40); }
+      if (d.what === 'stashed') { this.me.score += d.n * 100; this.tally('bags', d.n); this.missions(); hud.tip(`${count(d.n, 'bag', 'bags')} in the van`, 1.8); sound.play('coin', { vol: 1 }); this.buzz(40); }
       if (d.what === 'gold') sound.play('coin', { vol: 0.5, gap: 0.2 });
       if (d.what === 'life') hud.tip(d.n ? `${count(d.n, 'life', 'lives')} left` : 'No lives left. Stay on your feet', 2.4);
       if (d.what === 'hit' && (this.busTold || -99) < game.time - 6) { this.busTold = game.time; hud.tip('They are at the bus!', 2); this.buzz([30, 30, 30]); }
