@@ -14,7 +14,17 @@
   const can = () => Boolean(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream && MediaRecorder.isTypeSupported);
   CS.recTypes = (big) => (can() ? kinds(big).filter((t) => MediaRecorder.isTypeSupported(t)) : []);
   /* How big the video gets: the shape of the window, never more than a phone can put on film. */
-  CS.recSize = (w, h, { big = false, ratio = 1 } = {}) => { const k = Math.min(Math.sqrt((big ? 2073600 : 921600) / (w * h)), big ? Math.max(1, ratio) : 9), step = big ? 2 : 16, side = (n) => Math.max(step, Math.floor((n * k) / step + 0.01) * step); return [side(w), side(h)]; };
+  CS.recSize = (w, h, { big = false, ratio = 1 } = {}) => {
+    const most = big ? 2073600 : 921600, k = Math.min(Math.sqrt(most / (w * h)), big ? Math.max(1, ratio) : 9), even = (n) => Math.max(2, Math.floor((n * k) / 2 + 0.01) * 2);
+    if (big) return [even(w), even(h)];
+    /* A phone wants both sides in steps of 16. Of all those, the one with the shape most like the window. */
+    let best = null, least = 9;
+    for (let b = Math.ceil((h * k) / 16) * 16, n = 0; n < 9 && b > 0; n++, b -= 16) for (const a of [Math.floor, Math.ceil].map((f) => f((b * w) / h / 16) * 16)) {
+      const off = Math.abs((a * h) / (b * w) - 1) + (1 - (a * b) / most) * 0.05;
+      if (a > 0 && a * b <= most && off < least) { least = off; best = [a, b]; }
+    }
+    return best;
+  };
   CS.recClock = (s) => { const n = (v) => String(v).padStart(2, '0'); s = Math.floor(s); return s < 3600 ? `${Math.floor(s / 60)}:${n(s % 60)}` : `${Math.floor(s / 3600)}:${n(Math.floor(s / 60) % 60)}:${n(s % 60)}`; };
 
   /* ---------- where it goes ---------- */
@@ -117,7 +127,11 @@
       this.ears = this.app.sound.ears();
       if (this.ears) for (const t of this.ears.stream.getAudioTracks()) this.stream.addTrack(t);
     }
-    fit() { const w = innerWidth || 1, h = innerHeight || 1, k = Math.min(this.W / w, this.H / h); Object.assign(this, { k, ox: (this.W - w * k) / 2, oy: (this.H - h * k) / 2, dirty: true }); this.app.dirty = true; if (this.g) { this.g.fillStyle = '#101416'; this.g.fillRect(0, 0, this.W, this.H); } }
+    /* Nearly the same shape: it fills the video, and a hair at the edge is lost. Another shape: dark bars beside it. */
+    fit() {
+      const { W, H } = this, w = innerWidth || 1, h = innerHeight || 1, a = W / w, b = H / h, k = Math.max(a, b) / Math.min(a, b) < 1.03 ? Math.max(a, b) : Math.min(a, b);
+      Object.assign(this, { k, ox: Math.round((W - w * k) / 2), oy: Math.round((H - h * k) / 2), dirty: true }); this.app.dirty = true; if (this.g) { for (const g of [this.g, this.base]) { g.fillStyle = '#101416'; g.fillRect(0, 0, W, H); } }
+    }
 
     async start() {
       const types = CS.recTypes(this.big);
@@ -267,7 +281,8 @@
           /* Somewhere else for a while: the film waits. What is there is finished, in case the game does not come back. */
           hide: () => { this.turns = this.turns.then(() => (this.over_ ? null : document.hidden ? this.rest() : this.wake())).catch((e) => this.trouble(e)); },
         };
-        this.eye = new MutationObserver((list) => { if (!this.dirty && list.some((q) => !this.painter.skip.has(q.target.nodeType === 1 ? q.target : q.target.parentElement) && !(q.target.parentElement && this.painter.skip.has(q.target.parentElement)))) this.dirty = true; });
+        const { skip } = this.painter, toast = $('toast'), ours = (e) => Boolean(e) && skip.has(e) && (e !== toast || toast.textContent === this.said);
+        this.eye = new MutationObserver((list) => { if (!this.dirty && list.some(({ target: e }) => !ours(e) && !ours(e.parentElement))) this.dirty = true; });
         this.eye.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
       } else this.eye.disconnect();
       const { soil, size, gone, mouse, hide } = this.hears;
@@ -285,7 +300,7 @@
       const drew = this.look(now);
       if (!fresh && !drew && now - this.at < 200) return;
       this.at = now;
-      const { g, base, W, H, k, ox, oy } = this, w = innerWidth * k, h = innerHeight * k, gl = app.renderer.domElement;
+      const { g, base, W, H, k, ox, oy } = this, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k), gl = app.renderer.domElement;
       if (fresh) {
         const b = base, cam = $('cam');
         /* Where the game shows nothing, you see the page behind it. */
@@ -306,9 +321,9 @@
       const moves = () => { try { return document.getAnimations().some((a) => a.playState === 'running'); } catch (e) { return true; } };
       if (!this.dirty && !moves()) { this.next = now + 40; return false; }
       this.dirty = false;
-      const { painter } = this;
+      const { painter } = this, toast = $('toast');
       /* What the recorder itself has to say does not belong into the video. */
-      if (performance.now() < this.hush) painter.skip.add($('toast')); else painter.skip.delete($('toast'));
+      if (this.said && toast.textContent === this.said) painter.skip.add(toast); else painter.skip.delete(toast);
       const t0 = performance.now(), { under, over, k, ox, oy, W, H } = this, all = [...document.body.children], low = ['film', 'pain', 'warp'], out = [...low, 'cam', 'gl', 'glass'];
       for (const [c, list] of [[under, all.filter((e) => low.includes(e.id))], [over, all.filter((e) => !out.includes(e.id))]]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.setTransform(k, 0, 0, k, ox, oy); painter.draw(c, list, k); }
       this.cost += (performance.now() - t0 - this.cost) * 0.25;
@@ -341,8 +356,8 @@
         await rec.start();
         this.recorder = rec;
         document.body.classList.add('taping');
-        menu.toast(older ? 'Recording. This app file saves long videos in pieces of two minutes. With the newest one they stay in one piece.' : 'Recording. It goes on until you press stop or close the game.', older ? 6000 : 3500);
-        rec.hush = performance.now() + (older ? 6300 : 3800);
+        rec.said = older ? 'Recording. This app file saves long videos in pieces of two minutes. With the newest one they stay in one piece.' : 'Recording. It goes on until you press stop or close the game.';
+        menu.toast(rec.said, older ? 6000 : 3500);
         const show = () => { if (this.recorder !== rec) return; menu.recShow(rec.time); this.recT = setTimeout(show, 250); };
         show();
       } catch (e) {

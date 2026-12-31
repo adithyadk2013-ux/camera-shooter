@@ -95,8 +95,8 @@ test('an hour of it: the list stays small, and beyond four gigabytes it still fi
 });
 
 test('how big the video gets, and how its time is written', () => {
-  for (const [w, h, o, want] of [[844, 390, {}, [1408, 640]], [390, 844, {}, [640, 1408]], [1920, 1080, { big: true, ratio: 1 }, [1920, 1080]], [1366, 768, { big: true, ratio: 1 }, [1366, 768]], [1366, 768, { big: true, ratio: 2 }, [1920, 1078]], [3840, 2160, { big: true, ratio: 1 }, [1920, 1080]], [1920, 1080, {}, [1280, 720]]]) assert.deepEqual(CS.recSize(w, h, o), want, `${w} by ${h}`);
-  for (const w of [320, 568, 667, 740, 915, 1024, 2000]) for (const h of [300, 390, 768, 1200]) { const [a, b] = CS.recSize(w, h); assert.ok(a * b <= 1280 * 720 && a % 16 === 0 && b % 16 === 0 && Math.abs(a / b / (w / h) - 1) < 0.04, `${w} by ${h}: ${a} by ${b}`); }
+  for (const [w, h, o, want] of [[844, 390, {}, [1392, 640]], [390, 844, {}, [640, 1392]], [1366, 768, {}, [1280, 720]], [667, 375, {}, [1280, 720]], [1920, 1080, { big: true, ratio: 1 }, [1920, 1080]], [1366, 768, { big: true, ratio: 1 }, [1366, 768]], [1366, 768, { big: true, ratio: 2 }, [1920, 1078]], [3840, 2160, { big: true, ratio: 1 }, [1920, 1080]], [1920, 1080, {}, [1280, 720]]]) assert.deepEqual(CS.recSize(w, h, o), want, `${w} by ${h}`);
+  for (const w of [320, 568, 667, 740, 915, 1024, 2000]) for (const h of [300, 390, 768, 1200]) { const [a, b] = CS.recSize(w, h); assert.ok(a * b <= 1280 * 720 && a % 16 === 0 && b % 16 === 0 && a * b > 1280 * 720 * 0.88 && Math.abs(a / b / (w / h) - 1) < 0.012, `${w} by ${h}: ${a} by ${b}`); }
   assert.deepEqual([0, 9.9, 60, 754, 3600, 7325].map(CS.recClock), ['0:00', '0:09', '1:00', '12:34', '1:00:00', '2:02:05']);
 });
 test('the key for it is O, and gives way to a key you had already chosen', () => {
