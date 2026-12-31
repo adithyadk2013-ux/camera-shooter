@@ -38,7 +38,7 @@
     const { k, part } = build({ main: fur, hand: bare, foot: { color: '#c9d4db', rough: 1 }, thick: 1.12, wide: 1.04 });
     /* A lock of hair: starts on the skin, falls outwards and down. */
     const lock = (x, y, z, a, len, w, shade) => k.tube([[x, y + 0.02, z], [x + Math.sin(a) * 0.05, y - len * 0.45, z + Math.cos(a) * 0.05], [x + Math.sin(a) * 0.045, y - len, z + Math.cos(a) * 0.045]], [w, w * 0.8, 0.004], { color: '#e6edf1', rough: 1, dim: shade, seg: 4 });
-    const coat = (rows, n, w, h) => { for (const [y, rx, rz, z0 = 0, x0 = 0] of rows) for (let i = 0; i < n; i++) { const a = ((i + r() * 0.8) / n) * TAU; lock(x0 + Math.sin(a) * rx, y + (r() - 0.5) * 0.05, z0 + Math.cos(a) * rz, a, h * (0.75 + r() * 0.6), w * (0.8 + r() * 0.5), 0.72 + r() * 0.34); } };
+    const coat = (rows, n, w, h) => { for (const { 0: y, 1: rx, 2: rz, 3: z0 = 0, 4: x0 = 0 } of rows) for (let i = 0; i < n; i++) { const a = ((i + r() * 0.8) / n) * TAU; lock(x0 + Math.sin(a) * rx, y + (r() - 0.5) * 0.05, z0 + Math.cos(a) * rz, a, h * (0.75 + r() * 0.6), w * (0.8 + r() * 0.5), 0.72 + r() * 0.34); } };
     part('spine', () => {
       coat([[0.74, 0.44, 0.27, -0.03], [0.6, 0.53, 0.33], [0.44, 0.52, 0.36, 0.02], [0.28, 0.46, 0.35, 0.04], [0.12, 0.38, 0.3, 0.03]], 17, 0.045, 0.2);
       core(k, '#5fd2ff', { color: '#cfeeff', rough: 0.12, metal: 0.2, glow: 0.25 });

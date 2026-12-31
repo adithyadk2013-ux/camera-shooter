@@ -355,11 +355,13 @@
       return this.raw(p, n, t, o);
     }
 
-    /* A soft tube through rings [y, half width, half depth, x, z]. square 2 = round, 4+ = boxy. */
+    /* A soft tube through rings [y, half width, half depth, x, z]. square 2 = round, 4+ = boxy.
+       The numbers in { 0: y, 1: rx } are there for the iPhone. Its newest browser has a fault: it stops with "undefined is not a function"
+       when [a, b, c, d] is read from lists that are two or more short. So lists that can be shorter are always read this way. */
     loft(rings, o = {}) {
       const seg = o.seg || 10, e = 2 / (o.square || 2), p = [], t = [];
       const pow = (q) => Math.sign(q) * Math.pow(Math.abs(q), e);
-      for (const [y, rx, rz, x = 0, z = 0] of rings)
+      for (const { 0: y, 1: rx, 2: rz, 3: x = 0, 4: z = 0 } of rings)
         for (let s = 0; s < seg; s++) {
           const a = ((s + (o.twist || 0)) / seg) * Math.PI * 2;
           p.push(x + pow(Math.sin(a)) * rx, y, z + pow(Math.cos(a)) * rz);
@@ -373,7 +375,7 @@
         }
       for (const end of [0, rings.length - 1]) {
         if (o.open === (end ? 'top' : 'bottom') || o.open === true) continue;
-        const [y, , , x = 0, z = 0] = rings[end], c = p.length / 3;
+        const { 0: y, 3: x = 0, 4: z = 0 } = rings[end], c = p.length / 3;
         let at = end * seg;
         if (o.crisp) { for (let s = 0; s < seg; s++) p.push(p[(at + s) * 3], p[(at + s) * 3 + 1], p[(at + s) * 3 + 2]); at = c; }
         const mid = p.length / 3;

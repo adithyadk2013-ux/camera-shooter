@@ -366,7 +366,7 @@
       ['easter', 'h-chick', 'hat', 1500, 'Chick in an egg', 'epic'], ['easter', 'k-basket', 'pack', 900, 'Egg basket', 'rare'], ['easter', 'b-egg', 'edge', 900, 'Painted egg', 'rare'],
       ['diwali', 'h-diya', 'hat', 1900, 'Crown of lamps', 'epic'], ['diwali', 'w-lamps', 'win', 1900, 'Fountain of light', 'epic', { win: 'lamps' }], ['diwali', 'p-rangoli', 'paint', 1500, 'Rangoli'],
       ['halloween', 'h-witch', 'hat', 1200, 'Witch hat', 'rare'], ['halloween', 'k-bat', 'pack', 2200, 'Bat wings', 'epic'], ['halloween', 'w-bats', 'win', 2000, 'Bats', 'epic', { win: 'bats' }],
-      ['christmas', 's-santa', 'suit', 3500, 'Santa', 'legendary', { look: 29 }], ['christmas', 'h-santa', 'hat', 700, 'Santa hat', 'rare'], ['christmas', 'k-sack', 'pack', 1400, 'Sack of presents', 'rare'], ['christmas', 'w-gifts', 'win', 1900, 'Surprise present', 'epic', { win: 'gifts' }]].map(([season, id, kind, price, name, tier, more]) => ({ id, kind, price, name, ...(tier ? { tier } : {}), season, ...more })),
+      ['christmas', 's-santa', 'suit', 3500, 'Santa', 'legendary', { look: 29 }], ['christmas', 'h-santa', 'hat', 700, 'Santa hat', 'rare'], ['christmas', 'k-sack', 'pack', 1400, 'Sack of presents', 'rare'], ['christmas', 'w-gifts', 'win', 1900, 'Surprise present', 'epic', { win: 'gifts' }]].map(({ 0: season, 1: id, 2: kind, 3: price, 4: name, 5: tier, 6: more }) => ({ id, kind, price, name, ...(tier ? { tier } : {}), season, ...more })),
     /* And these with 3.8, never for sale and never saved, only counted: pages is for that many pages of the monster book, days for
        that many presents of the day. What they look like is in prizes.js. */
     { id: 'h-ranger', kind: 'hat', price: 2600, name: 'Monster hat', tier: 'epic', pages: 13 }, { id: 's-ranger', kind: 'suit', price: 9000, name: 'Monster hunter', tier: 'mythic', look: 30, pages: 26 },
@@ -663,7 +663,7 @@
       else if (kind === 'c') goods.forEach((g, i) => { const at = Math.floor(i / 3) - skip, v = at >= 0 && at < CHUNK ? (value(body[at + 1] || '0') >> ((i % 3) * 2)) & 3 : 0; if (v) s.cuts[g.id] = Math.max(s.cuts[g.id] || 0, v); });
       else if (/\d/.test(kind)) for (let i = 0; i < PER; i++) { const k = counts[+kind * PER + i]; if (k) s.more[k] = Math.max(s.more[k], count(unfour((body.slice(i * 4, i * 4 + 4) + '0000').slice(0, 4)))); }
       else if (kind === 'w' && p.own === undefined) {
-        const [when, ...on] = body.split('.').map((v) => parseInt(v, 36)), [paint, look] = coat ? on.splice(0, 2) : [];
+        const [when, ...on] = body.split('.').map((v) => parseInt(v, 36)), { 0: paint, 1: look } = coat ? on.splice(0, 2) : [];
         /* Paint and jacket only as long as nothing else was chosen since, on any phone. The rest an old app cannot change. */
         if (when === s.when) { if (paint && CS.GOODS[paint - 1]) p.paint = CS.GOODS[paint - 1].id; if (look) p.look = look; }
         if (when > latest && (!only || when === s.when)) { latest = when; worn.forEach((k, i) => { p[k] = (CS.GOODS[on[i] - 1] || {}).id || ''; }); }
@@ -681,7 +681,7 @@
   const unway = (s, words) => {
     for (const w of words) {
       const body = w.slice(3), skip = value(body[0] || '0') * CHUNK;
-      if (w[2] === 'r') { const [m, t0, t, x, c] = body.split('.').map((v) => parseInt(v, 36)); s.road = meetRoads(s.road, tidyRoad({ m, s: t0, t, x, c })); }
+      if (w[2] === 'r') { const { 0: m, 1: t0, 2: t, 3: x, 4: c } = body.split('.').map((v) => parseInt(v, 36)); s.road = meetRoads(s.road, tidyRoad({ m, s: t0, t, x, c })); }
       else if (w[2] === 'f') CS.GOODS.forEach((g, i) => { const at = Math.floor(i / 6) - skip; if (at >= 0 && at < CHUNK && value(body[at + 1] || '0') & (1 << (i % 6))) s.free.push(g.id); });
     }
   };

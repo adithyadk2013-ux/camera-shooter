@@ -10,7 +10,7 @@
     const k = new CS.Sculpt(); build(k);
     const m = new T.InstancedMesh(k.geometry(), stuff, n), m4 = new T.Matrix4(), q4 = new T.Quaternion(), up = new T.Vector3(0, 1, 0), at = new T.Vector3(), big = new T.Vector3();
     m.frustumCulled = false; m.castShadow = shade; w.group.add(m);
-    return (t) => { for (let i = 0; i < n; i++) { const [x, y, z, s = 1, turn = 0, tall = 1] = put(i, t); m4.compose(at.set(x, y, z), q4.setFromAxisAngle(up, turn), big.set(s, s * tall, s)); m.setMatrixAt(i, m4); } m.instanceMatrix.needsUpdate = true; };
+    return (t) => { for (let i = 0; i < n; i++) { const { 0: x, 1: y, 2: z, 3: s = 1, 4: turn = 0, 5: tall = 1 } = put(i, t); m4.compose(at.set(x, y, z), q4.setFromAxisAngle(up, turn), big.set(s, s * tall, s)); m.setMatrixAt(i, m4); } m.instanceMatrix.needsUpdate = true; };
   }
   /* Puffs of smoke or cloud: soft pictures that always look at you, all of them in one shape. put(i, t) gives [x, y, z, size, how thick, how flat]. */
   let fluff = null;
@@ -25,7 +25,7 @@
     m.frustumCulled = false; m.renderOrder = 3; w.group.add(m);
     const base = new T.Color(color), u = m.material.uniforms, sun = new T.Color();
     return (t) => {
-      for (let i = 0; i < n; i++) { const [x, y, z, s, k = 0.5, flat = 1] = put(i, t); for (let q = 0; q < 4; q++) { const o = (i * 4 + q) * 4; at[o] = x; at[o + 1] = y; at[o + 2] = z; at[o + 3] = s; more[(i * 4 + q) * 2] = k; more[(i * 4 + q) * 2 + 1] = flat; } }
+      for (let i = 0; i < n; i++) { const { 0: x, 1: y, 2: z, 3: s, 4: k = 0.5, 5: flat = 1 } = put(i, t); for (let q = 0; q < 4; q++) { const o = (i * 4 + q) * 4; at[o] = x; at[o + 1] = y; at[o + 2] = z; at[o + 3] = s; more[(i * 4 + q) * 2] = k; more[(i * 4 + q) * 2 + 1] = flat; } }
       g.attributes.at.needsUpdate = g.attributes.more.needsUpdate = true;
       /* As light as the day is. */
       u.tint.value.copy(w.hemi.color).multiplyScalar(w.hemi.intensity * 0.42).add(sun.copy(w.sun.color).multiplyScalar(w.sun.intensity * 0.1)).multiply(base); u.haze.value.copy(w.fog.color); u.thick.value = w.fog.density || 0;

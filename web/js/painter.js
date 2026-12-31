@@ -377,7 +377,7 @@
       const left = x + num(cs.paddingLeft) + num(cs.borderLeftWidth), wide = w - num(cs.paddingLeft) - num(cs.paddingRight) - num(cs.borderLeftWidth) - num(cs.borderRightWidth), many = el.localName === 'textarea', high = many ? num(cs.lineHeight) || num(cs.fontSize) * 1.3 : h, on = document.activeElement === el, f = font(cs), gap = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
       g.save(); g.beginPath(); g.rect(left - 1, y, wide + 2, h); g.clip();
       const rows = [''];
-      if (many) for (const q of text.split(/(?<=\s)/)) { if (this.size(rows[rows.length - 1] + q, f, gap).w > wide && rows[rows.length - 1]) rows.push(''); rows[rows.length - 1] += q; } else rows[0] = text;
+      if (many) for (const q of text.match(/\S*\s|\S+$/g) || []) { if (this.size(rows[rows.length - 1] + q, f, gap).w > wide && rows[rows.length - 1]) rows.push(''); rows[rows.length - 1] += q; } else rows[0] = text;
       const long = this.size(rows[0], f, gap).w, from = !many && on && value && long > wide ? left + wide - long : cs.textAlign === 'center' ? left + (wide - long) / 2 : left, { color } = soft;
       rows.forEach((q, i) => this.say(q, cs, from, y + (many ? num(cs.paddingTop) + num(cs.borderTopWidth) + i * high : 0), 0, high, alpha, { color }));
       if (on && !many && performance.now() % 1060 < 530) { g.globalAlpha = alpha; g.fillStyle = cs.caretColor === 'auto' ? cs.color : cs.caretColor; g.fillRect(from + (value ? long : 0), y + h / 2 - num(cs.fontSize) * 0.6, 1.5, num(cs.fontSize) * 1.2); }

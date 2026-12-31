@@ -15,7 +15,7 @@
   /* The shell everything starts from: it hides the helmet below it. */
   const dome = (k, o, { top = 0.285, wide = 0.112, low = 0.135, seg = 22 } = {}) => { const rings = []; for (let i = 0; i <= 7; i++) { const a = (i / 7) * Math.PI / 2; rings.push([low + (top - low) * Math.sin(a), Math.max(0.002, wide * Math.cos(a) ** 0.72), Math.max(0.002, wide * 1.15 * Math.cos(a) ** 0.72), 0, -0.012]); } k.loft(rings, { seg, ...o }); };
   /* Small lights all over a hat. spots: [height, how far out, which way, size] */
-  const lights = (k, spots, o) => { for (const [y, r, a, w, x = 0, z = -0.012] of spots) k.ball([w, w, w], { at: [x + Math.sin(a) * r, y, z + Math.cos(a) * r * 1.15], seg: 6, rows: 4, ...o }); };
+  const lights = (k, spots, o) => { for (const { 0: y, 1: r, 2: a, 3: w, 4: x = 0, 5: z = -0.012 } of spots) k.ball([w, w, w], { at: [x + Math.sin(a) * r, y, z + Math.cos(a) * r * 1.15], seg: 6, rows: 4, ...o }); };
   const TRI = [[0, 0.034], [0.03, -0.018], [-0.03, -0.018]];
 
   /* make(k) sculpts it, with the middle of the head at [0, 0.12, 0]. turn: how fast a part of it spins, float: it hangs in the air. */
