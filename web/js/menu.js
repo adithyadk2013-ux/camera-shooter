@@ -117,7 +117,7 @@
       this.updateStart();
       this.fileStart();
       this.modeStart(); this.ownStart();
-      this.clanStart(); this.cardStart(); this.codeStart(); this.filmStart(); this.photoStart(); this.watchStart(); this.bookStart(); this.dailyStart();
+      this.clanStart(); this.cardStart(); this.codeStart(); this.filmStart(); this.photoStart(); this.recStart(); this.watchStart(); this.bookStart(); this.dailyStart();
       this.choice(maps, () => app.spot, (v) => { set.world = v; pickPlace(v); this.back(); });
       for (const box of document.querySelectorAll('.places')) this.choice(box, () => app.place, (v) => { if (set.world !== 'camera') set.world = v; pickPlace(v); });
       for (const box of document.querySelectorAll('.levels')) { CS.LEVELS.forEach((l, i) => { const b = make('button', { textContent: l.name }); b.dataset.v = i; b.setAttribute('role', 'radio'); box.append(b); }); this.choice(box, () => String(set.level), (v) => { set.level = +v; app.save(); document.querySelectorAll('.levels').forEach((q) => q.redraw()); if (app.game && app.solo) app.game.level = +v; }); }

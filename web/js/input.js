@@ -222,7 +222,7 @@
       addEventListener('keydown', (e) => {
         if (!this.app.playing && e.code === 'Escape') { this.app.act('back'); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
-        if (!this.app.playing) { if (!e.repeat && CS.actionOf(this.set.keys, e.code) === 'photo' && this.app.snapHere(e)) { e.preventDefault(); this.app.act('photo'); } return; }
+        if (!this.app.playing) { const what = e.repeat ? '' : CS.actionOf(this.set.keys, e.code); if (what === 'photo' ? this.app.snapHere(e) : what === 'record' && this.app.recHere(e)) { e.preventDefault(); this.app.act(what); } return; }
         const what = CS.actionOf(this.set.keys, e.code);
         /* While the emotes are open, the numbers pick one. */
         if (this.app.wheelOn && /^(Digit|Numpad)\d$/.test(e.code)) { e.preventDefault(); if (!e.repeat) this.app.wheelPick((+e.code.slice(-1) + 9) % 10); return; }

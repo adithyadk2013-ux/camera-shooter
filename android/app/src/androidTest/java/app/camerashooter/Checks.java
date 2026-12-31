@@ -149,7 +149,7 @@ public class Checks extends Instrumentation {
             java.util.Set<String> has = new java.util.TreeSet<>();
             for (java.lang.reflect.Method m : Bridge.class.getMethods()) if (m.isAnnotationPresent(android.webkit.JavascriptInterface.class)) has.add(m.getName());
             report.append("        ").append(has).append('\n');
-            for (String name : new String[] {"version", "photos", "filmStart", "filmPart", "filmSend", "filmSaves", "filmSave", "filmKeep", "filmOpen", "look", "renew", "appMine", "appPiece", "appStart", "appPart", "appInstall"}) if (!has.contains(name)) throw new AssertionError("no " + name);
+            for (String name : new String[] {"version", "photos", "filmStart", "filmPart", "filmSend", "filmSaves", "filmSave", "filmKeep", "filmOpen", "look", "renew", "appMine", "appPiece", "appStart", "appPart", "appInstall", "tapeOpen", "tapeAdd", "tapeSeal", "tapeDrop", "tapeLeft"}) if (!has.contains(name)) throw new AssertionError("no " + name);
             same(phone.getPackageManager().getPackageInfo(phone.getPackageName(), 0).versionName, new Bridge(app).version());
             report.append("        this app file says: ").append(new Bridge(app).version()).append('\n');
         });

@@ -165,6 +165,23 @@ final class Bridge {
         return true;
     }
 
+    /* ---------- a video of everything, see Tapes ---------- */
+    /** yes, no, or ask: then Android asks you, and the page hears the answer through onAndroidTape. */
+    @JavascriptInterface
+    public String tapeOpen(String type) {
+        if (Tapes.asks(app)) { app.askTape(type); return "ask"; }
+        return app.tapes.open(type) ? "yes" : "no";
+    }
+
+    @JavascriptInterface
+    public boolean tapeAdd(String piece, boolean first) {
+        try { return app.tapes.add(Base64.decode(piece, Base64.DEFAULT), first); } catch (IllegalArgumentException e) { return false; }
+    }
+
+    @JavascriptInterface public boolean tapeSeal(int list, boolean last) { return app.tapes.seal(list, last); }
+    @JavascriptInterface public void tapeDrop() { app.tapes.drop(); }
+    @JavascriptInterface public boolean tapeLeft() { return app.tapes.left(); }
+
     /* ---------- a newer app file ---------- */
     /** What is installed: its name for people, its number, how big it is, and in how many pieces the page can have it. */
     @JavascriptInterface

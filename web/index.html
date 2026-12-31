@@ -87,6 +87,7 @@
       <button data-to="settings">Settings</button>
       <button id="install" hidden>Install<span> app</span></button>
     </nav>
+    <button id="recgo" type="button"><i aria-hidden="true"></i><b>Record</b></button>
     <button id="kitbag" data-to="arms" aria-label="Change weapons"></button>
     <label id="who">Name <input id="name" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Player"></label>
     <button id="me" data-to="account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zM4 21a8 8 0 0 1 16 0z"/></svg><span></span></button>
@@ -254,6 +255,7 @@
     <label class="field thumbs"><span>Keep turning while you hold a long swipe</span><input id="s-hold" type="checkbox"></label>
     <label class="field"><span>Real footsteps move you</span><input id="s-steps" type="checkbox"></label>
     <label class="field"><span>Vibrate</span><input id="s-buzz" type="checkbox"></label>
+    <div class="field" id="recrow"><span>Record a video of everything<kbd data-key="record"></kbd></span><button id="recset" type="button"><i aria-hidden="true"></i><b>Record</b></button></div>
     <label class="field"><span>Show your best moment after a match</span><input id="s-replay" type="checkbox"></label>
     <label class="field"><span>Friends can watch you play</span><input id="s-seen" type="checkbox"></label>
     <label class="field"><span>See yourself from behind</span><input id="s-behind" type="checkbox"></label>
@@ -491,6 +493,8 @@
 
 <div id="asked" role="alertdialog" aria-labelledby="askedline" hidden><p id="askedline"></p><div class="go"><button id="yes" class="main">Accept</button><button id="no">Not now</button></div></div>
 <div id="present" role="dialog" aria-labelledby="presentname" hidden><div><h2 id="presentname"></h2><p id="presentby"></p><ul id="presentlist"></ul><button id="presentok" class="main">Thank you!</button></div></div>
+<div id="taped" role="dialog" aria-labelledby="tapedname" hidden><div><h2 id="tapedname">Your video</h2><p id="tapedline" role="status"></p><div class="go"><button id="tapedsave" class="main">Save video</button><button id="tapedlater">Not now</button></div></div></div>
+<button id="recpill" type="button" aria-label="Stop recording" hidden><i aria-hidden="true"></i><b></b></button>
 <div id="daily" role="dialog" aria-labelledby="dailyname" hidden><div><h2 id="dailyname"></h2><p id="dailyline"></p><ol id="dailyweek"></ol><div class="go"><button id="dailyopen" class="main"></button><button id="dailylater">Later</button></div></div></div>
 <div id="card" role="dialog" aria-labelledby="cardname" hidden>
   <div id="cardstage" tabindex="0" role="img" aria-label="Their character. Drag to turn, tap to see a move."></div>
@@ -594,6 +598,8 @@
 <script src="js/mp4.js"></script>
 <script src="js/film.js"></script>
 <script src="js/photo.js"></script>
+<script src="js/painter.js"></script>
+<script src="js/record.js"></script>
 <script src="js/codes.js"></script>
 <script src="js/clans.js"></script>
 <script src="js/wars.js"></script>

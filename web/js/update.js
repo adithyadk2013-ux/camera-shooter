@@ -51,7 +51,7 @@
     /* Never in the middle of anything: only from the first screen or Settings, with no game, no room, and nothing being typed. */
     get quiet() {
       const { menu, net } = this, on = document.activeElement;
-      return this.idle && ['home', 'settings'].includes(menu.at) && !(net.link && net.link.code) && !this.seeking && !(on && /^(INPUT|TEXTAREA)$/.test(on.tagName) && on.type !== 'checkbox' && on.type !== 'range') && ['present', 'asked', 'call', 'daily'].every((id) => $(id).hidden);
+      return this.idle && !this.recorder && !this.recBusy && $('taped').hidden && ['home', 'settings'].includes(menu.at) && !(net.link && net.link.code) && !this.seeking && !(on && /^(INPUT|TEXTAREA)$/.test(on.tagName) && on.type !== 'checkbox' && on.type !== 'range') && ['present', 'asked', 'call', 'daily'].every((id) => $(id).hidden);
     },
     renew() {
       clearTimeout(this.renewT);

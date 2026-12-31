@@ -1236,3 +1236,35 @@ body.gazing.in-menu #film, body.gazing.dark.in-menu #film { background: linear-g
 #clanwar ol .rest { color: var(--soft); }
 #clanwar ol .me b::after { content: ' (you)'; }
 #clanwar .rows li { background: var(--pale); }
+
+/* ---------- recording everything ---------- */
+#recgo i, #recset i, #recpill i { width: 12px; height: 12px; border-radius: 50%; background: #d9402f; flex: none; }
+#recgo b, #recset b, #recpill b { font: inherit; font-variant-numeric: tabular-nums; }
+#recgo, #recset { display: flex; align-items: center; gap: 8px; }
+#recgo { position: absolute; right: var(--r); top: calc(var(--t) + 50px); min-height: 40px; padding: 0 15px 0 13px; background: rgba(226, 229, 224, .88); color: var(--ink); font-size: 16px; }
+/* Everything in the corner fits next to the name, also on a small phone. */
+@media (max-width: 760px) { .corner { gap: 2px; } .corner button { font-size: 14px; padding: 0 8px; } }
+@media (max-width: 420px) { .corner button { font-size: 13px; padding: 0 5px; } }
+#recgo:hover { background: #ecefea; }
+@media (max-aspect-ratio: 1/1) { #recgo { right: auto; left: var(--l); top: calc(var(--t) + 52px); } }
+#recgo.on i, #recset.on i, #recpill i { border-radius: 2px; }
+#recset { justify-content: center; min-width: 122px; }
+#recgo.on b::before { content: "Stop "; }
+#recpill { position: fixed; z-index: 40; left: calc(var(--l) + 8px); top: calc(var(--t) + 3px); height: 29px; min-height: 0; padding: 0 11px 0 10px; display: flex; align-items: center; gap: 8px; color: #fff; background: rgba(15, 19, 20, .62); font-size: 15px; font-weight: 650; border-radius: 4px; }
+#recpill.aside { left: auto; right: calc(var(--r) + 8px); top: calc(var(--t) + 12px); }
+#recrow kbd { margin-left: 8px; }
+.touchy #recrow kbd, #recrow kbd:empty { display: none; }
+#recpill:hover { background: rgba(15, 19, 20, .85); }
+#recpill::after { content: "Stop"; opacity: .8; font-weight: 500; }
+/* Easy to hit, although it is small. */
+#recpill::before { content: ""; position: absolute; inset: -6px -12px -9px -8px; }
+/* It sits where the time of the match was. */
+.taping .rec, .taping #clock { visibility: hidden; }
+.taping #clock { width: 72px; }
+#recpill[hidden] { display: none; }
+#taped { position: fixed; inset: 0; z-index: 41; display: grid; place-items: center; padding: calc(var(--t) + 8px) calc(var(--r) + 8px) calc(var(--b) + 8px) calc(var(--l) + 8px); background: rgba(19, 24, 26, .55); }
+#taped[hidden] { display: none; }
+#taped > div { width: min(440px, 100%); max-height: 100%; overflow: auto; display: grid; gap: 14px; padding: 22px; text-align: center; background: var(--pale); border-radius: 6px; box-shadow: 0 16px 50px rgba(19, 24, 26, .5); }
+#taped h2, #taped p { text-wrap: balance; }
+#taped .go { justify-content: center; }
+#taped .go button { min-width: 130px; justify-content: center; }

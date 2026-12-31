@@ -103,7 +103,8 @@
       this.fit();
       this.idleGame();
       this.last = performance.now();
-      const loop = (now) => { requestAnimationFrame(loop); if (!this.dead && this.due(now)) this.frame(now); };
+      const { render } = renderer.info;
+      const loop = (now) => { requestAnimationFrame(loop); if (this.dead || !this.due(now)) return; const drawn = render.frame; this.frame(now); if (this.recorder) this.recorder.tick(now, render.frame !== drawn); };
       requestAnimationFrame(loop);
       await step(1);
       document.body.classList.remove('loading');
@@ -112,6 +113,7 @@
 
     /* Connections and install buttons turn up later, when they are ready. */
     async doors() {
+      this.recLook = this.recLeft();
       device.peek().then(() => { if (this.menu.at === 'home') this.menu.home(); this.sensorNote(); });
       try { if (sessionStorage.getItem('cs2back')) { sessionStorage.removeItem('cs2back'); this.menu.toast('Allowed. Press Play to start.'); } } catch (e) { /* only a nicety */ }
       try {
@@ -529,6 +531,7 @@
       const { me, game } = this;
       if (name === 'back') { this.goBack(); return ''; }
       if (name === 'photo') { this.snap(); return ''; }
+      if (name === 'record') { this.recSwitch(); return ''; }
       if (!this.playing || !me) return '';
       /* Down: every tap or shot shows you somebody else. */
       if (name === 'emote') { this.wheel(!this.wheelOn); return ''; }

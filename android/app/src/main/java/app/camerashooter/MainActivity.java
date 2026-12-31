@@ -34,9 +34,12 @@ import java.util.concurrent.Executors;
 
 /** A full-screen window around the game. The game's own files are inside the app, in assets/www, and Updates keeps them new. */
 public class MainActivity extends Activity {
-    static final int ASK_CAMERA = 1, KEEP = 2;
+    static final int ASK_CAMERA = 1, KEEP = 2, ASK_TAPE = 3;
     static final String SITE = "https://adithyadk2013-ux.github.io/camera-shooter/";
     Updates updates;
+    Tapes tapes;
+    /** What kind of video waits for your answer. */
+    private String taping = "";
     private final ExecutorService fetcher = Executors.newSingleThreadExecutor();
     WebView web;
     private Bridge bridge;
@@ -63,6 +66,7 @@ public class MainActivity extends Activity {
         if (plugs != null) plugs.registerInputDeviceListener(unplugged, null);
         updates = new Updates(new File(getNoBackupFilesDir(), "game"), path -> getAssets().open("www/" + path), SITE);
         AppFile.tidy(this);
+        tapes = new Tapes(this);
         open();
     }
 
@@ -133,6 +137,11 @@ public class MainActivity extends Activity {
     }
 
     void kept(String how) { tell("window.onAndroidKept&&onAndroidKept('" + how + "')"); }
+
+    /** May the game put a video into the gallery? Only up to Android 9, newer ones do not ask. */
+    void askTape(String type) {
+        runOnUiThread(() -> { taping = type; requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, ASK_TAPE); });
+    }
 
     /** Looks for a newer game, away from the screen, and tells the page how it went. */
     void look() {
@@ -235,6 +244,11 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
+        if (code == ASK_TAPE) {
+            boolean yes = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED && tapes.open(taping);
+            tell("window.onAndroidTape&&onAndroidTape('" + (yes ? "yes" : "no") + "')");
+            return;
+        }
         if (code != ASK_CAMERA) return;
         asking = false;
         if (waiting == null) return;
@@ -276,6 +290,7 @@ public class MainActivity extends Activity {
         fetcher.shutdownNow();
         if (web != null) web.destroy();
         web = null;
+        tapes.left();
         super.onDestroy();
     }
 
