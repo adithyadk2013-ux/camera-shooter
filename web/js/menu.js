@@ -352,6 +352,7 @@
       if (id === 'staff') this.staff.ask();
       if (id === 'admin') this.staff.admin();
       if (id === 'chief') this.staff.boss();
+      if (id === 'numbers') this.staff.numbersPage();
       if (id === 'over') this.rank();
       if (id === 'home') this.home();
       this.dailyAsk();

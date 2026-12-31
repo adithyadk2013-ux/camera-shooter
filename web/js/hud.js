@@ -96,7 +96,8 @@
       this.flag('hud', 'team', game.mode === 'team');
       this.flag('hud', 'range', game.mode === 'range');
       this.flag('hud', 'thing', Boolean(me.thing));
-      this.hide('tried', game.mode !== 'range');
+      this.hide('tried', game.mode !== 'range' || game.calm);
+      this.flag('hud', 'calm', Boolean(game.calm));
       this.basePanel(s); this.questPanel(s);
       this.text('score', me.score.toLocaleString('en'));
       this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
@@ -196,7 +197,7 @@
         if (q.me || (s.watch && view.watchK > 0 && s.watch.id === q.id) || (!q.alive && game.kind === 'snow')) continue;
         const p = view.place(q.x, (q.y || 0) + (q.alive ? (q.thing === undefined ? 1.82 * (game.sizeOf ? game.sizeOf(q) : 1) : 1.05) : 0.6) + 0.3, q.z);
         if (!p) continue;
-        this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true, game.mode === 'team' && BLUE);
+        if (!game.calm) this.health(p.x, p.y, 54 * u, (q.hp || 0) / (q.maxHp || 100), 1, true, game.mode === 'team' && BLUE);
         this.write(q.alive ? q.name : q.name + ' is down', p.x, p.y - 8 * u, 14 * u, 700, !q.alive ? '#ff9a8a' : game.mode === 'team' ? BLUE : '#fff');
       }
 
@@ -229,7 +230,7 @@
         g.globalAlpha = 1; g.lineCap = 'butt';
       }
 
-      if (me.alive && !scoped && !me.thing && !me.blind && !(view.stage > 0.2)) this.reticle(s, cx, cy, u);
+      if (me.alive && !scoped && !me.thing && !me.blind && !game.calm && !(view.stage > 0.2)) this.reticle(s, cx, cy, u);
       if (this.hits > 0) {
         const r = (8 + (1 - this.hits) * 5) * u, l = 7 * u;
         g.strokeStyle = this.headHit ? '#ffd84a' : '#fff'; g.lineWidth = 2.6; g.globalAlpha = this.hits;

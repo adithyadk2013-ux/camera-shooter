@@ -203,6 +203,8 @@
       if (me.away) s.p.push(1);
       this.out = this.out.filter((e) => this.time - e.t < e.life && !(e.d[1] === 'h' && this.mode === 'coop' && e.d[0] <= this.acked));
       if (this.out.length) s.e = this.out.map((e) => e.d);
+      /* In the clan house nobody leads, and there is nothing else to tell. */
+      if (this.mode === 'den') return s;
       if (this.mode === 'duel') { s.m = Math.round(this.dealt); if (game.rounds > 1) s.r = [game.round, this.mask]; return s; }
       if (!game.host) return s;
       s.h = this.epoch;
@@ -238,7 +240,7 @@
       return s;
     }
     send() {
-      const s = this.describe(), body = JSON.stringify(s), busy = Boolean((this.mode && !this.gaze) || this.show);
+      const s = this.describe(), body = JSON.stringify(s), busy = Boolean((this.mode && this.mode !== 'den' && !this.gaze) || this.show);
       if (!busy && body === this.last && this.time - this.sentAt < 2.5) return;
       this.last = body;
       this.sentAt = this.time;
@@ -261,7 +263,7 @@
       if (this.mode === 'duel') this.stepDuel();
       this.glide(dt);
       /* With many people in one battle a few messages less make a big difference. */
-      const beat = this.show ? BEAT : this.mode === 'team' && [...this.people.values()].filter((p) => p.inGame).length > 1 ? BEAT * 1.3 : BEAT;
+      const beat = this.show ? BEAT : this.mode === 'den' ? CS.denBeat([...this.people.values()].filter((p) => p.inGame).length) : this.mode === 'team' && [...this.people.values()].filter((p) => p.inGame).length > 1 ? BEAT * 1.3 : BEAT;
       if (this.time - this.sentAt >= ((this.mode && !this.gaze) || this.show ? beat : 0.25)) this.send();
     }
 
@@ -309,7 +311,7 @@
       if (c && c.to === this.myId && typeof c.id === 'string' && c.id.length < 20 && !this.done.has(c.id)) { if ((!this.mode || this.app.ended) && (!this.asking || this.asking.id !== c.id)) { this.asking = { from: p.id, id: c.id, name: p.name, world: placeOf(c.o) || 'arena', rounds: c.r === CS.DUEL_ROUNDS ? c.r : 1 }; this.app.menu.asked(this.asking); } } else if (this.asking && this.asking.from === p.id && (!c || c.id !== this.asking.id)) { this.asking = null; this.app.menu.asked(null); }
       if (this.sent && s.a && s.a.id === this.sent.id) { const id = this.sent.id; this.sent = null; if (s.a.yes) this.app.duel({ rival: p.id, gid: id, side: 0, world: placeOf(s.a.o) || 'arena', rounds: s.a.r === CS.DUEL_ROUNDS ? s.a.r : 1 }); else this.app.menu.duelNote(p.name + ' said not now.'); }
 
-      if (!this.mode || s.g !== this.gid || (this.gaze ? !this.fits(s) : s.s !== this.mode) || (this.mode === 'duel' && p.id !== this.rival)) { if (p.inGame) this.gone(p); return; }
+      if (!this.mode || s.g !== this.gid || (this.gaze ? !this.fits(s) : s.s !== this.mode) || (this.mode === 'duel' && p.id !== this.rival) || (this.mode === 'den' && !this.app.denKnows(p))) { if (p.inGame) this.gone(p); return; }
       const v = list(s.p, 13), half = this.game.half || 60;
       p.at = { x: num(v[0] / 100, -half, half), y: num(v[9] / 100, 0, 12), z: num(v[1] / 100, -half, half), yaw: num(v[2] / 1000, -7, 7), pitch: num(v[3] / 1000, -1.5, 1.5) };
       const most = this.mode === 'team' && this.game.kind === 'giant' ? CS.GIANT.most : 400;

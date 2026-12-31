@@ -146,6 +146,7 @@
         this.seen = { clan, list: Object.entries(all || {}).map(([k, p]) => ({ key: k, name: String((p && p.n) || k), score: (p && +p.s) || 0 })).sort((x, y) => y.score - x.score || x.key.localeCompare(y.key)) };
         if (note.textContent === 'Loading') note.textContent = '';
         this.clanDraw();
+        this.denDraw();
         this.warDraw();
         a.warLook().then(() => { if (this.at === 'clan') this.warDraw(); }, () => {});
       } catch (e) { console.warn(e); note.textContent = CS.refused(e) ? OLD : PROBLEM; }

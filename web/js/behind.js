@@ -67,16 +67,16 @@
     },
     /* You, the way your friends see you. */
     drawDouble(dt, me, game, on) {
-      const look = this.myLook;
+      const own = this.myLook, look = own + (game.calm ? CS.BARE : 0);
       if (this.double && this.double.look !== look) this.putAway();
       const q = this.double || (this.double = { body: this.borrow('human', look), look, pace: me.walked || 0, speed: 0, lean: 0, px: me.x, pz: me.z }), b = q.body, now = Math.hypot(me.vx, me.vz), frozen = game.kind === 'snow' && !me.alive;
       q.on = on && !frozen;
-      b.wear(this.hat, look, this.back); b.burns = me.jets ? me.flying : undefined;
+      b.wear(this.hat, own, this.back); b.burns = me.jets ? me.flying : undefined;
       this.sizeUp(b, me);
       this.arm(b, { look, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id] || 0 });
       q.speed = damp(q.speed, me.alive ? now : 0, 12, dt);
       const swipe = q.cut === undefined ? -1 : game.time - q.cut, air = me.flying || (!me.grounded && Math.abs(me.vy || 0) > 0.9);
-      CS.pose(b, { kind: 'human', flying: air, act: null, look, pace: me.walked || 0, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: me.pitch, swipe, low: me.low || 0, lean: this.legs(q, { x: me.x, y: me.y, z: me.z, low: me.low, skid: 0 }, me.yaw + Math.PI, dt) }, this.t);
+      CS.pose(b, { kind: 'human', flying: air, act: null, easy: game.calm, look: own, pace: me.walked || 0, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: me.pitch, swipe, low: me.low || 0, lean: this.legs(q, { x: me.x, y: me.y, z: me.z, low: me.low, skid: 0 }, me.yaw + Math.PI, dt) }, this.t);
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
       const down = me.alive ? 0 : this.fall || 0;
       /* You fall forwards, away from the camera, so that you still see yourself. */
@@ -111,8 +111,10 @@
 
   /* ================= the button ================= */
   (CS.ADDONS = CS.ADDONS || []).push({
-    turnView(on = !this.set.behind) {
+    turnView(on = !(this.homely ? this.view.wish : this.set.behind)) {
       const { set, view } = this;
+      /* In the clan house it is only for as long as you are in there. */
+      if (this.homely) { view.wish = Boolean(on); this.showBehind(); return; }
       set.behind = Boolean(on); set.sawBehind = true;
       this.showBehind();
       this.save();
@@ -121,7 +123,7 @@
       if (this.playing) this.hud.tip(not || (set.behind ? 'You see yourself' : 'Through your own eyes'), not ? 2.4 : 1.6);
       this.toldView = this.hud.tips.at(-1);
     },
-    showBehind() { const { behind } = this.set; if (this.view) this.view.wish = Boolean(behind); $('behind').classList.toggle('on', Boolean(behind)); $('behind').setAttribute('aria-pressed', Boolean(behind)); $('s-behind').checked = Boolean(behind); },
+    showBehind() { const home = this.homely, behind = home ? this.view.wish : this.set.behind; if (this.view) this.view.wish = Boolean(behind); $('behind').classList.toggle('on', Boolean(behind)); $('behind').setAttribute('aria-pressed', Boolean(behind)); $('s-behind').checked = Boolean(this.set.behind); },
     /* Until you have tried it, a few games tell you that it is there. */
     hintBehind(game) {
       const { set } = this;

@@ -373,7 +373,7 @@
       if (opt.wanted && !real) this.menu.toast(device.kind === 'claude' ? `The camera is not available here, so you're ${CS.MAPS[opt.world].where}. Try your phone's browser.` : `No camera, so you're ${CS.MAPS[opt.world].where}.`);
       if (!real) device.closeCamera(video);
       document.body.classList.toggle('real', real);
-      if (this.view.kind !== opt.world) { await this.build(opt.world); this.warm(); } else if (this.stale) this.clothe();
+      if (this.view.kind !== opt.world || (opt.den && this.denStale())) { await this.build(opt.world); this.warm(); } else if (this.stale) this.clothe();
 
       const game = new CS.Game({ world: opt.world, mode: opt.mode, seed: (Math.random() * 1e9) | 0, level: opt.level === undefined ? this.set.level : opt.level, rounds: opt.mode !== 'duel' ? 1 : opt.net ? opt.rounds || 1 : CS.DUEL_ROUNDS, kind: opt.kind, size: opt.size, luck: opt.guest && opt.luck ? opt.luck : 1 + Math.floor(Math.random() * 1e6), own: opt.own || 0, play: opt.mode === 'survival' ? opt.play || '' : '', twist: opt.mode === 'range' || opt.cup ? '' : this.twist });
       if (!this.rows) this.missions();
@@ -415,7 +415,7 @@
       if (opt.mode === 'team' && opt.net && !opt.guest && CS.TEAM.late(opt.kind)) { game.clock = 10; this.hud.tip('Friends in your room can join now', 5); }
       if (opt.mode === 'team') this.hud.banner(CS.TEAM.names[game.kind], { fight: `First team to ${game.goal} points`, flag: `Bring their flag home ${game.goal} times`, guns: `Beat somebody and you get the next gun. ${game.goal} guns to go`, infect: 'One of you is about to turn into a zombie', last: `${game.seats.length} players, one life each. Stay inside the zone`, hide: `${CS.seekersOf(game.size) > 1 ? 'Two of you have' : 'One of you has'} to find the others`, lava: 'Climb the towers, and knock the others down', mix: game.mixed ? `First: ${game.mixed.name}. ${game.mixed.line}` : '' }[game.kind] || this.openWords(game), game.kind === 'mix' || game.kind === 'own' ? 4 : 2.6);
       if (opt.mode === 'duel') this.hud.banner(opt.bot || (this.net.people.get(opt.rival) || {}).name || 'Duel', game.rounds > 1 ? game.rounds + ' rounds. Get ready' : 'Get ready', 1.5);
-      if (range) this.rangeKit(me, opt.trying);
+      if (game.calm) this.denKit(); else if (range) this.rangeKit(me, opt.trying);
       /* What is in your hands, on the buttons. */
       this.hands();
       this.strip(false);
@@ -427,12 +427,14 @@
       if (opt.mode === 'survival' && !opt.testing) { this.warFrom = this.pals.now; this.account.began(); }
       if (opt.mode === 'survival' && CS.owned(mine).includes('start')) setTimeout(() => { if (this.game === game && !this.offer && (game.quest || (game.phase === 'rest' && !game.wave)) && this.playing) this.offerPerks(); }, 900);
       if (!this.training) this.set.total.games++;
+      this.countGame(opt, game);
       this.day('games');
       this.save();
       device.awake(true);
       if (device.kind === 'web' && !(history.state && history.state.play)) try { history.pushState({ play: 1 }, ''); } catch (e) { /* the back button just leaves */ }
     }
     hints() {
+      if (this.game.calm) return;
       this.hintBehind(this.game);
       this.hintGadget(this.game);
       if (this.me.hops && !this.set.more.daggers) setTimeout(() => { if (this.playing) this.hud.tip('Daggers: jump, then jump again in the air', 4); }, this.set.total.games > 3 ? 3500 : 9500);
@@ -467,8 +469,9 @@
     pause() {
       if (!this.playing || this.ended) return;
       this.cover('pause');
-      $('pausenote').textContent = this.net.mode ? (this.opt.mode === 'team' ? 'The battle goes on. You can be hurt while this is open.' : 'Your friends are still playing. You can be hurt while this is open.') : '';
-      $('restart').hidden = Boolean(this.net.mode);
+      $('pausenote').textContent = this.homely ? 'Nobody can be hurt in the clan house.' : this.net.mode ? (this.opt.mode === 'team' ? 'The battle goes on. You can be hurt while this is open.' : 'Your friends are still playing. You can be hurt while this is open.') : '';
+      $('restart').hidden = Boolean(this.net.mode) || this.homely;
+      $('exit').textContent = this.homely ? 'Leave the house' : 'Exit to menu';
       $('topause').hidden = !this.canPhoto;
       this.menu.show('pause');
     }
@@ -486,6 +489,7 @@
     async exit() {
       this.reelOff();
       if (!this.idle) { this.save(); this.cupDone(); this.warDone(); }
+      this.denOff();
       this.net.leave();
       if (this.roomBefore !== undefined) this.quickOver();
       this.idle = true;
@@ -537,6 +541,7 @@
       if (name === 'emote') { this.wheel(!this.wheelOn); return ''; }
       if (name === 'behind') { this.turnView(); return ''; }
       if (this.vault) return this.actVault(name);
+      if (this.denAct(name)) return '';
       if (me.thing || me.blind) return this.actThing(name, data);
       if (game.core && me.alive && this.actForge(name, data)) return '';
       if (!me.alive && /^(tap|trigger|jump|slide|browse|wheel|scope)$/.test(name)) { if (data !== false) this.watchNext(); return ''; }
@@ -897,7 +902,7 @@
       this.hud.banner('All of them!', CS.clock(time), 2.6);
       this.finish({ won: true, time, fresh: first && (!old || time < old) });
     }
-    joined(name) { this.hud.tip(name + ' joined', 3); this.award('Squad Up'); this.withFriend(); }
+    joined(name) { if (this.game && this.game.calm) { this.hud.tip(name + ' came in', 3); this.sound.play('door', { vol: 0.4 }); return; } this.hud.tip(name + ' joined', 3); this.award('Squad Up'); this.withFriend(); }
     withFriend() { if (this.run.friends) return; this.run.friends = true; this.tally('friends'); this.missions(); }
     left(name) { this.hud.tip(name + ' left', 3); }
 
@@ -999,7 +1004,7 @@
       if (dt) {
         if (this.playing && me.alive && !me.blind) {
           turn = input.turn(dt, me, view, game, this.locked);
-          if (input.firing && !me.queued && !this.forge && !this.vault) me.fire(this.ray(), this.slack); else if (me.taut) this.vault || this.forge ? (me.taut = 0) : me.loose();
+          if (input.firing && !me.queued && !this.forge && !this.vault && !game.calm) me.fire(this.ray(), this.slack); else if (me.taut) this.vault || this.forge ? (me.taut = 0) : me.loose();
         } else input.turnX = input.turnY = 0;
         input.move.up = input.lifts;
         const cuts = Math.max(1, Math.ceil(dt / 0.034)), stop = { x: 0, y: 0 };
@@ -1026,10 +1031,10 @@
       view.update(dt, me, { ray, watch, holding: input.holding, turnX: turn.x, turnY: turn.y, roll: view.world.real && input.tilting ? input.roll : 0 });
       if (view.world.real) this.lookRound(dt);
       if (this.vault) this.sound.mood({ wind: 0.08, rain: 0, fear: 0.05 });
-      view.render(me.alive && !me.thing && !this.forge && !(view.stage > 0.3), this.vault);
+      view.render(me.alive && !me.thing && !this.forge && !game.calm && !(view.stage > 0.3), this.vault);
       if (this.overlay === 'perks') { $('perkclock').textContent = this.net.mode && !game.quest ? `Next wave in ${Math.max(0, Math.ceil(game.clock))}` : ''; if (still) return; }
-      if (this.game.mode === 'range') this.rangeStep();
-      const line = this.vault ? this.vaultLine() : this.game.mode === 'range' ? 'Practice range' : this.opt.mode === 'team' ? game.party || CS.TEAM.late(game.kind) ? this.partyLine() : (game.kind === 'fight' ? `Team fight to ${game.goal}` : `First to ${game.goal} flags`) : this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.core ? this.baseLine() : game.quest ? game.quest.line() : game.play === 'rush' ? (game.phase === 'rest' ? (game.wave ? 'Next boss in ' : 'First boss in ') + Math.max(1, Math.ceil(game.clock)) : `Boss ${Math.max(1, game.wave)} of ${CS.RUSH.length}. ${CS.clock(game.raced)}`) : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
+      if (this.game.calm) this.denStep(dt); else if (this.game.mode === 'range') this.rangeStep();
+      const line = this.vault ? this.vaultLine() : this.game.calm ? this.denLine : this.game.mode === 'range' ? 'Practice range' : this.opt.mode === 'team' ? game.party || CS.TEAM.late(game.kind) ? this.partyLine() : (game.kind === 'fight' ? `Team fight to ${game.goal}` : `First to ${game.goal} flags`) : this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.core ? this.baseLine() : game.quest ? game.quest.line() : game.play === 'rush' ? (game.phase === 'rest' ? (game.wave ? 'Next boss in ' : 'First boss in ') + Math.max(1, Math.ceil(game.clock)) : `Boss ${Math.max(1, game.wave)} of ${CS.RUSH.length}. ${CS.clock(game.raced)}`) : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
       if (this.stripOn && (this.stripFor -= dt) <= 0) this.strip(false);
       this.hud.update({ me, game: this.quiet || game, find: this.find, view, dt, line, locked: this.locked, watch, forge: this.forge, hurry: this.canHurry(), back: game.core ? game.phase === 'over' ? '' : 'Back in ' + Math.max(1, Math.ceil(me.backIn || 0)) : game.quest ? this.questBack(watch) : this.opt.mode === 'team' ? (game.phase === 'fight' && game.mySeat && game.mySeat.down ? this.backIn(game) : '') : this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : input.isPad ? 'Shoot' : 'Click'} to see another friend` : '') : '' });
     }

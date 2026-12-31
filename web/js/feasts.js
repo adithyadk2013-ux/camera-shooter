@@ -5,7 +5,7 @@
   const CS = window.CS, T = window.THREE, TAU = Math.PI * 2, { sin, cos, min, max, abs, floor, PI } = Math, { clamp } = CS;
   const rand = (a, b) => a + Math.random() * (b - a), C = (r, g, b) => new T.Color(r, g, b), rgb = (hex, k = 1) => { const c = new T.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
   /* No sky to see, or no weather. */
-  const INSIDE = ['mall', 'deep', 'orbit', 'bedroom', 'hospital'], AIRLESS = ['mall', 'deep', 'orbit', 'moon', 'bedroom', 'hospital'];
+  const INSIDE = ['mall', 'deep', 'orbit', 'bedroom', 'hospital', 'den'], AIRLESS = [...INSIDE, 'moon'];
   /* night: it stays dark. bulbs: the colours of the lights. hang: what is on the strings between them. lie: what is painted on the
      ground. stand: the little things at the walls. air, sky: what flies. find: what is hidden. pop: what happens when you find it.
      hat: what some zombies wear. */

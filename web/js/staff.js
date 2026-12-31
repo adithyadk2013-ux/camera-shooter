@@ -159,7 +159,7 @@
         $('chiefs').hidden = chiefs === false;
         this.admins(); this.chiefs(); this.bans(); this.eventBox(); this.mapBox();
         note.textContent = note.textContent === 'Loading' ? '' : note.textContent;
-        this.fileBox(); this.newsBox(); this.cupBox(); this.codeBox(); this.reportBox();
+        this.fileBox(); this.newsBox(); this.askBox(); this.numbersBox(); this.cupBox(); this.codeBox(); this.reportBox();
       } catch (e) { this.fail(e, note); }
     }
     admins() {

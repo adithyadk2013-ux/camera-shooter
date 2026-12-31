@@ -26,6 +26,7 @@
     train: { wall: '#7a2a24', rib: '#c39a45', roof: '#2c3a35', door: '#2f5a48', lamp: '#ffc46a', metal: 0.3, wear: 0.3 },
     hospital: { wall: '#a9bfb6', rib: '#5f7a72', roof: '#d5ddd6', door: '#b0282a', lamp: '#9affc0', metal: 0.05, wear: 0.4 },
     stadium: { wall: '#f0f2f4', rib: '#2a62c8', roof: '#c8ced4', door: '#e0392f', lamp: '#ffffff', metal: 0.1, wear: 0.1 },
+    den: { wall: '#6d4122', rib: '#3a2112', roof: '#7a4a28', door: '#a8713e', lamp: '#ffc27a', metal: 0, wear: 0.1 },
     islands: { wall: '#e6dcc6', rib: '#c9a85a', roof: '#4fa89a', door: '#8a5fc0', lamp: '#8affea', metal: 0, wear: 0.1 },
   };
   const now = () => STYLE[CS.theme] || STYLE.arena;

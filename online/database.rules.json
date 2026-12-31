@@ -305,6 +305,48 @@
         "$other": { ".validate": false }
       }
     },
+    "asks": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
+        ".validate": "$id.matches(/^[a-z0-9]{6,12}$/) && newData.hasChildren(['q', 'a', 'u', 't']) && newData.child('a').hasChildren(['a', 'b'])",
+        "q": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120" },
+        "a": { "$k": { ".validate": "$k.matches(/^[abcd]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" } },
+        "u": { ".validate": "newData.isNumber() && newData.val() <= now + 2678400000" },
+        "t": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+        "n": {
+          "$k": {
+            ".write": "auth != null && newData.exists()",
+            ".validate": "newData.isNumber() && (newData.val() === data.val() || (newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.parent().parent().parent().parent().child('voted').child($id).child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === $k && !root.child('voted').child($id).child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()))"
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "voted": {
+      "$id": {
+        ".write": "auth != null && !newData.exists() && ((auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME') || root.child('staff/chiefs').child(auth.token.email.replace('@camera-shooter.example.com', '')).val() === true)",
+        "$name": {
+          ".read": "auth != null && auth.token.email === $name + '@camera-shooter.example.com'",
+          ".write": "auth != null && auth.token.email === $name + '@camera-shooter.example.com' && newData.exists() && !data.exists() && !root.child('bans').child(auth.token.email.replace('@camera-shooter.example.com', '')).exists()",
+          ".validate": "$name.matches(/^[a-z0-9_]{3,12}$/) && newData.isString() && newData.val().matches(/^[abcd]$/) && root.child('asks').child($id).child('u').val() > now && root.child('asks').child($id).child('a').child(newData.val()).exists() && newData.parent().parent().parent().child('asks').child($id).child('n').child(newData.val()).val() === (root.child('asks').child($id).child('n').child(newData.val()).exists() ? root.child('asks').child($id).child('n').child(newData.val()).val() : 0) + 1"
+        }
+      }
+    },
+    "numbers": {
+      ".read": "auth != null && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+      "$day": {
+        ".write": "auth != null && !newData.exists() && (auth.token.email === 'SUPER-NAME@camera-shooter.example.com' && root.child('staff/owner/n').val() === 'SUPER-NAME')",
+        ".validate": "$day.matches(/^[0-9]{5}$/)",
+        "d": { ".write": "newData.exists()", ".validate": "newData.isNumber() && $day === '' + newData.val()" },
+        "p": { ".write": "newData.exists() && newData.parent().child('d').isNumber() && newData.parent().child('d').val() * 86400000 <= now && newData.parent().child('d').val() * 86400000 + 172800000 > now", ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 1" },
+        "n": { ".write": "newData.exists() && newData.parent().child('d').isNumber() && newData.parent().child('d').val() * 86400000 <= now && newData.parent().child('d').val() * 86400000 + 172800000 > now", ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 1" },
+        "g": { ".write": "newData.exists() && newData.parent().child('d').isNumber() && newData.parent().child('d').val() * 86400000 <= now && newData.parent().child('d').val() * 86400000 + 172800000 > now", ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+        "m": { "$k": { ".write": "newData.exists() && newData.parent().parent().child('d').isNumber() && newData.parent().parent().child('d').val() * 86400000 <= now && newData.parent().parent().child('d').val() * 86400000 + 172800000 > now", ".validate": "$k.matches(/^[a-z]{2,12}$/) && newData.isNumber() && newData.val() % 1 === 0 && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" } },
+        "k": { "$k": { ".write": "newData.exists() && newData.parent().parent().child('d').isNumber() && newData.parent().parent().child('d').val() * 86400000 <= now && newData.parent().parent().child('d').val() * 86400000 + 172800000 > now", ".validate": "$k.matches(/^[a-z]{2,12}$/) && newData.isNumber() && newData.val() % 1 === 0 && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" } },
+        "$other": { ".validate": false }
+      }
+    },
     "cups": {
       ".read": true,
       "$cup": {

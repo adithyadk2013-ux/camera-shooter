@@ -27,8 +27,8 @@ android {
         applicationId 'app.camerashooter'
         minSdk 24
         targetSdk 36
-        versionCode 29
-        versionName '4.2.1'
+        versionCode 30
+        versionName '4.3.0'
         testInstrumentationRunner 'app.camerashooter.Checks'
     }
     signingConfigs {

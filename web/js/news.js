@@ -12,31 +12,32 @@
     async lookNews() {
       if (!this.account.on) return;
       const get = (at) => this.account.ask(at, { open: true }).catch((e) => { if (e.status) return null; throw e; });
-      try { const [news, cups] = await Promise.all([get('news'), get('cups')]); this.news = CS.readNews(news); this.cupsHeard(cups); } catch (e) { /* offline: the old ones stay */ }
+      try { const [news, cups, asks] = await Promise.all([get('news'), get('cups'), get('asks')]); this.news = CS.readNews(news); this.cupsHeard(cups); this.asksHeard(asks); } catch (e) { /* offline: the old ones stay */ }
       this.menu.newsBar();
       this.lookWar();
+      this.sendCounts();
     },
   });
   (CS.MENU_ADDONS = CS.MENU_ADDONS || []).push({
     newsBar() {
-      const { app } = this, bar = $('newsbar'), list = app.news || [], cup = app.cupsOn[0], read = CS.store.json('cs2read', []), fresh = list.find((q) => !read.includes(q.id)), war = fresh ? '' : this.warLine(), show = fresh || (cup || war ? null : list[0]);
-      bar.hidden = !(show || cup || war);
+      const { app } = this, bar = $('newsbar'), list = app.news || [], cup = app.cupsOn[0], read = CS.store.json('cs2read', []), fresh = list.find((q) => !read.includes(q.id)), ask = fresh ? null : this.openAsk(), war = fresh || ask ? '' : this.warLine(), show = fresh || (cup || war || ask ? null : list[0]), said = show || cup || war || ask ? null : (app.asks || [])[0];
+      bar.hidden = !(show || cup || war || ask || said);
       if (bar.hidden) return;
-      bar.classList.toggle('fresh', Boolean(fresh));
-      bar.lastElementChild.textContent = show ? show.text : war || `Tournament: ${cup.name}. ${CS.leftOf(cup.u)} left`;
+      bar.classList.toggle('fresh', Boolean(fresh || (ask && !read.includes(ask.id))));
+      bar.lastElementChild.textContent = show ? show.text : ask ? `Vote: ${ask.text}` : said ? said.text : war || `Tournament: ${cup.name}. ${CS.leftOf(cup.u)} left`;
       if (this.at === 'news') this.newsBoard();
     },
     newsBoard() {
       const { app } = this, list = app.news || [];
       const war = this.warLine(), look = make('button', { type: 'button', textContent: 'Look', className: 'main' });
       look.addEventListener('click', () => { app.sound.wake(); this.tap(); this.clanOpen(app.account.war.clan.id); });
-      $('newslist').replaceChildren(...(war ? [make('li', {}, make('p', {}, make('b', { textContent: war })), look)] : []), ...app.cupsOn.map((q) => {
+      $('newslist').replaceChildren(...this.askRows(), ...(war ? [make('li', {}, make('p', {}, make('b', { textContent: war })), look)] : []), ...app.cupsOn.map((q) => {
         const b = make('button', { type: 'button', textContent: 'Look', className: 'main' });
         b.addEventListener('click', () => { app.sound.wake(); this.tap(); this.goBoard('cups'); });
         return make('li', {}, make('p', {}, make('b', { textContent: `Tournament: ${q.name}` })), make('span', { textContent: `On ${CS.MAPS[q.map].name}, ${CS.leftOf(q.u)} left. The winner gets ${CS.giftLine(q.prize)}.` }), b);
       }), ...list.map((q) => make('li', {}, make('p', { textContent: q.text }), make('span', { textContent: new Date(q.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) }))));
-      $('newsempty').hidden = Boolean(list.length || app.cupsOn.length || war);
-      CS.store.set('cs2read', JSON.stringify(list.map((q) => q.id)));
+      $('newsempty').hidden = Boolean(list.length || app.cupsOn.length || war || (app.asks || []).length);
+      CS.store.set('cs2read', JSON.stringify([...list, ...(app.asks || [])].map((q) => q.id)));
       $('newsbar').classList.remove('fresh');
     },
   });

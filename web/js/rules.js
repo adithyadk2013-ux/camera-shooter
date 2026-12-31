@@ -343,6 +343,7 @@
       /* On a map that somebody made there can be corners nobody gets out of: nothing comes from there. */
       this.reach = map.made ? this.grid.flood(map.start.x, map.start.z, new Uint16Array(this.grid.n * this.grid.n)) : null;
       if (mode === 'team') this.setTeams({ kind, size, luck, own });
+      this.calm = Boolean(map.calm);
       if (mode === 'range') this.setRange(map.targets || []);
       if (play === 'base') this.setBase();
       /* A job to do: quest.js. */
@@ -393,7 +394,8 @@
 
     /* ---------- the practice range ---------- */
     setRange(targets) {
-      this.phase = 'fight';
+      /* At home nobody fights: no shots, nothing thrown (clanhouse.js). */
+      this.phase = this.calm ? 'rest' : 'fight';
       this.clock = 0;
       this.targets = targets.map((q) => ({ ...q, back: 0, f: null }));
     }

@@ -53,6 +53,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Map maker:** super admins build maps on their phone or computer. Everybody can play them, from the list or with a code.
 - **Friends:** see who is online and invite them with one tap.
 - **Clans and clan battles:** a team with its own name and colour, and a leaderboard for clans. The leader can challenge another clan, or the robots: for two days every game in waves counts, and the five best of each clan are added up. Everybody who played gets coins, and winners get a golden laurel and a battle flag.
+- **Clan house:** a hall for every clan, with its own colour and name on the walls. Walk about in it with the others, dance on the lights, ride the zip line from the gallery, and look at the twelve trophies the clan has or still has to win. Nobody can be hurt in there, and only members come in.
 - **Watch a friend play** and cheer for them, from the friends list or from a room. You can switch it off for yourself in Settings.
 - **Player pages:** tap a name in a list and see what that player wears, their best score, their clan and the gun they like best.
 - **Your best moment as a video,** with a button to download it and one to send it. How that works on each kind of phone is in `web/js/film.js`.
@@ -65,6 +66,8 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Tournaments:** super admins start one on a map with a prize. Everybody plays the same map alone, and the best score wins the prize.
 - **Presents:** buy something with your own coins and send it to a friend, up to five a day.
 - **Gift codes and a news board:** super admins make a code like PARTY50 that gives everybody a gift, and write news for the first screen.
+- **Ask everybody:** a super admin puts a question with two to four answers on the news board. Every account has one vote, and all see how it went, but not who voted for what.
+- **Numbers for the owner:** how many people play each day, and which maps and modes they like. The game only sends counts, such as "one more game on this map today": no names and no accounts.
 - **Reports and fair scores:** tap a name to report a player; only super admins see it. The database times every run and refuses scores that nobody can reach.
 - **Emotes and quick signals:** the smile button on phones, T on a computer. 31 of them, more in the shop.
 - **Daily shop, practice range, events** that a super admin starts, and a **rescue code** for a forgotten password.

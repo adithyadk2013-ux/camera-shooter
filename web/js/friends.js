@@ -4,7 +4,7 @@
 (function () {
   const CS = window.CS, $ = (id) => document.getElementById(id), NOW = { '.sv': 'timestamp' }, NAME = /^[a-z0-9_]{3,12}$/;
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  const refused = (e) => e.status === 401 || e.status === 403, DOING = ['In the menu', 'Fighting waves', 'In a battle', 'In a duel', 'At the practice range'];
+  const refused = (e) => e.status === 401 || e.status === 403, DOING = ['In the menu', 'Fighting waves', 'In a battle', 'In a duel', 'At the practice range', 'In the clan house'];
   const BEAT = 60000, GONE = 150000, MOST = 60;
 
   CS.Pals = class Pals {
@@ -40,7 +40,7 @@
         this.draw();
       } catch (e) { if (refused(e)) { this.off = true; this.quiet = performance.now() + 600000; this.draw(); } else this.quiet = performance.now() + 15000; } finally { this.busy = false; }
     }
-    get doing() { const { app } = this; return app.idle || !app.opt ? 0 : { survival: 1, team: 2, duel: 3, range: 4 }[app.opt.mode] || 0; }
+    get doing() { const { app } = this; return app.idle || !app.opt ? 0 : app.opt.den ? 5 : { survival: 1, team: 2, duel: 3, range: 4 }[app.opt.mode] || 0; }
     read(all) { const out = {}; for (const [k, q] of Object.entries(all || {})) if (NAME.test(k)) out[k] = { n: String((q && q.n) || k), s: 'wait' }; return out; }
     /* Whoever lets you see them is a friend. */
     async look() {

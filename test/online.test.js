@@ -273,6 +273,34 @@ test('online rules', { skip: !HOST && 'no emulator' }, async (t) => {
     for (const bad of [item(''), item('x'.repeat(241)), item('a', 5), item('a', Date.now() + 864e5 * 99), { ...item(), by: 'zoe' }]) await no(zoe, 'PUT', 'news/abcdeh', bad);
     await no(ann, 'DELETE', 'news/abcdef'); await yes(max, 'DELETE', 'news/abcdef');
   });
+  await t.test('questions: super admins ask, every account has one vote', async () => {
+    const PLUS = { '.sv': { increment: 1 } }, ask = (more) => ({ q: 'Which map next?', a: { a: 'A zoo', b: 'A farm' }, u: Date.now() + H, t: NOW, ...more }), at = 'asks/quest1', vote = (n, k, id = 'quest1') => ({ [`voted/${id}/${n}`]: k, [`asks/${id}/n/${k}`]: PLUS });
+    for (const who of [ann, ben, guest, null]) await no(who, 'PUT', at, ask());
+    for (const bad of [{ q: '' }, { q: 'x'.repeat(121) }, { a: { a: 'One' } }, { a: { a: 'One', b: 'x'.repeat(31) } }, { a: { a: 'One', b: 'Two', e: 'Five' } }, { u: Date.now() + 864e5 * 40 }, { t: 5 }, { n: { a: 7 } }, { by: 'zoe' }]) await no(zoe, 'PUT', at, ask(bad));
+    await yes(zoe, 'PUT', at, ask()); await yes(max, 'PUT', 'asks/quest2', ask({ a: { a: '1', b: '2', c: '3', d: '4' } })); await yes(null, 'GET', 'asks');
+    /* The vote and the number go together, one step at a time. */
+    await no(ann, 'PUT', 'voted/quest1/ann_7', 'a'); await no(ann, 'PUT', at + '/n/a', 1); await no(ann, 'PUT', at + '/n/a', PLUS); await no(ann, 'PATCH', '', vote('ann_7', 'c')); await no(ann, 'PATCH', '', vote('ben', 'a')); await no(guest, 'PATCH', '', vote('ann_7', 'a')); await no(null, 'PATCH', '', vote('ann_7', 'a'));
+    await no(ann, 'PATCH', '', { 'voted/quest1/ann_7': 'a', 'asks/quest1/n/a': 5 }); await no(ann, 'PATCH', '', { 'voted/quest1/ann_7': 'a', 'asks/quest1/n/b': PLUS }); await no(ann, 'PATCH', '', { ...vote('ann_7', 'a'), 'asks/quest1/n/b': PLUS }); await no(ann, 'PATCH', '', { ...vote('ann_7', 'a'), 'asks/quest2/n/a': PLUS });
+    await yes(ann, 'PATCH', '', vote('ann_7', 'a')); await yes(ben, 'PATCH', '', vote('ben', 'a')); await yes(zoe, 'PATCH', '', vote('zoe', 'b')); await yes(ann, 'PATCH', '', vote('ann_7', 'd', 'quest2'));
+    for (const k of ['a', 'b']) await no(ann, 'PATCH', '', vote('ann_7', k)); await no(ann, 'DELETE', 'voted/quest1/ann_7'); await no(ann, 'DELETE', at + '/n/a'); await no(zoe, 'PUT', at + '/n/a', 50);
+    assert.deepEqual(await get('asks/quest1/n'), { a: 2, b: 1 });
+    /* Nobody sees what somebody else voted. */
+    await yes(ann, 'GET', 'voted/quest1/ann_7'); for (const who of [ben, zoe, guest, null]) { await no(who, 'GET', 'voted/quest1/ann_7'); await no(who, 'GET', 'voted/quest1'); }
+    await own('bans', { cat: { by: 'zoe', t: 5 } }); await no(token('u-cat', 'cat' + AT), 'PATCH', '', vote('cat', 'a')); await own('bans', null);
+    /* Ending it keeps the votes. After that nobody can vote any more. */
+    await no(ann, 'PUT', at + '/u', NOW); await yes(max, 'PUT', at + '/u', NOW); await no(token('u-dan', 'dan' + AT), 'PATCH', '', vote('dan', 'a')); assert.deepEqual(await get('asks/quest1/n'), { a: 2, b: 1 });
+    await no(ann, 'PATCH', '', { 'asks/quest1': null, 'voted/quest1': null }); await yes(max, 'PATCH', '', { 'asks/quest1': null, 'voted/quest1': null }); await yes(zoe, 'PATCH', '', { 'asks/quest2': null, 'voted/quest2': null });
+  });
+  await t.test('numbers: only counts, in small steps, for today, and only the owner reads them', async () => {
+    const day = Math.floor(Date.now() / 864e5), up = (n = 1) => ({ '.sv': { increment: n } }), at = (d = day) => 'numbers/' + d, put = (more, d = day) => ({ d, ...more });
+    for (const who of [null, guest, ann]) await yes(who, 'PATCH', at(), put({ p: up(), g: up(), 'm/arena': up(), 'k/fight': up() }));
+    await yes(null, 'PATCH', at(), put({ n: up(), g: up(4), 'm/moon': up(3), 'm/made': up(), 'k/duel': up(4) })); await yes(null, 'PATCH', at(day - 1), put({ g: up() }, day - 1));
+    assert.deepEqual(await get(at()), { d: day, p: 3, n: 1, g: 7, m: { arena: 3, moon: 3, made: 1 }, k: { fight: 3, duel: 4 } });
+    for (const bad of [{ p: up(2) }, { p: 1 }, { p: up(-1) }, { g: up(51) }, { g: up(0.5) }, { g: null }, { 'm/arena': null }, { 'm/Arena 1': up() }, { 'm/a': up() }, { 'x': up() }, { 'm/arena': 'lots' }, { d: day + 1 }]) await no(ann, 'PATCH', at(), put(bad));
+    for (const d of [day - 3, day + 1]) await no(null, 'PATCH', at(d), put({ g: up() }, d)); await no(null, 'PATCH', at(day - 3), put({ g: up() })); await no(ann, 'PUT', at(), put({ g: 8 })); await no(ann, 'PUT', at() + '/m', { arena: 4 }); await no(ann, 'DELETE', at());
+    for (const who of [null, guest, ann, max]) { await no(who, 'GET', 'numbers'); await no(who, 'GET', at()); } await yes(zoe, 'GET', 'numbers');
+    await no(max, 'DELETE', at()); await yes(zoe, 'DELETE', at()); await yes(zoe, 'DELETE', at(day - 1));
+  });
   await t.test('tournaments: the server times every run, and only the winner gets the prize', async () => {
     const cup = (u = Date.now() + H, more) => ({ n: 'Sunday cup', w: 'neon', a: NOW, u, g: { 'j-space': true, 'c-cup234': 500 }, t: NOW, ...more }), at = 'cups/cup234', run = 'runs/cup234/', prize = (more) => ({ by: 'ben', c: 'cup234', t: NOW, ...more });
     for (const who of [ann, ben, guest, null]) await no(who, 'PUT', at, cup());

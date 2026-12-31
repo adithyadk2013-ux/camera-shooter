@@ -611,7 +611,7 @@
         if (p.me) continue;
         let q = this.peers.get(p.id);
         /* Somebody who was caught looks different from then on, and for an emote they put the gun away. */
-        const act = p.alive && p.act ? this.acting(p) : null, look = (p.look || 0) + (act ? CS.BARE : 0);
+        const act = p.alive && p.act ? this.acting(p) : null, look = (p.look || 0) + (act || game.calm ? CS.BARE : 0);
         if (q && q.look !== look) { this.store(q.body); q.body = this.borrow('human', look); q.look = look; }
         if (!q) { q = { body: this.borrow('human', look), look, pace: 0, x: p.x, z: p.z, speed: 0 }; this.peers.set(p.id, q); }
         q.body.wear(p.hat, p.look || 0, p.jet ? 'k-jet' : p.pack); q.body.burns = p.jet ? p.jet === 2 : undefined;
@@ -623,7 +623,7 @@
         if (went < 1) q.pace += went;
         q.speed = damp(q.speed, went / Math.max(dt, 1e-4), 10, dt);
         q.fallen = damp(q.fallen || 0, p.alive ? 0 : 1, 6, dt);
-        CS.pose(q.body, { kind: 'human', flying: Math.abs(q.rise) > 0.9 || p.jet === 2, act, look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, swipe: p.slash === undefined ? -1 : game.time - p.slash, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
+        CS.pose(q.body, { kind: 'human', flying: Math.abs(q.rise) > 0.9 || p.jet === 2, act, easy: game.calm, look: p.look || 0, pace: q.pace, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: p.pitch || 0, swipe: p.slash === undefined ? -1 : game.time - p.slash, low: p.low || 0, lean: this.legs(q, p, p.yaw + Math.PI, dt) }, t);
         q.y = damp(q.y === undefined ? p.y || 0 : q.y, p.y || 0, 24, dt);
         q.body.root.visible = (p.thing === undefined || !p.alive) && !p.away;
         if (p.away) continue;

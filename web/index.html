@@ -62,6 +62,7 @@
   <div id="slots"></div>
   <div id="ammo"><b></b><span></span></div>
   <div id="hint"></div>
+  <div id="plaque" role="status" hidden></div>
 </div>
 
 <!-- Everything you can open -->
@@ -228,6 +229,7 @@
     <header><h2 id="clanname"></h2><button class="back">Back</button></header>
     <p id="clanfacts"></p>
     <p class="note" id="clannote" role="status"></p>
+    <div id="denrow" hidden><button id="denenter" type="button" class="main">Visit the clan house</button><p class="note" id="denwho"></p></div>
     <div id="clanwar" hidden></div>
     <ul id="clanpeople" class="rows"></ul>
     <div id="clanrun" hidden>
@@ -313,9 +315,11 @@
     <label class="field"><span>The admin bar is on for other admins</span><input id="barswitch" type="checkbox"></label>
     <div><h3>Admins</h3><ul id="adminlist" class="rows"></ul><p class="note" id="bossnote" role="status"></p></div>
     <button id="toadmin">Give gifts to players</button>
+    <button id="tonumbers" hidden>Numbers: how many people play</button>
     <div id="eventbox"><h3>Events for everybody</h3><div class="pick" id="eventtime" role="radiogroup" aria-label="For how long"></div><ul id="eventlist" class="rows"></ul><p class="note" id="eventnote" role="status"></p></div>
     <div id="fileonline" class="staffbox" hidden><h3>Android app file</h3><p class="note" id="filenow"></p><div class="go"><button id="fileput" type="button" class="main" hidden>Choose the app file</button><button id="filedown" type="button" hidden>Take it offline</button></div><input id="filepick" type="file" accept=".apk,application/vnd.android.package-archive" aria-label="The app file" hidden><p class="note" id="fileputnote" role="status"></p></div>
     <div class="staffbox"><h3>News board</h3><form id="newsform"><textarea id="newstext" maxlength="240" rows="2" placeholder="Everybody sees this on the first screen" aria-label="Your message"></textarea><div class="go"><div class="pick" id="newsfor" role="radiogroup" aria-label="For how long"></div><button id="newsgo" class="main">Send it</button></div></form><ul id="newsrows" class="rows"></ul><p class="note" id="newsnote" role="status"></p></div>
+    <div class="staffbox"><h3>Ask everybody</h3><form id="askform"><input id="asktext" type="text" maxlength="120" placeholder="Your question, like: Which map next?" aria-label="Your question" autocomplete="off"><div id="askanswers"></div><div class="go"><div class="pick" id="askfor" role="radiogroup" aria-label="For how long"></div><button id="askgo" class="main">Ask it</button></div></form><ul id="askrows" class="rows"></ul><p class="note" id="asknote" role="status"></p></div>
     <div class="staffbox"><h3>Tournaments</h3><ul id="cuprows" class="rows"></ul><p class="note" id="cupnote" role="status"></p><div class="go"><button id="newcup">Start a tournament</button></div></div>
     <div class="staffbox"><h3>Gift codes</h3><ul id="coderows" class="rows"></ul><p class="note" id="codesnote" role="status"></p><div class="go"><button id="newcode">Make a gift code</button></div></div>
     <div class="staffbox"><h3>Reported players</h3><ul id="reportlist" class="rows"></ul><p class="note" id="reportnote" role="status"></p></div>
@@ -328,6 +332,25 @@
       <ul id="banlist" class="rows"></ul><p class="note" id="bannote" role="status"></p></div>
     <p class="note" id="chiefinfo"></p>
     <p class="note">A banned player keeps their progress, in case they are let back in.</p>
+  </section>
+
+  <section id="numbers" class="screen sheet" hidden>
+    <header><h2>Numbers</h2><button class="back">Back</button></header>
+    <p class="note" id="numnote" role="status"></p>
+    <div id="numbody" hidden>
+      <h3>Today</h3>
+      <dl id="numtoday"></dl>
+      <div class="numhead"><h3>People who played, day by day</h3><div class="pick" id="numdays" role="radiogroup" aria-label="How many days"></div></div>
+      <p id="numsay" aria-live="polite"></p>
+      <div id="numchart"><b id="numtop"></b><b id="nummid"></b><div id="numcols" tabindex="0" role="img"></div><span id="numfrom"></span><span id="numto"></span></div>
+      <p class="note" id="numline"></p>
+      <div class="numlists">
+        <div><h3>Most played modes</h3><ul id="nummodes"></ul><button type="button" hidden></button></div>
+        <div><h3>Most played maps</h3><ul id="nummaps"></ul><button type="button" hidden></button></div>
+      </div>
+      <details><summary>All days in a table</summary><table id="numtable"></table></details>
+      <p class="note">These are only counts. The game sends no names, so nobody can see who played what. A person counts once a day for every phone or computer they play on. <span id="numclock"></span></p>
+    </div>
   </section>
 
   <section id="maker" class="screen" hidden>
@@ -605,7 +628,10 @@
 <script src="js/wars.js"></script>
 <script src="js/cups.js"></script>
 <script src="js/players.js"></script>
+<script src="js/clanhouse.js"></script>
 <script src="js/news.js"></script>
+<script src="js/asks.js"></script>
+<script src="js/numbers.js"></script>
 <script src="js/update.js"></script>
 <script src="js/maker.js"></script>
 <script src="js/modes.js"></script>
@@ -629,6 +655,7 @@
 <script src="js/build.js"></script>
 <script src="js/tasks.js"></script>
 <script src="js/behind.js"></script>
+<script src="js/hall.js"></script>
 <script src="js/gadgetshow.js"></script>
 <script src="js/newguns.js"></script>
 <script src="js/appfile.js"></script>

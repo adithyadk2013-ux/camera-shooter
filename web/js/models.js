@@ -463,6 +463,8 @@
       const up = -(f.pitch || 0), cut = f.swipe >= 0 && f.swipe < 0.36 ? f.swipe / 0.36 : -1;
       if (zed) { aL = -1.3 - bend * 0.5 + Math.sin(t * 1.9 + seed) * 0.12; aR = -1.2 - bend * 0.5 + Math.sin(t * 1.6 + seed + 2) * 0.12; fL = -0.3; fR = -0.35; oL = 0.04; oR = -0.04; nod = up - bend * 0.6; look = 0; jaw = 0.35; } else {
       aR = -0.62 - bend + up; fR = -0.92; oR = 0.16; aL = -1.16 - bend + up; fL = -0.42; oL = -0.42; nod = -bend + up; look = 0; jaw = 0; }
+      /* Nothing in your hands, on your way through your own house: the arms swing along. */
+      if (f.easy && !zed) { aL = swing * 0.75 * go + 0.03 + idle * 0.02; aR = -swing * 0.75 * go + 0.03 - idle * 0.02; fL = fR = -0.24 - 0.42 * go; oL = 0.13; oR = -0.13; bend = lerp(0.02 + 0.09 * go, -0.62, low); nod = up * 0.7 - bend * 0.7; if (f.flying) { aL = aR = -0.5; oL = 0.75; oR = -0.75; } }
       /* A blade or claws: up over the shoulder and down. */
       if (cut >= 0) { const u = ease(clamp(cut / 0.35, 0, 1)) * (1 - ease(clamp((cut - 0.35) / 0.3, 0, 1))), d = ease(clamp((cut - 0.35) / 0.3, 0, 1)) * (1 - ease(clamp((cut - 0.7) / 0.3, 0, 1))); aR = lerp(aR, -2.5, u) + (-0.8 - aR) * d; fR = lerp(fR, -0.5, u + d); twist += (u - d) * 0.45; bend += 0.25 * d; if (zed) aL = lerp(aL, -2.1, u) + (-0.9 - aL) * d; }
       /* Won the round: arms up. */
