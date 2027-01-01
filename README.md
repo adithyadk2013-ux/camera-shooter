@@ -29,7 +29,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Your own rules:** pick the gravity, the weapon, the speed, the lives and the size for a match with friends.
 - **Upside-down house:** walk from the floor up the wall and on along the ceiling, or jump high enough and fall up. Shots go straight through the room. How that works is in `web/js/fold.js`.
 - **Time machine:** a map that changes while you play, from dinosaurs to knights to the future, with other enemies' hats, other weather and another look for everything you can hide behind.
-- **Walls you can blow up:** two on every map, and the huts. Look for the cracks and the red arrow, throw a bomb, and run through the hole.
+- **Walls you can blow up:** two on every map, and the huts. Look for the cracks (brick walls have an orange cross too), throw a bomb, and run through the hole.
 - **Traps you can switch on:** two on every map: saw blades, an electric fence, flame jets, ice vents or a big hammer. Shoot the green switch, or walk up to it, and the trap runs for nine seconds. Then it has to rest (`web/js/traps.js`).
 - **Endless tower:** a building without a top. Every floor is harder than the one below, with a twist here and there and a boss on every tenth. You choose an upgrade in the lift.
 - **Treasure robbery:** drill open a safe while the zombies try to stop you, carry the gold to the van and get away before the time runs out. The more you carry, the slower you are. On every map.
