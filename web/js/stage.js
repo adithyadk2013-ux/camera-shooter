@@ -67,11 +67,11 @@
   function zoneWall() {
     const mat = new T.ShaderMaterial({
       transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false,
-      uniforms: { time: { value: 0 }, wide: { value: 1 }, hot: { value: 0 } },
+      uniforms: { time: { value: 0 }, wide: { value: 1 }, hot: { value: 0 }, high: { value: 9 } },
       vertexShader: 'varying vec3 at; varying float far; void main() { at = position; vec4 p = modelViewMatrix * vec4(position, 1.0); far = -p.z; gl_Position = projectionMatrix * p; }',
-      fragmentShader: `varying vec3 at; varying float far; uniform float time, wide, hot;
+      fragmentShader: `varying vec3 at; varying float far; uniform float time, wide, hot, high;
         void main() {
-          float a = atan(at.x, at.z) * wide, y = at.y * 9.0;
+          float a = atan(at.x, at.z) * wide, y = at.y * high;
           vec2 q = vec2(a * 0.9, y * 0.9 - time * 0.5);
           float net = max(smoothstep(0.94, 1.0, abs(sin(q.x * 1.5708 + q.y * 1.5708))), smoothstep(0.94, 1.0, abs(sin(q.x * 1.5708 - q.y * 1.5708))));
           float wave = 0.5 + 0.5 * sin(y * 1.6 - time * 3.0 + sin(a * 0.7) * 1.4), up = 1.0 - smoothstep(0.0, 1.0, at.y);
@@ -132,7 +132,9 @@
       if (!art.wall.parent) this.scene.add(art.wall, art.line);
       const on = game.phase !== 'over' || z.r > 0.2;
       art.wall.visible = on && z.r > 0.15;
-      art.wall.position.set(x, 0, y); art.wall.scale.set(Math.max(0.01, z.r), 9, Math.max(0.01, z.r));
+      /* In the house it goes round the room, and the room is not that high. */
+      const high = this.fold ? 3 : 9; art.wall.material.uniforms.high.value = high;
+      art.wall.position.set(x, 0, y); art.wall.scale.set(Math.max(0.01, z.r), high, Math.max(0.01, z.r));
       art.wall.material.uniforms.time.value = this.t; art.wall.material.uniforms.wide.value = Math.max(1, z.r); art.wall.material.uniforms.hot.value = z.closing ? 1 : 0;
       art.line.visible = on && z.to > 0.3 && game.phase === 'fight';
       art.line.position.set(x, 0.06, y); art.line.scale.set(Math.max(0.01, z.to), 1, Math.max(0.01, z.to));
@@ -143,8 +145,8 @@
       const { me, camera, game } = this, on = me.alive && me.thing && game.mySeat;
       this.thingK = clamp((this.thingK || 0) + (on ? dt / 0.35 : -dt / 0.3), 0, 1);
       if (!this.thingK) return;
-      const c = Math.cos(me.pitch), d = [Math.sin(me.yaw) * c, -Math.sin(me.pitch), Math.cos(me.yaw) * c], from = [me.x, me.y + 1.3, me.z], half = game.half ? game.half + 0.4 : 99;
-      const wall = game.rayWorld(from, d, 3.3);
+      const c = Math.cos(me.pitch), d = [Math.sin(me.yaw) * c, -Math.sin(me.pitch), Math.cos(me.yaw) * c], from = [me.x, me.y + 1.3, me.z], half = game.half && !game.fold ? game.half + 0.4 : 99;
+      const wall = game.roomFor(from, d, 3.3);
       let far = wall ? Math.max(0.5, wall.t - 0.22) : 3.05;
       for (const i of [0, 2]) { const to = from[i] + d[i] * far; if (Math.abs(to) > half && Math.abs(d[i]) > 1e-3) far = Math.max(0.5, Math.min(far, (Math.sign(d[i]) * half - from[i]) / d[i])); }
       this.thingFar = far < (this.thingFar || 0) ? far : lerp(this.thingFar || far, far, 1 - Math.exp(-6 * dt));

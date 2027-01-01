@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '4.3.1';
+  CS.VERSION = '4.4.0';
   /* Whose game this is: a name to show. What the owner may do is decided in the database, not here. */
   CS.OWNER = 'BLOXER';
 
@@ -174,6 +174,9 @@
     { id: 'hearts', name: 'Big heart', tier: 'mythic', price: 16000, time: 5 }, { id: 'thunder', name: 'Thunder', tier: 'mythic', price: 22000, time: 5 },
     /* From version 3.6, for the owner of the game alone: see glow.js. */
     { id: 'glow', name: 'Glow stick dance', tier: 'owner', price: 50000, time: 6 }, { id: 'aura', name: 'Aura farming', tier: 'owner', price: 50000, time: 8 },
+    /* From version 4.4, for two: see duo.js. Everybody has them. First the one who asks, then both halves. */
+    { id: 'five', name: 'High five', time: 7, duo: true }, { id: 'back', name: 'Piggyback ride', time: 7, duo: true }, { id: 'pair', name: 'Dance together', time: 7, duo: true },
+    { id: 'five1', name: 'High five', time: 2.1, half: true }, { id: 'five2', name: 'High five', time: 2.1, half: true }, { id: 'back1', name: 'Piggyback ride', time: 0.01, half: true }, { id: 'back2', name: 'Piggyback ride', time: 0.01, half: true }, { id: 'pair1', name: 'Dance together', time: 9, half: true }, { id: 'pair2', name: 'Dance together', time: 9, half: true },
   ];
   /* Quick signals: no typing, only these. place: it marks the spot you are looking at. */
   CS.SIGNALS = [{ id: 'help', name: 'Help me!' }, { id: 'go', name: 'Go there!', place: true }, { id: 'follow', name: 'Follow me!' }, { id: 'wait', name: 'Wait!' }, { id: 'nice', name: 'Nice one!' }, { id: 'thanks', name: 'Thank you!' }];
@@ -382,10 +385,10 @@
     fern: { boxes: [] },
     /* ----- things that move, on every map -----
        A lift goes up and down all the time: `up` is how far. It has a mast at the back.
-       A hut is a room with a door you open and close, and a flat roof.
+       A hut is a room with a door you open and close, and a flat roof. Its other walls break (breach.js).
        A booster throws you far, the way it points. A zip line runs from here to `to`. */
     lift: { boxes: [[0, 0, 1.9, 1.9, 0.16, 0, 'lift'], [0, -1.14, 0.5, 0.24, 1, 0, 'mast']], moves: true },
-    hut: { boxes: [[0, -1.72, 3.8, 0.16, 2.9, 0], [-1.82, 0, 0.16, 3.28, 2.9, 0], [1.82, 0, 0.16, 3.28, 2.9, 0], [-1.375, 1.72, 1.05, 0.16, 2.9, 0], [1.375, 1.72, 1.05, 0.16, 2.9, 0], [0, 1.72, 1.7, 0.16, 0.6, 2.3], [0, 0, 4.1, 3.9, 0.18, 2.9], [0, 1.72, 1.7, 0.08, 2.3, 0, 'door']], moves: true },
+    hut: { boxes: [[0, -1.72, 3.8, 0.16, 2.9, 0, 'crack'], [-1.82, 0, 0.16, 3.28, 2.9, 0, 'crack'], [1.82, 0, 0.16, 3.28, 2.9, 0, 'crack'], [-1.375, 1.72, 1.05, 0.16, 2.9, 0], [1.375, 1.72, 1.05, 0.16, 2.9, 0], [0, 1.72, 1.7, 0.16, 0.6, 2.3], [0, 0, 4.1, 3.9, 0.18, 2.9], [0, 1.72, 1.7, 0.08, 2.3, 0, 'door']], moves: true },
     booster: { round: 0.78, h: 0.2, fling: 8.6, moves: true },
     zip: { boxes: [], moves: true },
     /* For Hide and seek: small things that stand around everywhere. */
@@ -763,6 +766,7 @@
       else for (const [bx, bz, w, d, h, by, part] of def.boxes) {
         const box = { ...base, x: p.x + (bx * c + bz * s) * k, z: p.z + (-bx * s + bz * c) * k, hw: (w * k) / 2, hd: (d * k) / 2, y0: y + by * k, y1: y + (by + h) * k };
         if (part === 'lift') box.lift = { lo: box.y1, hi: y + (p.up || 3), thick: h * k, go: 'low', t: 0 };
+        if (part === 'crack' && CS.CRACK) box.crack = {};
         if (part === 'mast') { box.y1 = y + (p.up || 3) + 1.1; box.tall = true; }
         if (part === 'door') box.door = { shut: 1, open: false, hold: 0, bash: 0, y0: box.y0, y1: box.y1 };
         list.push(box);
@@ -771,6 +775,12 @@
       /* The two posts of a zip line. */
       if (p.to) for (const [x, py, z] of [[p.x, y, p.z], p.to]) list.push({ ...base, tall: true, x, z, round: 0.09, hw: 0.09, hd: 0.09, y0: 0, y1: py + 0.15, post: true });
     });
+    /* A wall that breaks: what is left of it, both sides and the top, waits at the end of the list until there is a hole. */
+    for (const s of list.slice()) if (s.crack) {
+      const side = s.hd > s.hw, long = side ? s.hd : s.hw, half = (CS.CRACK.wide / 2) * (props[s.prop].size || 1), high = s.y0 + CS.CRACK.high * (props[s.prop].size || 1), part = (long - half) / 2;
+      s.crack = { side, half, mend: 0, bits: [[-half - part, part, s.y0, s.y1], [half + part, part, s.y0, s.y1], [0, half, high, s.y1]].map(([u, h, y0, y1]) => ({ ...s, crack: null, left: true, gone: true, x: s.x + u * (side ? s.s : s.c), z: s.z + u * (side ? s.c : -s.s), hw: side ? s.hw : h, hd: side ? h : s.hd, y0, y1 })) };
+      list.push(...s.crack.bits);
+    }
     list.forEach((s, i) => { s.id = i; });
     return list;
   };

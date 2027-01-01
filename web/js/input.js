@@ -379,16 +379,16 @@
       /* Seen from behind, the middle of the screen is where the camera looks, not your eyes. */
       const old = this.mark, at = view && view.behind ? view.camera.position : { x: me.x, y: me.eye, z: me.z };
       const look = (f) => {
-        const def = CS.ENEMIES[f.kind], dx = f.x - at.x, dz = f.z - at.z, d = Math.hypot(dx, dz), tall = def.height;
+        const def = CS.ENEMIES[f.kind], tall = def.height, bent = game.fold ? CS.fold.seen(at.x, f.x, f.y + (def.flies ? 0 : tall * 0.55)) : null, dx = (bent ? bent[0] : f.x) - at.x, dz = f.z - at.z, d = Math.hypot(dx, dz);
         if (f.dead || f.y < -0.6 || d < 0.7 || d > 45) return null;
         const bear = Math.atan2(-dx, -dz), off = wrap(bear - me.yaw), wide = Math.atan(def.size / d), cone = wide + 0.12 / zoom;
-        const low = Math.atan2(f.y + (def.flies ? -0.25 : tall * 0.3) - at.y, d), high = Math.atan2(f.y + (def.flies ? 0.25 : tall * 0.95) - at.y, d), up = clamp(me.pitch, low, high) - me.pitch;
+        const low = Math.atan2(bent ? bent[1] - 0.25 - at.y : f.y + (def.flies ? -0.25 : tall * 0.3) - at.y, d), high = Math.atan2(bent ? bent[1] + 0.25 - at.y : f.y + (def.flies ? 0.25 : tall * 0.95) - at.y, d), up = clamp(me.pitch, low, high) - me.pitch;
         const near = 1 - Math.abs(off) / cone;
         return near <= 0 || Math.abs(up) > 0.16 / zoom ? null : { f, bear, off, wide, up, near };
       };
       let best = null;
       if (this.aidN % 4 === 0 || !old) {
-        for (const f of game.foes) { const q = CS.veiled(f, 1e9) ? null : look(f); if (q && (!best || q.near > best.near) && game.clear(me.x, me.eye, me.z, f.x, f.y + (CS.ENEMIES[f.kind].flies ? 0 : CS.ENEMIES[f.kind].height * 0.6), f.z)) best = q; }
+        for (const f of game.foes) { const q = CS.veiled(f, 1e9) ? null : look(f); if (q && (!best || q.near > best.near) && game.canSpot([me.x, me.eye, me.z], f.x, f.y + (CS.ENEMIES[f.kind].flies ? 0 : CS.ENEMIES[f.kind].height * 0.6), f.z)) best = q; }
       } else best = look(old.f);
       this.mark = best;
       if (!best) return 0;

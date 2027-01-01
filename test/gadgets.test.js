@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'lands', 'lands2', 'progress', 'rules', 'traps', 'reach', 'gadgets', 'bullets', 'teams', 'last', 'hide', 'lava', 'mix', 'toss', 'giant', 'paint', 'snow', 'own', 'base', 'quest', 'tower', 'heist', 'bus', 'net']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'traps', 'reach', 'gadgets', 'bullets', 'teams', 'last', 'hide', 'lava', 'mix', 'toss', 'giant', 'paint', 'snow', 'own', 'base', 'quest', 'tower', 'heist', 'bus', 'fold', 'breach', 'net']) require(`../web/js/${f}.js`);
 const { room } = require('./room.js');
 const CS = globalThis.CS, { JET: J, RANG: R, DOOR: D, HOLE: H } = CS, MINE = ['jetpack', 'boomerang', 'portal', 'blackhole'], DT = 1 / 60;
 
@@ -29,9 +29,9 @@ test('all four are in the shop, and only there', () => {
   for (const id of ['jetpack', 'portal', 'blackhole']) assert.ok(CS.SLOTS.find((s) => s.slot === 'utility' || s.id === 'utility').picks.includes(id), id);
 });
 test('a save remembers them, and an older game can still read the rest of it', () => {
-  const save = CS.cleanMore ? null : null, more = Object.fromEntries(CS.FRESH.map((k, i) => [k, i + 1])), bought = Object.fromEntries(CS.GOODS.slice(-4).map((q) => [q.id, 1]));
+  const save = CS.cleanMore ? null : null, more = Object.fromEntries(CS.FRESH.map((k, i) => [k, i + 1])), from = CS.GOODS.findIndex((q) => q.id === 'jetpack'), bought = Object.fromEntries(CS.GOODS.slice(from, from + 4).map((q) => [q.id, 1]));
   assert.equal(save, null); assert.equal(Object.keys(bought).join(), 'jetpack,boomerang,portal,blackhole');
-  assert.equal(CS.FRESH.slice(-11).join(), 'boomerang,blackhole,flights,doors,fetched,lever,tommy,dragon,lobber,icegun,zapper'); assert.ok(more.fetched > more.levers);
+  assert.equal(CS.FRESH.slice(CS.FRESH.indexOf('boomerang')).slice(0, 11).join(), 'boomerang,blackhole,flights,doors,fetched,lever,tommy,dragon,lobber,icegun,zapper'); assert.ok(more.fetched > more.levers);
 });
 test('the shop of the day keeps what it has shown until the 6th of January', () => {
   const at = CS.GOODS.findIndex((q) => q.id === 'jetpack'), where = (id) => CS.GOODS.findIndex((q) => q.id === id), seen = new Set();

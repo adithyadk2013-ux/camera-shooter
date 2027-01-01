@@ -15,6 +15,7 @@
   const TRICKS = { rocks: { at: 0.95, takes: 1.7 }, snow: { at: 0.95, takes: 1.8 }, curse: { at: 0.95, takes: 1.9 }, laser: { at: 1.05, till: 2.05, takes: 2.6 }, leap: { at: 0.75, till: 1.6, takes: 2.6, slam: 4.4, dmg: 34 }, quake: { at: 0.95, takes: 1.9, dmg: 24, far: 15, fast: 9 },
     bombs: { at: 0.95, takes: 1.9 }, pies: { at: 0.95, takes: 1.8 }, meteor: { at: 0.9, till: 2.3, takes: 3 }, charge: { at: 1, till: 2.2, takes: 3, fast: 10, dmg: 32, reach: 1.05 }, roll: { at: 0.95, takes: 1.9 },
     yoyo: { at: 1, till: 3.1, takes: 3.7, far: 13, dmg: 24, wide: 0.62, tall: 1.15 }, steam: { at: 1.3, till: 2.7, takes: 3.6, far: 15, wide: 2.3, puff: 0.7, dmg: 22, tall: 1.9 }, potion: { at: 0.95, takes: 1.9 }, kick: { at: 0.95, takes: 1.9 }, gust: { at: 1.1, till: 3.4, takes: 4, far: 15, half: 0.95, push: 7.2, dmg: 5, every: 0.45 },
+    plates: { at: 0.95, till: 1.95, takes: 2.8, every: 0.45 }, clocks: { at: 0.9, till: 3.4, takes: 4, every: 0.5, wait: 1.1, wide: 1.45, tall: 2.2, dmg: 20, far: 24 },
     whirl: { at: 0.9, till: 3, takes: 3.7, far: 11, pull: 4.3, slam: 3.2, dmg: 30 }, flash: { at: 1.5, takes: 2.3, dmg: 14, far: 30 }, books: { at: 0.95, takes: 2 }, spin: { at: 1, till: 4, takes: 4.7, dmg: 16, far: 10, fast: 1.3, arms: 2, high: 0.5 } };
   CS.TRICKS = TRICKS;
   /* How things fly. g: how heavy, hits: it hurts whoever it touches on the way, burst: how close you have to be
@@ -24,7 +25,7 @@
   const FLY = {
     rock: { g: 1, burst: 2.7 }, snow: { g: 1, burst: 2.1 }, spit: { g: 1, hits: 0.42, burst: 1.3, share: 0.6 }, orb: { hits: 0.42 }, plasma: { hits: 0.42 }, laser: { hits: 0.32 },
     bomb: { g: 1, burst: 3.2, low: 0.2 }, pie: { g: 0.7, hits: 0.5, burst: 1.1, share: 0.7 }, meteor: { burst: 2.5 }, gum: { g: 1.1, hits: 0.62, low: 0.42, hop: 0.55 },
-    book: { hits: 0.42, seek: 1.75 }, potion: { g: 1, burst: 1.7, share: 0.8, spill: [1.75, 6] }, ball: { g: 1, hits: 0.6, low: 0.5, hop: 0.72, wall: 0.92, life: 6 },
+    book: { hits: 0.42, seek: 1.75 }, potion: { g: 1, burst: 1.7, share: 0.8, spill: [1.75, 6] }, ball: { g: 1, hits: 0.6, low: 0.5, hop: 0.72, wall: 0.92, life: 6 }, plate: { hits: 0.4 },
   };
   CS.FLY = FLY;
   /* Hot ground: how much it hurts, and how often. */
@@ -119,6 +120,8 @@
 
   /* Is this spot on the floor within `pad` of the shape? */
   CS.covers = covers;
+  /* For a room that is folded: fold.js. hitSide: which way the side looks that was hit last. */
+  Object.assign(CS, { hitSolid, hitBall, hitSide: () => side.slice() });
   function covers(s, x, z, pad) {
     const dx = x - s.x, dz = z - s.z;
     if (s.round) return dx * dx + dz * dz < (s.round + pad) * (s.round + pad);
@@ -145,9 +148,10 @@
       for (const s of solids) {
         /* Lifts and doors move, so the way goes through them. What you built does not count either: they break it. Nor does a bus that drives. */
         if (s.gone || s.y0 > 1.2 || s.lift || s.door || s.built || s.rolls) continue;
-        const r = Math.hypot(s.hw, s.hd) + room, a = this.at(s.x - r), b = this.at(s.x + r), c = this.at(s.z - r), d = this.at(s.z + r);
+        /* Next to a hole in a wall it may be tighter, or nobody finds the way through. */
+        const near = s.left ? room * 0.55 : room, r = Math.hypot(s.hw, s.hd) + near, a = this.at(s.x - r), b = this.at(s.x + r), c = this.at(s.z - r), d = this.at(s.z + r);
         for (let j = Math.max(0, c); j <= Math.min(this.n - 1, d); j++)
-          for (let i = Math.max(0, a); i <= Math.min(this.n - 1, b); i++) if (covers(s, this.mid(i), this.mid(j), room)) this.shut[j * this.n + i] = 1;
+          for (let i = Math.max(0, a); i <= Math.min(this.n - 1, b); i++) if (covers(s, this.mid(i), this.mid(j), near)) this.shut[j * this.n + i] = 1;
       }
     }
     at(v) { return Math.floor((v + this.half) / this.cell); }
@@ -293,6 +297,8 @@
       this.half = map.half;
       this.start = map.start;
       this.burns = map.burns || [];
+      /* A house where you walk on the walls and the ceiling: fold.js. */
+      if (map.fold && CS.foldUp) CS.foldUp(this);
       this.twist = twist;
       this.era = CS.ERA;
       this.play = play;
@@ -327,6 +333,7 @@
       this.mines = [];
       this.fires = [];
       this.spills = [];
+      this.ticks = [];
       this.drops = [];
       this.queue = [];
       this.spawnIn = 0;
@@ -351,6 +358,7 @@
       /* Traps with a switch: traps.js. */
       this.traps = [];
       if (this.layTraps) this.layTraps();
+      if (this.layWalls) this.layWalls();
     }
 
     /* ---------- lifts and doors ----------
@@ -689,6 +697,7 @@
       this.rockets = [];
       this.fires = [];
       this.spills = [];
+      this.ticks = [];
       if (this.clearGadgets) this.clearGadgets();
       this.restoreBarrels();
       const me = this.me, side = me && me.side ? 1 : 0;
@@ -764,7 +773,9 @@
       this.stepMines(dt);
       this.stepFires(dt);
       if (this.traps.length) this.stepTraps(dt);
+      if (this.stepWalls) this.stepWalls(dt);
       if (this.spills.length) this.stepSpills(dt);
+      if (this.ticks.length) this.stepTicks(dt);
       this.stepDrops(dt);
       for (const s of this.solids) if (s.lit && !s.gone && (s.lit.t -= dt) <= 0) this.burst(s, s.lit.credit);
       if (this.foes.some((f) => f.dead)) this.foes = this.foes.filter((f) => !f.dead);
@@ -1070,6 +1081,11 @@
       }
       /* One big ball. In a crowd two, one after each other's side. */
       if (now && kind === 'kick') for (const a of this.survivors.length > 2 ? [-0.22, 0.22] : [0]) this.shootBolt(f, p, 'ball', 12.5, 26, 0.75, a);
+      /* Three fans. Where the first one has a gap, the second one has a plate. */
+      if (kind === 'plates') {
+        if (now) { f.zap = 0; f.shots = 0; }
+        if (f.t >= q.at && f.t < q.till && (f.zap -= dt) <= 0) { f.zap += q.every; const odd = f.shots++ % 2; for (let i = odd ? -1.5 : -2; i <= 2; i++) this.shootBolt(f, p, 'plate', 9.5, 12, 1.5, i * 0.26); }
+      }
       /* The first one right where you are, the others around you. */
       if (kind === 'meteor') {
         if (now) { f.zap = 0; f.shots = 0; }
@@ -1126,6 +1142,7 @@
       if (kind === 'yoyo') { this.yoyo(f, q); return; }
       if (kind === 'steam') { this.steam(f, q); return; }
       if (kind === 'gust') { this.gust(f, q, dt); return; }
+      if (kind === 'clocks') { this.clocks(f, q); return; }
       if (f.fell || f.t < (kind === 'leap' ? q.till : q.at) || f.t > q.takes) return;
       f.fell = true;
       if (kind === 'leap') this.strike(f, { ...def, slam: q.slam, dmg: q.dmg });
@@ -1220,7 +1237,31 @@
       me.tug = { x: (dx / d) * v, z: (dz / d) * v };
       if ((f.bite_ = (f.bite_ || 0) - dt) <= 0) { f.bite_ = q.every; me.hurt(q.dmg, f.x, f.z); }
     }
+    /* He remembers where you were. Every phone does this for its own player: a clock where you just stood, and a moment later it goes off. */
+    clocks(f, q) {
+      const me = this.me;
+      this.once(f, q, 'clocks');
+      if (!me || !me.alive || f.t < q.at || f.t > q.till) return;
+      const n = Math.floor((f.t - q.at) / q.every);
+      if (f.ticked === f.n * 20 + n || Math.hypot(me.x - f.x, me.z - f.z) > q.far) return;
+      f.ticked = f.n * 20 + n;
+      this.ticks.push({ x: me.x, y: me.grounded ? me.y : this.floorAt(me.x, me.z, me.y + 0.2), z: me.z, r: q.wide, t: q.wait, full: q.wait, by: f });
+    }
+    stepTicks(dt) {
+      const me = this.me, q = TRICKS.clocks;
+      for (const c of this.ticks) {
+        c.t -= dt;
+        if (c.t > 0) continue;
+        this.emit('tock', { x: c.x, y: c.y, z: c.z, r: c.r });
+        if (me && me.alive && Math.hypot(me.x - c.x, me.z - c.z) < c.r && me.y - c.y < q.tall && me.y - c.y > -1.2) me.hurt(q.dmg, c.x, c.z);
+      }
+      if (this.ticks.length) this.ticks = this.ticks.filter((c) => c.t > 0);
+    }
     /* What was in a bottle stays on the ground for a while: everybody's phone knows where, from the same bottle. */
+    /* Can somebody with their eyes at o see this spot, and how far can a camera go from there? In the house with its walls and ceiling
+       (fold.js) that is something else than on flat ground. */
+    canSpot(o, x, y, z) { return this.clear(o[0], o[1], o[2], x, y, z); }
+    roomFor(o, d, range) { return this.rayWorld(o, d, range); }
     spill(x, z, y, r, time) { const up = this.floorAt(x, z, y + 0.2); if (this.spills.length > 8) this.spills.shift(); this.spills.push({ x, y: up, z, r, t: time, full: time, tick: 0.35 }); this.emit('spill', { x, y: up, z, r }); }
     stepSpills(dt) {
       const me = this.me;

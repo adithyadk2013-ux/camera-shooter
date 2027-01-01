@@ -4,11 +4,11 @@
 (function () {
   const CS = (globalThis.CS = globalThis.CS || {}), { clamp, lerp } = CS;
   const EVERY = 0.05, KEEP = 9, BEFORE = 2.6, AFTER = 1.5, LONGEST = 5.6, CHAIN = 2.6;
-  const LISTS = ['nades', 'rockets', 'bolts', 'rings', 'mines', 'fires', 'drops', 'spills', 'rangs', 'holes', 'portals'];
+  const LISTS = ['nades', 'rockets', 'bolts', 'rings', 'mines', 'fires', 'drops', 'spills', 'rangs', 'holes', 'portals', 'ticks'];
   /* What moves smoothly between two pictures of the tape. */
   const SMOOTH = ['x', 'y', 'z', 'up', 'pace', 'speed', 'pitch', 'low', 'spin', 'r', 'age', 'life', 'fuse', 't', 'pan', 'tip'];
   /* What happened, as far as you can see or hear it. */
-  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'giantup', 'thawed', 'yoyo', 'steam', 'gust', 'spill', 'trapon', 'trapoff', 'trapready', 'trapstroke',
+  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'breach', 'walled', 'giantup', 'thawed', 'yoyo', 'steam', 'gust', 'spill', 'tock', 'flipped', 'hole', 'trapon', 'trapoff', 'trapready', 'trapstroke',
     'rang', 'rangclack', 'hole', 'portal', 'ported', 'whoosh', 'doorgone']);
   const ease = (k) => k * k * (3 - 2 * k), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -213,12 +213,12 @@
       const fy = (foe.kind === 'drone' ? foe.y : foe.up || 0) + (CS.ENEMIES[clip.foe.kind] || { height: 1.8 }).height * 0.7;
       if (t < clip.at && t >= c.next && off > 1.5) {
         c.next = t + 0.25;
-        const free = (n) => { const o = [you.x + Math.sin(c.aim) * 2.6 + Math.cos(c.aim) * 0.85 * n, you.y + 1.9, you.z + Math.cos(c.aim) * 2.6 - Math.sin(c.aim) * 0.85 * n], d = [foe.x - o[0], fy - o[1], foe.z - o[2]], l = Math.hypot(...d) || 1, hit = this.game.rayWorld(o, d.map((q) => q / l), l - 0.4); return !(hit && hit.solid); };
+        const free = (n) => { const o = [you.x + Math.sin(c.aim) * 2.6 + Math.cos(c.aim) * 0.85 * n, you.y + 1.9, you.z + Math.cos(c.aim) * 2.6 - Math.sin(c.aim) * 0.85 * n], d = [foe.x - o[0], fy - o[1], foe.z - o[2]], l = Math.hypot(...d) || 1, hit = this.game.roomFor(o, d.map((q) => q / l), l - 0.4); return !(hit && hit.solid); };
         if (!free(c.want) && free(-c.want)) { c.want = -c.want; if (round > 0.6) c.side = c.want; }
       }
       c.side = lerp(c.side, c.want, soft(4));
       const way = c.aim + 2.15 * round * c.want + 0.12 * Math.max(0, t - clip.at), s = Math.sin(way), k = Math.cos(way), side = 0.85 * clamp(wide / 1.5, 0.45, 1) * c.side * (1 - round), back = lerp(2.9, 2.5, round), hy = c.y + 1.5 - low;
-      const d = [s * back + k * side, lerp(0.42, 0.1, round), k * back - s * side], len = Math.hypot(...d), u = d.map((q) => q / len), wall = this.game.rayWorld([c.x, hy, c.z], u, len + 0.3), half = this.real.half ? this.real.half + 0.4 : 99;
+      const d = [s * back + k * side, lerp(0.42, 0.1, round), k * back - s * side], len = Math.hypot(...d), u = d.map((q) => q / len), wall = this.game.roomFor([c.x, hy, c.z], u, len + 0.3), half = this.real.half && !this.game.fold ? this.real.half + 0.4 : 99;
       let far = wall && wall.solid ? Math.max(0.7, wall.t - 0.3) : len;
       for (const [p, q] of [[c.x, u[0]], [c.z, u[2]]]) if (Math.abs(p + q * far) > half && Math.abs(q) > 1e-3) far = Math.max(0.7, Math.min(far, (Math.sign(q) * half - p) / q));
       c.far = far < c.far ? far : lerp(c.far, far, soft(4));
@@ -239,7 +239,7 @@
     /* A new match: a new tape. Not on the range, not while a map is tried out, and not with your real room behind it. */
     newTape() {
       const { game, me, opt, view } = this;
-      this.tape = opt.mode === 'range' || opt.testing || view.world.real ? null : new CS.Tape(game, me, () => ({ look: this.view.myLook, hat: this.view.hat, pack: this.view.pack, mark: (this.marks || {})[me.gun.id] || 0 }));
+      this.tape = opt.mode === 'range' || opt.testing || view.world.real ? null : new CS.Tape(game, me, () => ({ look: this.view.myLook, hat: this.view.hat, pack: this.view.pack, charm: this.view.charm, step: this.view.stepOn, mark: (this.marks || {})[me.gun.id] || 0 }));
       this.clip = null;
     },
     tapeStep(dt) { const { tape } = this; if (!tape || tape.closed) return; tape.mood = this.view.world.mood; tape.step(dt); },
@@ -259,6 +259,7 @@
       view.zoom = 1; view.rush = view.stage = view.watchK = view.fall = 0;
       view.game = view.staged = reel.game;
       for (const s of game.solids) if (s.blast && clip.marks.some((m) => m.type === 'barrel' && m.d.solid === s)) view.world.barrel(s.prop, true);
+      view.world.cracks(game, (s) => s.gone && !clip.marks.some((m) => m.type === 'breach' && m.d.solid === s));
       if (clip.mood && clip.mood !== view.world.mood) view.world.setMood(clip.mood, true);
       this.hud.tips = []; $('pain').style.opacity = 0;
       document.body.classList.add('replaying');
@@ -297,6 +298,7 @@
       view.game = view.staged = reel.real;
       if (game !== reel.real) return;
       for (const s of game.solids) if (s.blast) view.world.barrel(s.prop, !s.gone);
+      view.world.cracks(game);
       if (this.reelMood && this.reelMood !== view.world.mood) view.world.setMood(this.reelMood, true);
     },
   });

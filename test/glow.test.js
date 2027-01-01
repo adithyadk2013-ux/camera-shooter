@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'lands', 'lands2', 'progress', 'rules', 'gifts', 'wars', 'mp4']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'gifts', 'wars', 'mp4']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, DAY = 864e5, back = (p) => CS.tidySave(JSON.parse(JSON.stringify(CS.packSave(CS.tidySave(p)))));
 
 /* ---------- the rarest things ---------- */

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 require('../web/js/data.js');
 require('../web/js/lands.js');
 require('../web/js/lands2.js');
+require('../web/js/lands3.js');
 require('../web/js/progress.js');
 require('../web/js/rules.js');
 require('../web/js/teams.js');
@@ -15,6 +16,8 @@ require('../web/js/plans.js');
 require('../web/js/controls.js');
 globalThis.window = globalThis;
 require('../web/js/gifts.js');
+require('../web/js/fold.js');
+require('../web/js/breach.js');
 const CS = globalThis.CS;
 
 const LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' }, DT = 1 / 60, STILL = { x: 0, y: 0 };
@@ -109,7 +112,8 @@ test('every map has something of each kind, and it is the last thing on the list
   for (const w of CS.PLACES) {
     const kinds = CS.MAPS[w].props.map((q) => q.kind), first = kinds.findIndex((k) => CS.PROPS[k].moves);
     for (const k of ['hut', 'lift', 'zip', 'booster']) assert.ok(kinds.includes(k), w + ' ' + k);
-    assert.ok(kinds.slice(first).every((k) => CS.PROPS[k].moves), w);
+    /* Only the walls you can blow up came after that, so the numbers of everything before them stayed the same. */
+    assert.ok(kinds.slice(first).every((k, i, all) => CS.PROPS[k].moves || (k === 'weakwall' && all.slice(i).every((q) => q === 'weakwall'))), w);
   }
 });
 test('you can ride every lift onto a roof and take every zip line', () => {
@@ -211,7 +215,7 @@ const rich = (more = {}) => CS.tidySave({ best: { wave: 9, score: 900 }, total: 
 test('four offers a day: the same for everybody, cheaper, and each thing comes round', () => {
   const day = CS.today(), seen = new Set();
   assert.deepEqual(CS.salesOf(day), CS.salesOf(day));
-  for (let d = day; d < day + 140; d++) {
+  for (let d = day; d < day + 260; d++) {
     const s = CS.salesOf(d);
     assert.equal(s.length, 4); assert.equal(new Set(s.map((q) => q.id)).size, 4);
     for (const q of s) { const g = CS.good(q.id), o = CS.offerOf(g, d); seen.add(q.id); assert.ok(o.open && o.cut >= 1 && o.price < g.price && o.price > g.price * 0.45 && Number.isInteger(o.price), q.id); }
@@ -278,7 +282,7 @@ test('an emote ends by itself, and when you walk, shoot, jump or get hurt', () =
 test('emotes cost more the rarer they are, and each one is in the shop', () => {
   const order = Object.keys(CS.TIERS), of = (t) => CS.EMOTES.filter((e) => e.tier === t).map((e) => e.price);
   for (let i = 1; i < order.length; i++) assert.ok(Math.min(...of(order[i])) > Math.max(...of(order[i - 1])), order[i]);
-  for (const e of CS.EMOTES) { assert.ok(e.time >= 1.5); if (e.price) { const g = CS.good('e-' + e.id); assert.equal(g.price, e.price); assert.equal(g.tier, e.tier); } }
+  for (const e of CS.EMOTES) { assert.ok(e.time >= 1.5 || /^back[12]$/.test(e.id), e.id); if (e.price) { const g = CS.good('e-' + e.id); assert.equal(g.price, e.price); assert.equal(g.tier, e.tier); } }
   assert.deepEqual(CS.emotesOf([]).map((e) => e.id), ['wave', 'clap']);
   assert.ok(CS.emotesOf(['e-bow']).some((e) => e.id === 'bow'));
 });

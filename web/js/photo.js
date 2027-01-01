@@ -205,7 +205,7 @@
       if (near) { p.at = [(you.x * 1.3 + near.x * 0.7) / 2, (you.y || 0) + 1.15, (you.z * 1.3 + near.z * 0.7) / 2]; p.yaw = Math.atan2(near.x - you.x, near.z - you.z) - 1.25; p.far = fit(Math.hypot(near.x - you.x, near.z - you.z) + 2, 2.8); } else { p.at = [you.x, (you.y || 0) + 1.2, you.z]; p.yaw = you.yaw + Math.PI + 0.55; p.far = fit(2, 2.6); }
       p.tip = 0.12;
       /* Something in the way? Then from another side. */
-      const free = (eye, f) => { const d = [f.x - eye[0], (f.y || 0) + 1.2 - eye[1], f.z - eye[2]], l = Math.hypot(...d) || 1, hit = game.rayWorld(eye, d.map((v) => v / l), l - 0.3); return hit && hit.solid ? 0 : 1; };
+      const free = (eye, f) => { const d = [f.x - eye[0], (f.y || 0) + 1.2 - eye[1], f.z - eye[2]], l = Math.hypot(...d) || 1, hit = game.roomFor(eye, d.map((v) => v / l), l - 0.3); return hit && hit.solid ? 0 : 1; };
       const good = () => { const r = this.photoRoom(), c = Math.cos(p.tip), eye = [p.at[0] + Math.sin(p.yaw) * c * r, p.at[1] + Math.sin(p.tip) * r, p.at[2] + Math.cos(p.yaw) * c * r]; return Math.min(1, r / p.far) + free(eye, you) + (near ? free(eye, near) : 0); };
       const all = near ? 3 : 2, from = p.yaw; let best = good(), yaw = from;
       for (let i = 1; i < 14 && best < all - 0.05; i++) { p.yaw = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42; const v = good(); if (v > best + 0.05) { best = v; yaw = p.yaw; } }
@@ -214,7 +214,7 @@
     },
     /* How far the camera can go back from what it looks at. */
     photoRoom() {
-      const { photo: p } = this, c = Math.cos(p.tip), u = [Math.sin(p.yaw) * c, Math.sin(p.tip), Math.cos(p.yaw) * c], wall = p.reel.game.rayWorld(p.at, u, p.far + 0.3), half = this.game.half ? this.game.half + 1.5 : 99;
+      const { photo: p } = this, c = Math.cos(p.tip), u = [Math.sin(p.yaw) * c, Math.sin(p.tip), Math.cos(p.yaw) * c], wall = p.reel.game.roomFor(p.at, u, p.far + 0.3), half = this.game.half && !this.game.fold ? this.game.half + 1.5 : 99;
       let far = wall && wall.solid ? Math.max(0.3, wall.t - 0.25) : p.far;
       if (u[1] < 0) far = Math.min(far, Math.max(0.3, (p.at[1] - 0.18) / -u[1]));
       for (const i of [0, 2]) if (Math.abs(p.at[i] + u[i] * far) > half && Math.abs(u[i]) > 1e-3) far = clamp((Math.sign(u[i]) * half - p.at[i]) / u[i], 0.3, far);
@@ -351,7 +351,7 @@
       tap('shotcopy', async () => { $('shotnote').textContent = (await CS.device.copy(app.photoWords)) ? 'Copied. Paste it under the picture.' : 'That did not work.'; });
     },
     /* As you stood there, not in the picture at all, or an emote: your own, and for a photo the plain ones as well. */
-    poses() { const own = CS.owned(this.app.set); return [['', 'As it was'], ['hide', 'Without you'], ...CS.EMOTES.filter((e) => { const g = CS.GOODS.find((q) => q.emote === e.id); return !g || e.tier === 'common' || own.includes(g.id); }).map((e) => [e.id, e.name])]; },
+    poses() { const own = CS.owned(this.app.set); return [['', 'As it was'], ['hide', 'Without you'], ...CS.EMOTES.filter((e) => { if (e.duo || e.half) return false; const g = CS.GOODS.find((q) => q.emote === e.id); return !g || e.tier === 'common' || own.includes(g.id); }).map((e) => [e.id, e.name])]; },
     photoPage() {
       const { photo: p } = this.app, s = $('phototime'), long = p.clip.to - p.clip.from;
       this.at = 'photo';

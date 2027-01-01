@@ -5,7 +5,7 @@
    Whatever arrives from other people is checked here before the game uses it.                     */
 (function () {
   const CS = window.CS, { clamp, damp, wrap } = CS;
-  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice', 'snow', 'rock', 'paint', 'hole', 'shell'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit', 'bomb', 'pie', 'meteor', 'gum', 'book', 'potion', 'ball'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
+  const STATES = ['rise', 'move', 'attack', 'throw', 'roar', 'stun', 'charge'], PHASES = ['rest', 'fight', 'over'], DROPS = ['health', 'ammo', 'utility', 'rocket'], THROWN = [undefined, 'fire', 'ice', 'snow', 'rock', 'paint', 'hole', 'shell'], BOLTS = ['plasma', 'rock', 'snow', 'orb', 'laser', 'spit', 'bomb', 'pie', 'meteor', 'gum', 'book', 'potion', 'ball', 'plate'], LOOKS = 14, PARTS = ['body', 'head', 'eye', 'core', 'legs', 'arm', 'rotor', 'blast'];
   /* Which version of the game somebody has, as far as it matters to others: 27 knows the enemies and the modes of version 2.7. */
   const ERA = CS.ERA, STAND_IN = { spitter: ['zombie', 27], riot: ['zombie', 27], leaper: ['runner', 27], exploder: ['runner', 28], ghost: ['zombie', 28], medic: ['zombie', 28], splitter: ['zombie', 28], mini: ['runner', 28] };
   const stand = (kind, era) => (STAND_IN[kind] && era < STAND_IN[kind][1] ? STAND_IN[kind][0] : kind);
@@ -162,10 +162,12 @@
       if (type === 'hook' && me && d.on && d.by === me.id) this.say(KEEP, 'c', cm(d.at[0]), cm(d.at[1]), cm(d.at[2]));
       /* Emotes and quick signals travel as a number: there is nothing to read in them but what is in our own lists. */
       if (type === 'emote' && me && d.by === me.id) this.say(KEEP, 'e', CS.EMOTES.findIndex((q) => q.id === d.id));
+      if (type === 'botduo') this.say(KEEP, 'o', d.seat.n, d.n);
       if (type === 'flair' && me && d.by === me.id) this.say(KEEP, 'v', CS.WINS.indexOf(d.id), cm(d.x), cm(d.y), cm(d.z));
       if (type === 'signal' && me && d.by === me.id) this.say(KEEP, 'y', CS.SIGNALS.findIndex((q) => q.id === d.id), ...(d.at ? [cm(d.at[0]), cm(d.at[1])] : []));
       /* Somebody switched a trap on. */
       if (type === 'trapon' && d.mine) this.say(KEEP, 'i', d.n);
+      if (type === 'breach' && d.tell) { this.say(KEEP, 'x', d.solid.id); this.burstAt.set(d.solid.id, this.time); }
       if (type === 'barrel' && d.mine) { this.say(KEEP, 'x', d.solid.id); this.burstAt.set(d.solid.id, this.time); }
       if (type === 'take' && d.mine) { this.say(KEEP, 't', d.drop.id); this.took.set(d.drop.id, this.time); }
       if (type === 'bolt' && d.fresh && this.game.host) { const b = d.bolt; this.say(KEEP, 'b', b.kind === 'rock' || b.kind === 'snow' ? 1 : 0, cm(b.x), cm(b.y), cm(b.z), cm(b.vx), cm(b.vy), cm(b.vz), b.dmg, ...(BOLTS.indexOf(b.kind) > 1 ? [BOLTS.indexOf(b.kind)] : [])); }
@@ -177,6 +179,10 @@
       const s = { v: 2, x: ERA, n: app.name, k: plain, ...(app.set.look >= LOOKS ? { b: app.set.look } : {}), j: this.born, s: this.mode || 'menu' };
       if (app.set.hat) s.ht = CS.hatNo(app.set.hat);
       if (app.set.pack) s.pk = CS.packNo(app.set.pack);
+      if (app.set.charm) s.hc = CS.charmNo(app.set.charm);
+      if (app.set.step) s.fs = CS.stepNo(app.set.step);
+      /* On somebody's back, or with somebody on yours. */
+      if (me && me.ride) s.rd = me.ride.role;
       /* Which map: `o` is its place in CS.PLACES, left out for the first one. A duel uses the map
          the answer names, so someone whose app only knows the first map is never sent elsewhere. */
       const o = (world) => { const n = CS.PLACES.indexOf(world); return n > 0 ? { o: n } : CS.isMade && CS.isMade(world) ? { o: world } : {}; };
@@ -227,7 +233,7 @@
       s.q = 1;
       let mask = 0, bit = 0;
       for (const q of game.solids) if (q.blast) { if (!q.gone) mask |= 1 << bit; bit++; }
-      s.w = [game.wave, PHASES.indexOf(game.phase), Math.round(game.clock * 10), game.left, mask, game.level, ...(game.play ? [Math.round(game.raced * 10), game.beaten ? 1 : 0] : [])];
+      s.w = [game.wave, PHASES.indexOf(game.phase), Math.round(game.clock * 10), game.left, mask | (game.holesNow ? game.holesNow() : 0), game.level, ...(game.play ? [Math.round(game.raced * 10), game.beaten ? 1 : 0] : [])];
       if (game.quest) s.qz = game.quest.pack();
       s.f = game.foes.filter((f) => !f.dead).slice(0, 30).map((f) => { const a = [f.id, CS.ENEMY_IDS.indexOf(stand(f.kind, game.era)), cm(f.x), cm(f.z), Math.round(wrap(f.yaw) * 100), Math.ceil(f.hp), f.max, STATES.indexOf(f.state), cm(f.t), f.n, f.look]; if (f.fly) a.push(cm(f.fly)); else if (f.up > 0.02) a.push(cm(f.up)); return a; });
       if (game.drops.length) s.d = game.drops.slice(0, 12).map((d) => [d.id, DROPS.indexOf(d.type), cm(d.x), cm(d.z), Math.round(Math.min(d.life, 25))]);
@@ -291,7 +297,7 @@
         p.look = int(s.k && typeof s.k === 'object' ? s.u : s.k, 0, LOOKS - 1);
         /* Newer jackets have a place of their own, because an older app would not know what to draw. */
         if (Number.isInteger(s.b) && s.b > CS.TEAM.zed && s.b < CS.JACKETS.length && s.b !== CS.TEAM.troll) p.look = s.b;
-        p.hat = CS.hatAt(s.ht); p.pack = CS.packAt(s.pk);
+        p.hat = CS.hatAt(s.ht); p.pack = CS.packAt(s.pk); p.charm = CS.charmAt(s.hc); p.step = CS.stepAt(s.fs);
         if (was !== s.s + p.name + ((s.w || [])[0] || 0)) changed = true;
         this.hear(p, s);
       }
@@ -320,7 +326,7 @@
       if (known) p.weapon = known;
       p.mark = known ? int(hw[1], 0, CS.MASTERY.length - 1) : 0;
       const seat = this.mode === 'team' && this.game.seats.find((q) => q.who === p.id);
-      for (const q of seat ? [seat.f, seat.body] : [p.body, this.mode === 'duel' && this.foe]) if (q) { q.holds = p.weapon; q.mark = p.mark; }
+      for (const q of seat ? [seat.f, seat.body] : [p.body, this.mode === 'duel' && this.foe]) if (q) { q.holds = p.weapon; q.mark = p.mark; q.charm = p.charm; q.step = p.step; q.ride = int(s.rd, 0, 2); }
       p.jet = int(s.jt, 0, 2);
       if (this.mode === 'coop' && this.game.copyPortals) { const at = []; for (const q of list(s.po, 2)) if (Array.isArray(q) && (q[0] === 0 || q[0] === 1)) at[q[0]] = { x: num(q[1] / 100, -half, half), y: num(q[2] / 100, 0, 14), z: num(q[3] / 100, -half, half), yaw: num(q[4] / 100, -7, 7) }; this.game.copyPortals(p.id, at); }
       p.thing = s.t === undefined ? undefined : int(s.t, 0, CS.HIDES.length - 1);
@@ -433,6 +439,8 @@
           if (q) game.emit('emote', { by: p.id, id: q.id, who });
           break;
         }
+        /* A computer player of the host joins in with somebody. */
+        case 'o': if (team && !game.host && !this.gaze && p === this.host(this.mode, this.gid)) game.botDuo(game.seats[int(a[0], 0, 7)], int(a[1], 0, 99)); break;
         case 'y': {
           const q = CS.SIGNALS[int(a[0], 0, 99)], half = game.half || 60;
           /* Only your own side hears them, and not too often. */
@@ -452,7 +460,7 @@
           break;
         }
         case 'j': view.sound.play('hop', { x: at.x, z: at.z, vol: 0.5 }); break;
-        case 'x': { const s = game.solids[int(a[0], 0, 999)]; if (s && s.blast && !s.gone) { this.burstAt.set(s.id, this.time); game.burst(s, null, team && mine && mine.side !== game.side ? p.id : null); } break; }
+        case 'x': { const s = game.solids[int(a[0], 0, 999)]; if (s && s.crack && !s.gone) { this.burstAt.set(s.id, this.time); game.breach(s); } if (s && s.blast && !s.gone) { this.burstAt.set(s.id, this.time); game.burst(s, null, team && mine && mine.side !== game.side ? p.id : null); } break; }
         case 't': { const d = game.drops.find((q) => q.id === a[0]); this.took.set(a[0], this.time); if (d) { d.life = 0; game.emit('take', { drop: d, mine: false }); } break; }
         case 'b': if (!game.host && game.bolts.length < 40) game.addBolt({ id: 'n' + e[0], kind: BOLTS[a[8] ? int(a[8], 0, BOLTS.length - 1) : a[0] ? 1 : 0], x: a[1] / 100, y: a[2] / 100, z: a[3] / 100, vx: clamp(a[4] / 100, -30, 30), vy: clamp(a[5] / 100, -30, 30), vz: clamp(a[6] / 100, -30, 30), dmg: clamp(a[7], 1, 60) }, false); break;
         default:
@@ -578,6 +586,7 @@
         if (!there && !q.gone && this.time - this.began < 2) { q.gone = true; back = true; game.emit('barrel', { solid: q, mine: false }); }
       }
       if (back) game.grid.rebuild(game.solids);
+      if (game.holesAre) game.holesAre(mask, (q) => this.time - (this.burstAt.get(q.id) || -9) > 3);
     }
 
     /* A guest copies the base. */

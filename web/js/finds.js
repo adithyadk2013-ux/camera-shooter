@@ -28,7 +28,9 @@
       game.on((type, d) => {
         if (this.find !== f || f.is !== 'hidden' || !this.me) return;
         const { me } = this, c = [f.x, f.y, f.z], sees = (a, b, e) => game.clear(a, b, e, ...c);
-        if (type === 'shot' && d.by === me.id && d.lines.some((l) => CS.passes(d.ray.o, l.end, c)) && sees(...d.ray.o)) this.unhide();
+        /* In the house a shot goes straight through the room, so there everything is worked out as the one who shoots sees it. */
+        const as = (p) => (game.fold ? [...CS.fold.seen(d.ray.o[0], p[0], p[1]), p[2]] : p);
+        if (type === 'shot' && d.by === me.id && d.lines.some((l) => CS.passes(d.ray.o, as(l.end), as(c))) && game.canSpot(d.ray.o, ...c)) this.unhide();
         else if (type === 'blast' && Math.hypot(d.x - f.x, d.y - f.y, d.z - f.z) < Math.min(2.2, d.radius * 0.7) && sees(d.x, Math.max(0.35, d.y + 0.2), d.z)) this.unhide();
         else if (type === 'slash' && d.by === me.id) { const dx = f.x - me.x, dz = f.z - me.z; if (Math.hypot(dx, dz) < 1.9 && Math.abs(f.y - me.eye) < 2 && Math.abs(CS.wrap(Math.atan2(-dx, -dz) - me.yaw)) < 0.8) this.unhide(); }
       });
@@ -69,7 +71,7 @@
       f.t += dt;
       if (f.is === 'hidden') {
         /* It glints when you are close and can see it, and tinkles now and then. */
-        if ((f.look = (f.look || 0) - dt) < 0) { f.look = 0.2; const d = Math.hypot(f.x - me.x, f.y - me.eye, f.z - me.z); f.seen = me.alive && d < 10 && game.clear(me.x, me.eye, me.z, f.x, f.y, f.z) ? d : 0; }
+        if ((f.look = (f.look || 0) - dt) < 0) { f.look = 0.2; const q = game.fold ? CS.fold.seen(me.x, f.x, f.y) : [f.x, f.y], d = Math.hypot(q[0] - me.x, q[1] - me.eye, f.z - me.z); f.seen = me.alive && d < 10 && game.canSpot([me.x, me.eye, me.z], f.x, f.y, f.z) ? d : 0; }
         const beat = f.t % 2.6;
         if (f.seen) { const k = Math.max(0, 1 - Math.abs(beat - 0.3) * 4); if (k) view.fx.glow(f.x + 0.06, f.y + 0.12, f.z, 0.3 + k * 0.5, [2.2, 1.6, 0.6], k * 0.9); if (f.seen < 6 && beat < dt) this.sound.play('twinkle', { vol: 0.16, rate: 1.7 }); }
         return;

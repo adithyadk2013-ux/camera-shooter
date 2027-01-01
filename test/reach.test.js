@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'lands', 'lands2', 'progress', 'rules', 'reach', 'teams']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'reach', 'teams', 'fold', 'breach']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS;
 
 function solo({ world = 'camera', loadout = { primary: 'rifle', utility: 'hook' }, spot, bare = false } = {}) {
@@ -56,7 +56,7 @@ function tries(world) {
       const x = r.x + Math.sin(a) * far, z = r.z + Math.cos(a) * far;
       if (Math.abs(x) > 15 || Math.abs(z) > 15 || !g.grid.open(x, z)) continue;
       Object.assign(me, { x, z, y: 0, eye: 1.45, zip: null, kitCool: 0 });
-      const yaw = Math.atan2(x - r.x, z - r.z), pitch = Math.atan2(r.y1 - 0.12 - 1.45, far - 0.4), spot = me.hookSpot(look(me, yaw, pitch));
+      const yaw = Math.atan2(x - r.x, z - r.z), pitch = Math.atan2(r.y1 - 0.12 - 1.45, far - 0.4), ray = look(me, yaw, pitch), spot = me.hookSpot(g.fold ? g.along(ray) : ray);
       if (spot) out.push({ x, z, yaw, pitch, spot, r });
     }
   }

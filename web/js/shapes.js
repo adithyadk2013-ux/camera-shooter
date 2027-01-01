@@ -136,6 +136,8 @@
           { float far = smoothstep(17.0, 24.0, max(abs(vRest.x), abs(vRest.z))), sn = smoothstep(0.33 - 0.3 * far, 0.6 - 0.3 * far, dw.g * 0.75 + dt.r * 0.32 + 0.1) * (1.0 - clamp(dot(surfLight, vec3(5.0)), 0.0, 1.0)) * step(max(abs(vRest.x), abs(vRest.z)), DRY);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.76, 0.86) * (0.8 + 0.32 * dt.r) * mix(0.62, 1.0, vColor.r), sn * 0.94);
           surfMetal *= 1.0 - sn; surfRough = mix(surfRough, 0.95, sn); slope *= 1.0 - 0.5 * sn; }`;
+  const ERA = `
+          { float off = length(vRest.xz - vec2(-0.5, -5.9)) - uWave.z + (dw.g - 0.5) * 1.6; if (abs((off < 0.0 ? uWave.y : uWave.x) - uEra) > 0.5) discard; float rim = 1.0 - smoothstep(0.0, 1.5, abs(off)); surfLight += vec3(2.4, 1.35, 0.4) * rim * rim * uWave.w; }`;
   /* For the slowest phones: one look at the pattern instead of three, no small dents, and a simpler way to catch the light. */
   const QUICK = `
           vec4 detail(float k) {
@@ -143,10 +145,13 @@
             bumps = vec3(0.0);
             return texture2D(uDetail, w.y > w.x && w.y > w.z ? q.xz + 0.31 : w.x > w.z ? q.zy : q.xy + 0.67);
           }`;
-  CS.surface = function ({ scale = 1.6, rim = 0, bump = 1, material = {}, ground = '', snow = false } = {}) {
+  CS.surface = function ({ scale = 1.6, rim = 0, bump = 1, material = {}, ground = '', snow = false, era, wave } = {}) {
     const quick = CS.quick && !material.envMap;
     const m = quick ? new T.MeshLambertMaterial({ vertexColors: true, ...material }) : new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...material });
-    const own = { uFlash: { value: 0 }, uGone: { value: 0 }, uRim: { value: new T.Color(rim) }, uScale: { value: scale }, uBump: { value: bump }, uGlow: { value: 1 }, uIce: { value: 0 }, uMark: { value: 0 }, uSweep: { value: 0 } };
+    const own = { uFlash: { value: 0 }, uGone: { value: 0 }, uRim: { value: new T.Color(rim) }, uScale: { value: scale }, uBump: { value: bump }, uGlow: { value: 1 }, uIce: { value: 0 }, uMark: { value: 0 }, uSweep: { value: 0 } }, timed = era !== undefined;
+    /* The time machine: a ring runs out from the middle, and only what belongs to the time on your side of it is there. */
+    if (wave) own.uWave = wave;
+    if (timed) own.uEra = { value: era };
     m.userData.own = own;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared, own);
@@ -169,6 +174,7 @@
           uniform sampler2D uDetail;
           uniform float uTime, uWet, uLamp, uFlash, uGone, uScale, uBump, uGlow, uIce, uMark, uSweep;
           uniform vec3 uRim;
+          ${wave ? 'uniform vec4 uWave;' : ''}${timed ? 'uniform float uEra;' : ''}
           varying vec4 vSurf;
           varying vec3 vRest;
           varying vec3 vRestN;
@@ -194,6 +200,7 @@
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.075, 0.032, 0.017), vec3(0.2, 0.088, 0.04), dt.r * 0.8 + dw.g * 0.3), rust);
           surfMetal *= 1.0 - rust;
           surfRough = mix(surfRough, 0.95, rust) + (dt.g - 0.5) * 0.24;
+          ${timed ? ERA : ''}
           if (uGone > 0.0) {
             float ash = dw.r * 0.35 + dt.g * 0.4 + dt.r * 0.25 - uGone;
             if (ash < 0.0) discard;
@@ -228,7 +235,7 @@
           }
           #include <opaque_fragment>`);
     };
-    const key = (quick ? 'quick' : 'surface') + (snow ? ' snow ' : '') + ground;
+    const key = (quick ? 'quick' : 'surface') + (snow ? ' snow ' : '') + (timed ? ' timed ' : '') + (wave ? ' wave ' : '') + ground;
     m.customProgramCacheKey = () => key;
     return m;
   };

@@ -72,7 +72,7 @@
       const { view, set } = this;
       if (!view) return;
       this.stale = false;
-      view.arms.dispose(); view.arms = new CS.Arms(set.look, set.paint, this.parts, set.edge); view.look = set.look; view.hat = set.hat; view.pack = set.pack;
+      view.arms.dispose(); view.arms = new CS.Arms(set.look, set.paint, this.parts, set.edge); view.look = set.look; view.hat = set.hat; view.pack = set.pack; view.charm = set.charm; view.stepOn = set.step; view.arms.charmOn(set.charm);
       this.knowAll();
     }
 
@@ -147,7 +147,7 @@
       const level = this.startPace();
       if (this.view) this.view.dispose();
       this.view = new CS.View({ renderer: this.renderer, kind, game: new CS.Game({ world: kind }), quality: level, sound: this.sound, hud: this.hud, wear: this.set.look, paint: this.set.paint, parts: this.parts, edge: this.set.edge });
-      this.view.look = this.set.look; this.view.hat = this.set.hat; this.view.pack = this.set.pack;
+      this.view.look = this.set.look; this.view.hat = this.set.hat; this.view.pack = this.set.pack; this.view.charm = this.set.charm; this.view.stepOn = this.set.step; this.view.arms.charmOn(this.set.charm);
       this.showBehind();
       this.knowAll();
       document.body.classList.toggle('dark', CS.feastDark(CS.season) || ['neon', 'moon', 'deep', 'orbit', 'hospital'].includes(CS.baseOf(kind)));
@@ -538,7 +538,7 @@
       if (name === 'record') { this.recSwitch(); return ''; }
       if (!this.playing || !me) return '';
       /* Down: every tap or shot shows you somebody else. */
-      if (name === 'emote') { this.wheel(!this.wheelOn); return ''; }
+      if (name === 'emote') { if (!this.duoAct()) this.wheel(!this.wheelOn); return ''; }
       if (name === 'behind') { this.turnView(); return ''; }
       if (this.vault) return this.actVault(name);
       if (this.denAct(name)) return '';
@@ -1015,6 +1015,7 @@
         if (this.vault) this.vaultStep(dt);
         this.findStep(dt);
         this.trapHint();
+        this.duoHint(dt);
         if (!waits) this.tapeStep(dt);
       }
       if (this.reel) { this.reelStep(dt); return; }

@@ -9,9 +9,9 @@
   /* ================= seen from above ================= */
 
   const GROUND = { arena: '#8b8d78', station: '#dde5ec', desert: '#d6b781', neon: '#2b2e3c', moon: '#8f9196', jungle: '#66803f' }, TREES = ['tree', 'palm', 'pine', 'cactus', 'bigtree'];
-  const INK = { crate: '#a8743a', board: '#5d4b40', ledge: '#8a7563', ramp: '#d2a24a', deck: '#9fb0b8', hut: '#7a4a34', bus: '#cf9e2c', car: '#8d3d2a', van: '#e2ded0', barrier: '#b9b6aa', sandbags: '#b79a63', barrel: '#d2392a', tyres: '#1f2022', booster: '#f08a24', lift: '#5c6d78', wall: '#8a4f3c', pillar: '#c0ad8c', rock: '#77756f', streetlight: '#25a7e0', torch: '#f08a24', well: '#8a7d66', stall: '#c0392b', vending: '#b33a6b', snowbank: '#f7fbff', rover: '#d9dcdf', tank: '#c4cacf' };
+  const INK = { crate: '#a8743a', board: '#5d4b40', weakwall: '#c4662e', ledge: '#8a7563', ramp: '#d2a24a', deck: '#9fb0b8', hut: '#7a4a34', bus: '#cf9e2c', car: '#8d3d2a', van: '#e2ded0', barrier: '#b9b6aa', sandbags: '#b79a63', barrel: '#d2392a', tyres: '#1f2022', booster: '#f08a24', lift: '#5c6d78', wall: '#8a4f3c', pillar: '#c0ad8c', rock: '#77756f', streetlight: '#25a7e0', torch: '#f08a24', well: '#8a7d66', stall: '#c0392b', vending: '#b33a6b', snowbank: '#f7fbff', rover: '#d9dcdf', tank: '#c4cacf' };
   const inkOf = (p) => (p.kind === 'container' ? (p.color === 'blue' ? '#3b6488' : '#8c4a2d') : TREES.includes(p.kind) ? '#3f6b34' : INK[p.kind] || '#777');
-  const shapeOf = (q) => CS.makeSolids([CS.planProp(q)]).filter((s) => !s.post);
+  const shapeOf = (q) => CS.makeSolids([CS.planProp(q)]).filter((s) => !s.post && !s.left);
   /* g: where to draw, at(x, z) gives the place on it, k: how long one metre is. */
   const drawThing = (g, q, at, k, dark) => {
     const p = CS.planProp(q), ink = inkOf(p), b = CS.BLOCKS[q.n], a = q.turn * PLAN.step * (Math.PI / 180);

@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 require('../web/js/data.js');
 require('../web/js/lands.js');
 require('../web/js/lands2.js');
+require('../web/js/lands3.js');
 require('../web/js/progress.js');
 require('../web/js/rules.js');
 require('../web/js/bullets.js');
@@ -11,6 +12,7 @@ require('../web/js/teams.js');
 require('../web/js/last.js');
 require('../web/js/hide.js');
 require('../web/js/controls.js');
+require('../web/js/fold.js');
 const CS = globalThis.CS;
 
 const LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };

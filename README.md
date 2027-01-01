@@ -1,6 +1,6 @@
 # Camera Shooter
 
-A first-person wave shooter with twenty maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base, a jungle temple, a pirate ship, a theme park at night, a volcano, a haunted castle, a candy land, an underwater base, a shopping mall, a school, a space station, a giant bedroom, a moving train, a haunted hospital, a football stadium and sky islands. You can also play in your own room through the camera.
+A first-person wave shooter with twenty-two maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base, a jungle temple, a pirate ship, a theme park at night, a volcano, a haunted castle, a candy land, an underwater base, a shopping mall, a school, a space station, a giant bedroom, a moving train, a haunted hospital, a football stadium, sky islands, a house where you walk on the walls and the ceiling, and a time machine. You can also play in your own room through the camera.
 It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 | Folder | What is in it |
@@ -27,6 +27,9 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Paint battle:** two teams shoot paint at the floor. You are fast on your own colour, and after two minutes the team with more colour wins.
 - **Snowball fight:** no guns, only snowballs. One hit makes you a snowman, and a friend can free you.
 - **Your own rules:** pick the gravity, the weapon, the speed, the lives and the size for a match with friends.
+- **Upside-down house:** walk from the floor up the wall and on along the ceiling, or jump high enough and fall up. Shots go straight through the room. How that works is in `web/js/fold.js`.
+- **Time machine:** a map that changes while you play, from dinosaurs to knights to the future, with other enemies' hats, other weather and another look for everything you can hide behind.
+- **Walls you can blow up:** two on every map, and the huts. Look for the cracks and the red arrow, throw a bomb, and run through the hole.
 - **Traps you can switch on:** two on every map: saw blades, an electric fence, flame jets, ice vents or a big hammer. Shoot the green switch, or walk up to it, and the trap runs for nine seconds. Then it has to rest (`web/js/traps.js`).
 - **Endless tower:** a building without a top. Every floor is harder than the one below, with a twist here and there and a boss on every tenth. You choose an upgrade in the lift.
 - **Treasure robbery:** drill open a safe while the zombies try to stop you, carry the gold to the van and get away before the time runs out. The more you carry, the slower you are. On every map.
@@ -47,6 +50,8 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **My look:** a page where you turn your character around and try things on before you buy them: 11 full outfits from a banana to a walking present, 16 backpacks from a school bag to dragon wings, jackets and hats.
 - **See yourself while you play:** the little person at the top on phones, V on a computer, or a switch in Settings. Your hands wear the outfit too, and in team battles everybody keeps their own, with a blue or red ring at their feet (`web/js/behind.js`).
 - **Hats and blade paint:** 38 hats from a baseball cap to a little UFO, and 15 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
+- **Gun charms and footprints:** a tiny skull, a duck or a star that swings from your gun, and fire, flowers, ice or a rainbow where you have walked. Friends see them too.
+- **Emotes for two:** a high five, a piggyback ride or a dance together. One of you asks, the other one comes close and taps the smile. In team battles the computer players join in.
 - **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
 - **Seven holidays:** Valentine's Day, Holi, Easter, Diwali, Halloween, Christmas and New Year. Each comes by itself on its own days (`web/js/days.js`) and changes every map: the sky, lights, snow, balloons or bats, hats for the zombies and its own tune. There is a present, things in the shop that are only there on those days, and ten hidden things to find on every map in a wave game. Super admins can start each one on any day or stop it.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.

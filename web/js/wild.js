@@ -36,7 +36,7 @@
 
   /* ================= the lava ================= */
 
-  function lavaSea(half) {
+  function lavaSea(half, map) {
     const mat = new T.MeshBasicMaterial({ color: '#ffffff' });
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, shared);
@@ -56,7 +56,7 @@
         }`);
     };
     mat.customProgramCacheKey = () => 'lavasea';
-    const size = half * 2 + 60, mesh = new T.Mesh(new T.PlaneGeometry(size, size).rotateX(-Math.PI / 2), mat);
+    const size = half * 2 + 60, mesh = new T.Mesh(CS.floorSheet(map, size), mat);
     mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = -1;
     return mesh;
   }
@@ -75,7 +75,7 @@
     },
     clearThings() { clearThings.call(this); if (this.sea) { this.scene.remove(this.sea); this.sea.geometry.dispose(); this.sea.material.dispose(); this.sea = null; } this.murk = 0; this.sound.lava(0); },
     stageLava(dt) {
-      const { game, fx } = this, now = game.lavaNow(), sea = this.sea || (this.sea = lavaSea(game.half)), y = game.phase === 'over' ? this.seaAt || 0 : now.y;
+      const { game, fx } = this, now = game.lavaNow(), sea = this.sea || (this.sea = lavaSea(game.half, game.world)), y = game.phase === 'over' ? this.seaAt || 0 : now.y;
       if (!sea.parent) this.scene.add(sea);
       this.seaAt = y;
       sea.visible = y > 0.02;

@@ -106,12 +106,13 @@
     ship: ['#7a1f1f', '#4fe0c8', '#8a7256'], park: ['#6a2a9a', '#ff7ad9', '#8f8398'], volcano: ['#7a1a08', '#ff5a1e', '#67605e'], castle: ['#4a1f6b', '#a06bff', '#7b7f8c'], candy: ['#d13a7c', '#ff9ad0', '#c9a7a0'],
     deep: ['#0f5f73', '#3df0ff', '#7f9492'], mall: ['#b8322c', '#ffd23c', '#a69f95'], school: ['#1f5a3a', '#ffe066', '#a06a52'], orbit: ['#26327a', '#7f8cff', '#8b93a3'],
     bedroom: ['#7a3fb0', '#ffe07a', '#a4b4c4'], train: ['#7a2a24', '#ffb04a', '#8a7a68'], hospital: ['#1f6a5a', '#7affb0', '#9aa8a2'], stadium: ['#1f4fa0', '#ffffff', '#9aa09a'], islands: ['#5a3f9a', '#7affe8', '#c2b8a6'],
+    house: ['#1f5f58', '#ffe08a', '#b49a8a'], times: ['#7a4a1a', '#ffc24a', '#8f8a7a'],
   };
   CS.vaultGlow = (map) => (STYLE[map] || STYLE.arena)[1];
   const X = 4.6, BACK = -6.7, FRONT = 5.9, WALL = 2.65, TOP = 4.35, CHEST = -3.75, STAND = -5.45, RIBS = [5.6, 2.7, -0.2, -3.1, -6];
   const roof = (u) => [Math.sin(u) * (X + 0.02), WALL + Math.cos(u) * (TOP - WALL)];
-  /* Where the shelves are: eight on the left, the rest on the right. */
-  const SHELVES = [-1, 1].flatMap((side) => RIBS.slice(0, 4).flatMap((z) => [0.68, -0.68].map((d) => [side, z - 1.45 + d])));
+  /* Where the shelves are: twelve on the left, the rest on the right. */
+  const SHELVES = [-1, 1].flatMap((side) => RIBS.slice(0, 4).flatMap((z) => [0.88, 0, -0.88].map((d) => [side, z - 1.45 + d])));
   const HEAPS = [[-3.55, -5.6, 0.95, 0.62], [3.55, -5.6, 0.95, 0.66], [-2.15, -5.9, 0.6, 0.36], [2.2, -5.95, 0.62, 0.38], [-3.95, -0.25, 0.42, 0.22], [3.95, -0.25, 0.42, 0.24]];
   /* How high the floor is: two steps up to the chest. */
   const ground = (x, z) => (z < -2.95 && Math.abs(x) < 2.15 ? 0.3 : z < -2.55 && Math.abs(x) < 2.55 ? 0.15 : 0);
@@ -232,8 +233,8 @@
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(at[0] + (a * w * cos) / 2, at[1] + (b * h) / 2, at[2] - (a * w * sin) / 2); u.push((x + 170 + a * 168) / W, 1 - (y + 64 - b * 63) / H); }
       t.push(n, n + 1, n + 2, n, n + 2, n + 3);
     };
-    ids.slice(0, SHELVES.length).forEach((id, i) => { const [s, z] = SHELVES[i], on = found.includes(id); sign(i, on ? CS.MAPS[id].name : '?', on ? '#ffd978' : '#8f8a80', [s * (X - 0.012), 1.62 + (on ? 0.12 : -0.2), z], -s * (Math.PI / 2), 0.94, 0.35); });
-    sign(18, CS.BOSSES[map].name, '#4a2c08', [0, 0.665, STAND + 0.563], 0, 0.86, 0.32);
+    ids.slice(0, SHELVES.length).forEach((id, i) => { const [s, z] = SHELVES[i], on = found.includes(id); sign(i, on ? CS.MAPS[id].name : '?', on ? '#ffd978' : '#8f8a80', [s * (X - 0.012), 1.62 + (on ? 0.12 : -0.2), z], -s * (Math.PI / 2), 0.84, 0.31); });
+    sign(23, CS.BOSSES[map].name, '#4a2c08', [0, 0.665, STAND + 0.563], 0, 0.86, 0.32);
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); geo.setIndex(t);
     const map2 = new T.CanvasTexture(c); map2.colorSpace = T.SRGBColorSpace; map2.anisotropy = 4;
     return new T.Mesh(geo, new T.MeshBasicMaterial({ map: map2, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));

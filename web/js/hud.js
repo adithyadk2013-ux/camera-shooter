@@ -46,7 +46,7 @@
     /* Who got whom, in team battles. */
     feed(by, who) { this.fed.push({ by, who, t: 0 }); if (this.fed.length > 4) this.fed.shift(); }
     /* A quick signal: over the head of whoever sent it, and where they pointed. */
-    call(c) { this.calls = this.calls.filter((q) => q.by !== c.by); this.calls.push({ ...c, t: 0 }); if (!c.mine) this.tip(`${c.name}: ${c.text}`, 3); }
+    call(c) { this.calls = this.calls.filter((q) => q.by !== c.by); this.calls.push({ ...c, t: 0 }); if (!c.mine && !c.quiet) this.tip(`${c.name}: ${c.text}`, 3); }
     calling(s, dt, cx, cy, u) {
       const { game, view } = s;
       this.calls = this.calls.filter((c) => (c.t += dt) < (c.at ? 7 : 4));
@@ -187,7 +187,7 @@
         const p = view.place(f.x, f.y + def.height * (rival && game.sizeOf ? game.sizeOf(f) : 1) + 0.28, f.z);
         if (!p) continue;
         if (rival && s.watch && view.watchK > 0 && (s.watch.id === f.id || game.mode !== 'team')) continue;
-        if (rival && !game.clear(view.eye.x, view.eye.y, view.eye.z, f.x, f.y + 1.5, f.z)) continue;
+        if (rival && !game.canSpot([view.eye.x, view.eye.y, view.eye.z], f.x, f.y + 1.5, f.z)) continue;
         const d = Math.hypot(f.x - view.eye.x, f.z - view.eye.z), wide = clamp((210 * view.zoom) / d, 26, 84) * u, a = rival ? 1 : clamp((2.6 - since) * 2, 0, 1);
         if (since < 2.6 || rival) this.health(p.x, p.y, wide, f.hp / f.max, a, false);
         if (f.kind === 'dummy') { if (Math.abs(p.x - cx) < 46 * u) this.write(Math.round(d) + ' m', p.x, p.y - 8 * u, 13 * u, 700, '#fff'); continue; }

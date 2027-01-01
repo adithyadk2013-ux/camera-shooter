@@ -492,6 +492,7 @@
           continue;
         }
         if (b.kind === 'potion') { const m = this.thing(b, 'potion'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 7; m.rotation.z += dt * 3; this.glow(b.x, b.y, b.z, 1.1, [0.3, 1.5, 0.2], 0.7); if (Math.random() < 0.8) this.lit.add({ x: b.x, y: b.y, z: b.z, vx: rand(-0.3, 0.3), vy: rand(-0.3, 0.4), vz: rand(-0.3, 0.3), life: 0.5, size: 0.1, r: 0.5, g: 1.8, b: 0.3, a: 0.7 }); this.landing(b, CS.FLY.potion.spill[0], game); continue; }
+        if (b.kind === 'plate') { const m = this.thing(b, 'plate'); m.position.set(b.x, b.y, b.z); m.rotation.order = 'ZXY'; m.rotation.set(0.16, this.time * 16 + b.id, 0.1); this.glow(b.x, b.y, b.z, 0.8, [0.3, 0.7, 1.2], 0.35); continue; }
         if (b.kind === 'ball') { const m = this.thing(b, 'football'), v = Math.hypot(b.vx, b.vz); m.position.set(b.x, b.y, b.z); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(b.vx, b.vz); m.rotation.x += (v / 0.5) * dt; if (v > 5 && Math.random() < 0.5) this.puff(b.x, b.y - 0.3, b.z, [0, 0.3, 0], 1, [0.9, 0.9, 0.86], 0.2, 0.2); continue; }
         if (b.kind === 'pie') { const m = this.thing(b, 'pie'); m.position.set(b.x, b.y, b.z); m.rotation.x += dt * 5; m.rotation.y += dt * 7; continue; }
         if (b.kind === 'meteor') {

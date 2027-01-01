@@ -134,7 +134,7 @@
     }`;
 
   /* land: for places where the ground outside is somewhere else altogether, such as down in the sea. */
-  function groundMesh(solids, code, level, land) {
+  function groundMesh(solids, code, level, land, wave) {
     const k = new CS.Sculpt(), axis = [], half = 22, step = 0.8;
     for (let v = -half; v <= half + 0.01; v += step) axis.push(v);
     const out = [25, 29, 34, 41, 50, 62, 80, 110, 150];
@@ -159,7 +159,7 @@
         return { dim: shade };
       },
     });
-    const mesh = new T.Mesh(k.geometry(), CS.surface({ scale: 0.55, bump: 1, ground: code }));
+    const mesh = new T.Mesh(k.geometry(), CS.surface({ scale: 0.55, bump: 1, ground: code, wave }));
     mesh.receiveShadow = true;
     return mesh;
   }
@@ -569,7 +569,9 @@
 
     buildArena(game, solids) {
       const r = CS.random(2024), far = new CS.Sculpt(), half = game.half, q = this.quality, { look, map } = this;
-      this.group.add((this.ground = groundMesh(solids, look.ground(map, q), look.level, look.land)));
+      const code = look.ground(map, q);
+      if (look.wave) this.wave = { value: new T.Vector4(0, 0, 999, 0) };
+      this.group.add((this.ground = look.shell ? look.shell(this, solids, code) : groundMesh(solids, code, look.level, look.land, this.wave)));
       this.group.add((this.sky = skyMesh(this.fog.color, this.top, look.space)));
       if (look.edge) look.edge(far, half, r); else this.group.add(fence(far, half, r, look.gaps(map)));
       look.outside(this, far, r);
@@ -712,6 +714,7 @@
       if (CS.season && !this.real) name = CS.feastMood(this.moods, CS.season, this.base) || name;
       if (this.mood === name) return;
       this.mood = name;
+      if (this.turned && this.turned !== name) this.haste = this.turned = 0;
       const m = this.moods[name], old = this.env;
       this.env = this.reflect(m);
       this.scene.environment = this.env.texture;
@@ -728,7 +731,7 @@
       const old = this.stuff, dirt = this.ground.material, lamp = old.userData.own.uGlow.value;
       this.stuff = CS.surface({ scale: 0.9, bump: this.look.bump || 1, snow: on }); this.stuff.userData.own.uGlow.value = lamp;
       this.group.traverse((o) => { if (o.material === old) o.material = this.stuff; });
-      this.ground.material = CS.surface({ scale: 0.55, bump: 1, ground: this.look.ground(this.map, this.quality) + (on ? CS.SNOWED.replace('DRY', this.look.dry || '999.0') : '') });
+      this.ground.material = CS.surface({ scale: 0.55, bump: 1, ground: this.look.ground(this.map, this.quality) + (on ? CS.SNOWED.replace('DRY', this.look.dry || '999.0') : ''), wave: this.wave });
       dirt.dispose(); this.old = old;
       this.soil = on ? [0.5, 0.55, 0.63] : this.look.soil; this.steps = on ? ['snow1', 'snow2'] : this.look.steps;
     }
@@ -749,12 +752,14 @@
       this.room.tint.setRGB(lerp(1, r / l, 0.45), lerp(1, g / l, 0.45), lerp(1, b / l, 0.45));
     }
 
+    /* Which hat an enemy wears here. Only the time machine has any. */
+    eraHat() { return ''; }
     barrel(prop, there) { const m = this.barrels.get(prop); if (m) m.visible = there; }
 
     update(dt, camera, eye) {
       this.time += dt;
       shared.uTime.value = this.time % 3600;
-      if (this.blend < 1) { this.blend = Math.min(1, this.blend + dt / 7); this.apply(this.blend * this.blend * (3 - 2 * this.blend)); }
+      if (this.blend < 1) { this.blend = Math.min(1, this.blend + dt / (this.haste || 7)); this.apply(this.blend * this.blend * (3 - 2 * this.blend)); }
       const n = this.now, dir = shared.fogEye.value;
       camera.getWorldDirection(dir);
 

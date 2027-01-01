@@ -35,7 +35,7 @@
           }` });
       const mesh = new T.Mesh(g, m); mesh.frustumCulled = false;
       this.scene = new T.Scene(); this.scene.add(mesh); this.stamps = mesh; this.camera = new T.Camera();
-      this.mesh = new T.Mesh(new T.PlaneGeometry(wide, wide).rotateX(-Math.PI / 2), this.look(quick, size));
+      this.mesh = new T.Mesh(CS.floorSheet(game.world, wide), this.look(quick, size));
       this.mesh.position.y = 0.014; this.mesh.renderOrder = 2; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
       /* Whatever is on the floor already. */
       for (let c = 0; c < f.own.length; c++) if (f.own[c]) this.add(((c % f.n) + 0.5) * f.cell - f.half, (Math.floor(c / f.n) + 0.5) * f.cell - f.half, f.cell * 1.02, f.own[c] - 1, true);

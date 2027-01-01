@@ -15,7 +15,7 @@
   const goods = (kind) => CS.GOODS.filter((g) => g.kind === kind && !g.owner && !isGun(g.id)).map((g) => g.id);
   const KINDS = [
     ['bundle', 'Bundles', []], ['gun', 'Guns', slot(['primary', 'secondary'])], ['blade', 'Blades', slot(['melee'])], ['gadget', 'Gadgets', slot(['utility'])],
-    ['part', 'Upgrades', CS.TUNED.map((id) => 'u-' + id)], ['emote', 'Emotes', goods('emote')], ['win', 'Win effects', goods('win')], ['jacket', 'Jackets', goods('jacket')], ['suit', 'Outfits', goods('suit')], ['hat', 'Hats', goods('hat')], ['pack', 'Backpacks', goods('pack')], ['owner', 'Rarest', []], ['paint', 'Paint', goods('paint')], ['edge', 'Blade paint', goods('edge')], ['gear', 'Gear', goods('gear')], ['coins', 'Coins', []],
+    ['part', 'Upgrades', CS.TUNED.map((id) => 'u-' + id)], ['emote', 'Emotes', goods('emote')], ['win', 'Win effects', goods('win')], ['jacket', 'Jackets', goods('jacket')], ['suit', 'Outfits', goods('suit')], ['hat', 'Hats', goods('hat')], ['pack', 'Backpacks', goods('pack')], ['charm', 'Charms', goods('charm')], ['step', 'Footprints', goods('step')], ['owner', 'Rarest', []], ['paint', 'Paint', goods('paint')], ['edge', 'Blade paint', goods('edge')], ['gear', 'Gear', goods('gear')], ['coins', 'Coins', []],
   ];
   const GUNS = slot(['primary', 'secondary', 'melee', 'utility']), ALL = KINDS.flatMap((k) => k[2]), ANY = [...ALL, ...CS.CROWN], rarest = (id) => CS.CROWN.includes(id), called = (key) => (key === CS.OWNER.toLowerCase() ? CS.OWNER : key);
   KINDS.find(([k]) => k === 'owner')[2] = CS.CROWN;
@@ -29,7 +29,7 @@
     { name: 'Golden pack', things: ['gold', 'u-gold', 'p-gold', 'j-gold'], coins: 5000 },
     { name: 'Everything', things: ALL, coins: 0 },
   ];
-  CS.giftName = (id) => (id.startsWith('u-') ? `${CS.WEAPONS[id.slice(2)].name} upgrades` : CS.good(id) && !isGun(id) ? CS.good(id).name + ({ paint: ' paint', emote: ' emote', win: ' win effect', edge: ' blade paint', suit: ' outfit', pack: ' backpack' }[CS.good(id).kind] || '') : CS.WEAPONS[id].name);
+  CS.giftName = (id) => (id.startsWith('u-') ? `${CS.WEAPONS[id.slice(2)].name} upgrades` : CS.good(id) && !isGun(id) ? CS.good(id).name + ({ paint: ' paint', emote: ' emote', win: ' win effect', edge: ' blade paint', suit: ' outfit', pack: ' backpack', charm: ' charm', step: ' footprints' }[CS.good(id).kind] || '') : CS.WEAPONS[id].name);
   /* In the database gear has a g- before its name, so that nothing but a gun looks like one. Coins have a number of their own. */
   const keyOf = (id) => (CS.good(id) && CS.good(id).kind === 'gear' ? 'g-' + id : id);
   const idOf = (key) => { const id = key.startsWith('g-') ? key.slice(2) : key; return ANY.includes(id) && keyOf(id) === key ? id : ''; };

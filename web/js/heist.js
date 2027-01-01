@@ -52,6 +52,13 @@
     safe = safe || { x: start.x, z: start.z - 3, rot: 0 };
     /* As far away as you can walk. */
     const door = { x: safe.x + Math.sin(safe.rot) * 2, z: safe.z + Math.cos(safe.rot) * 2 }, way = grid.flood(door.x, door.z, new Uint16Array(n * n));
+    /* On the newest maps you never get out with your nose against a rock, and in the house always on the floor. The older ones stay as they were. */
+    const sees = (x, z) => {
+      if (!(CS.MAPS[game.world] || {}).fresh) return true;
+      if (on(way, x, z) === FAR || Math.max(Math.abs(x), Math.abs(z)) > half - 1 || (game.fold && Math.abs(x) > CS.FOLD.floor - 1.1)) return false;
+      const a = Math.atan2(safe.x - x, safe.z - z);
+      return [-0.4, 0, 0.4].every((q) => { const w = CS.Game.prototype.rayWorld.call(game, [x, 1.3, z], [Math.sin(a + q), 0, Math.cos(a + q)], 4); return !w || w.t > 2.6; });
+    };
     let top = -1e9;
     for (const free of [1.1, 0.7, 0.35, 0, -0.3]) for (let x = -half + 1.4; x <= half - 1.4; x += 0.5) for (let z = -half + 1.4; z <= half - 1.4; z += 0.5) {
       const far = on(way, x, z);
@@ -60,7 +67,7 @@
         const rot = (q * Math.PI) / 4, fx = Math.sin(rot), fz = Math.cos(rot), behind = on(way, x - fx * 3.4, z - fz * 3.4);
         /* The back doors look to where you come from, and the nose to the way out. More room is better, but further away is better still. */
         const score = Math.min(far, 440) / 20 + free * 3 + (behind < far ? 2.5 : behind === FAR ? -9 : 0) - Math.max(0, half - Math.max(Math.abs(x), Math.abs(z)) - 3) * 0.12 - (q % 2 ? 0.8 : 0);
-        if (score > top && room(grid, moving, x, z, 1.05, 2.5, rot, free)) { top = score; van = { x, z, rot }; }
+        if (score > top && room(grid, moving, x, z, 1.05, 2.5, rot, free) && sees(x - fx * 3.4, z - fz * 3.4)) { top = score; van = { x, z, rot }; }
       }
     }
     return { safe, van: van || { x: start.x, z: start.z + 3, rot: 0 } };

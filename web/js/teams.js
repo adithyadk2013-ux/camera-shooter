@@ -35,6 +35,9 @@
     /* Some of the bots wear a hat. */
     hats: ['h-cap', '', 'h-cowboy', 'h-ears', '', 'h-beanie', 'h-party', 'h-duck'],
     packs: ['', 'k-guitar', '', 'k-school', 'k-teddy', '', '', 'k-shell'],
+    /* And what hangs from their guns, and what they leave behind. */
+    charms: ['d-duck', '', 'd-skull', '', 'd-star', '', 'd-donut', ''],
+    steps: ['', 't-paws', '', '', '', 't-paint', '', 't-flowers'],
     /* Your side always looks blue to you and the others red. */
     ours: 4, theirs: 6, zed: 14, troll: 32,
     /* When everybody fights for themselves, everybody has a jacket of their own. */
@@ -46,7 +49,7 @@
   /* The open ground nearest to some point, all of it within reach of the middle. */
   const finder = (game) => {
     const { grid } = game, n = grid.n, mid = grid.flood(0, 0, new Uint16Array(n * n)), taken = [];
-    return (x, z, apart, room) => {
+    return (x, z, apart, room, good = null) => {
       let best = null, low = 1e9;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const c = j * n + i;
@@ -55,7 +58,7 @@
         if (d >= low || Math.max(Math.abs(px), Math.abs(pz)) > game.half - 1.1 || taken.some((t) => Math.hypot(t.x - px, t.z - pz) < apart)) continue;
         let clear = true;
         for (let q = -room; q <= room && clear; q++) for (let p = -room; p <= room; p++) if (!grid.inside(i + p, j + q) || grid.shut[c + p + q * n]) { clear = false; break; }
-        if (clear) { low = d; best = { x: px, z: pz }; }
+        if (clear && (!good || good(px, pz))) { low = d; best = { x: px, z: pz }; }
       }
       const spot = best || { x, z };
       taken.push(spot);
@@ -64,10 +67,12 @@
   };
   /* Where each side starts and where its flag stands: near both ends of the map. */
   CS.teamSpots = function (game) {
-    const free = finder(game);
+    const free = finder(game), { fresh } = CS.MAPS[game.world] || {};
     return [1, -1].map((s) => {
       const yaw = s > 0 ? 0 : Math.PI, flag = free(0, s * 12.4, 2, 2);
-      return { flag, yaw, start: [[-2.6, 13.8], [2.6, 13.8], [0.2, 14.8], ...(game.size > 3 && !game.party ? [[-5.2, 14.4]] : [])].map(([x, z]) => ({ ...free(x * s, z * s, 1.5, 1), yaw })) };
+      /* On the newest maps nobody starts on a lift or right in front of a wall. The older ones keep the places everybody knows. */
+      const sees = fresh ? (x, z) => { if (game.floorAt(x, z, 1) > 0.05 || (game.fold && Math.abs(x) > game.fold.floor - 0.3)) return false; return [-0.34, 0, 0.34].every((a) => { const w = CS.Game.prototype.rayWorld.call(game, [x, 1.2, z], [Math.sin(a), 0, -s * Math.cos(a)], 4); return !w || w.t > 3; }); } : null;
+      return { flag, yaw, start: [[-2.6, 13.8], [2.6, 13.8], [0.2, 14.8], ...(game.size > 3 && !game.party ? [[-5.2, 14.4]] : [])].map(([x, z]) => ({ ...free(x * s, z * s, 1.5, 1, sees), yaw })) };
     });
   };
 
@@ -219,7 +224,7 @@
       return f;
     },
     /* Friends are drawn as players. */
-    mirror(s) { const { f, body: b } = s; if (b) Object.assign(b, { x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, pitch: f.pitch || 0, hp: Math.max(0, f.hp), maxHp: f.max, alive: !f.dead, low: f.low || 0, guard: f.guard, name: s.name, hat: s.hat, pack: s.pack, thing: f.thing, rot: f.rot, big: f.big }); },
+    mirror(s) { const { f, body: b } = s; if (b) Object.assign(b, { x: f.x, y: f.up, z: f.z, yaw: f.yaw + Math.PI, pitch: f.pitch || 0, hp: Math.max(0, f.hp), maxHp: f.max, alive: !f.dead, low: f.low || 0, guard: f.guard, name: s.name, hat: s.hat, pack: s.pack, thing: f.thing, rot: f.rot, big: f.big, act: f.act }); },
     /* What another phone says about somebody. q: { x, y, z, yaw (as a fighter), pitch, hp, max, alive, low, guard } */
     show(s, q) {
       if (!q.alive) { if (s.f && !s.f.dead) this.kill(s.f, { told: true }); return; }

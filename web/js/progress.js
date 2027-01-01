@@ -74,7 +74,9 @@
        things that the boomerang brought you. */
     'boomerang', 'blackhole', 'flights', 'doors', 'fetched',
     /* and what you beat with the six new guns. */
-    'lever', 'tommy', 'dragon', 'lobber', 'icegun', 'zapper'];
+    'lever', 'tommy', 'dragon', 'lobber', 'icegun', 'zapper',
+    /* 4.4: two more maps, walls you broke, times you fell onto the ceiling, and emotes for two that you did with somebody. */
+    'bosshouse', 'bosstimes', 'onhouse', 'ontimes', 'sechouse', 'sectimes', 'holes', 'flips', 'duos'];
   /* No two counters may share a name. The bags of gold were called 'gold' in 4.0.0, like the gold revolver. The place they had in the
      saves stays empty (spare40), so that nobody's enemies turn into bags. */
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
@@ -159,6 +161,7 @@
     row('skill', 'barrel', 'Red barrel', 'Beat {n} enemies with exploding barrels', [5, 25, 100, 400]),
     row('skill', 'trap', 'Trapper', 'Beat {n} enemies with a trap', [5, 40, 150, 600]),
     row('skill', 'levers', 'Switched on', 'Switch on {n} traps', [1, 10, 50, 200], [40, 80, 200, 500]),
+    row('skill', 'holes', 'Demolition', 'Blow {n} holes in walls', [3, 25, 100, 400]),
     row('waves', 'wave', 'Deeper', 'Reach wave {n}', [3, 7, 12, 18, 25]),
     row('waves', 'waves', 'Wave after wave', 'Clear {n} waves', [5, 30, 120, 500]),
     row('waves', 'rushes', 'Boss rush', 'Beat all six bosses in a row {n} times', [1, 5, 20], [250, 600, 1500]),
@@ -172,7 +175,7 @@
     row('waves', 'hunted', 'Holiday hunter', 'Find {n} hidden things on holidays', [10, 50, 150, 400]),
     ...CS.PLACES.map((id) => row('waves', 'on' + id, CS.MAPS[id].name, `Clear {n} waves ${CS.MAPS[id].where}`, [3, 15, 50])),
     /* The hint is the mission. */
-    row('secret', 'secrets', 'Explorer', 'Find {n} secret places', [1, 5, 10, 15, 20], [100, 400, 800, 2000, 3000]),
+    row('secret', 'secrets', 'Explorer', 'Find {n} secret places', [1, 5, 10, 15, 20, 22], [100, 400, 800, 2000, 3000, 3000]),
     ...Object.keys(CS.SECRETS).map((id) => row('secret', 'sec' + id, CS.MAPS[id].name, CS.SECRETS[id].hint, [1], [300])).map((r) => ({ ...r, hint: true })),
     row('play', 'duels', 'Duels', 'Win {n} duels', [1, 5, 20, 75], [50, 150, 400, 1200]),
     row('play', 'rounds', 'Round by round', 'Win {n} duel rounds', [5, 25, 100, 350]),
@@ -202,6 +205,8 @@
     row('play', 'hooks', 'Up we go', 'Land on {n} roofs with the grappling hook', [5, 25, 100, 400]),
     row('play', 'flights', 'Lift off', 'Fly {n} times with the jetpack', [5, 50, 250, 1000]),
     row('play', 'doors', 'Now you see me', 'Walk through {n} portals', [5, 50, 250, 1000]),
+    row('play', 'flips', 'Upside down', 'Fall onto the ceiling {n} times', [1, 10, 50, 200]),
+    row('play', 'duos', 'Better together', 'Do {n} emotes with somebody else', [1, 10, 50, 200]),
     row('play', 'photos', 'Photographer', 'Take {n} photos', [1, 10, 50, 200], [30, 100, 300, 1000]),
     row('play', 'emotes', 'Show off', 'Use {n} emotes', [3, 25, 100, 400]),
     row('play', 'dailies', 'Day by day', 'Finish {n} daily missions', [3, 15, 60, 200], [60, 150, 400, 1200]),
@@ -216,7 +221,7 @@
     row('play', 'awards', 'Trophy shelf', 'Earn {n} awards', [3, 8, 15], [100, 250, 750]),
     row('play', 'owned', 'Good customer', 'Own {n} things from the shop', [1, 5, 15, 30], [30, 100, 300, 1000]),
   ];
-  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo').replace('{n} traps', 'a trap').replace('{n} duels', 'a duel').replace('{n} Paint battles', 'a Paint battle').replace('{n} Snowball fights', 'a Snowball fight').replace('{n} games', 'a game').replace('{n} presents', 'a present').replace('{n} things', 'something').replace('{n} Treasure robberies', 'a Treasure robbery').replace('{n} buses', 'a bus') : r.text).replace('{n}', num(n)); });
+  CS.ROWS.forEach((r) => { r.say = (n) => (n === 1 ? r.text.replace(' {n} times', '').replace('{n} bosses', 'a boss').replace('{n} flags', 'a flag').replace('{n} team battles', 'a team battle').replace('{n} Gun games', 'a Gun game').replace('{n} parts', 'a part').replace('{n} secret places', 'a secret place').replace('{n} photos', 'a photo').replace('{n} emotes with', 'an emote with').replace('{n} traps', 'a trap').replace('{n} duels', 'a duel').replace('{n} Paint battles', 'a Paint battle').replace('{n} Snowball fights', 'a Snowball fight').replace('{n} games', 'a game').replace('{n} presents', 'a present').replace('{n} things', 'something').replace('{n} Treasure robberies', 'a Treasure robbery').replace('{n} buses', 'a bus') : r.text).replace('{n}', num(n)); });
   CS.MISSION_COUNT = CS.ROWS.reduce((s, r) => s + r.ns.length, 0) + Object.values(CS.MISSIONS).reduce((s, l) => s + l.length, 0);
 
   /* On how many maps you have been in the secret room. */
@@ -260,7 +265,9 @@
   CS.NEW_DAYS = Math.round(Date.UTC(2027, 0, 1) / 864e5);
   /* The maps of 4.1 join a little later, so that nobody's missions of the day change while they are busy with them. */
   CS.DAYS_41 = Math.round(Date.UTC(2027, 0, 4) / 864e5);
-  const poolOf = (i, day) => (i === 1 && day < CS.DAYS_41 ? EVERYDAY[i].slice(0, EVERYDAY[i].length - (CS.PLACES.length - (day < CS.NEW_DAYS ? CS.OLD_PLACES : 15))) : EVERYDAY[i]);
+  /* And those of 4.4 a week after that. */
+  CS.DAYS_44 = Math.round(Date.UTC(2027, 0, 9) / 864e5);
+  const poolOf = (i, day) => (i === 1 && day < CS.DAYS_44 ? EVERYDAY[i].slice(0, EVERYDAY[i].length - (CS.PLACES.length - (day < CS.NEW_DAYS ? CS.OLD_PLACES : day < CS.DAYS_41 ? 15 : 20))) : EVERYDAY[i]);
   CS.DAY_BONUS = 150;
   /* A number for each day, which changes at midnight where you are. */
   CS.today = (now = Date.now()) => Math.floor((now - new Date(now).getTimezoneOffset() * 60000) / 864e5);
@@ -376,6 +383,11 @@
     { id: 'k-chest', kind: 'pack', price: 9000, name: 'Treasure chest', tier: 'mythic', secret: 20 },
     /* And these with 4.2: see gadgets.js. */
     { id: 'jetpack', kind: 'gadget', price: 4000 }, { id: 'boomerang', kind: 'blade', price: 1600 }, { id: 'portal', kind: 'gadget', price: 3000 }, { id: 'blackhole', kind: 'gadget', price: 2400 },
+    /* And these with 4.4: charms that hang from your gun (charms.js), and what you leave behind where you walk (steps.js). */
+    ...[['duck', 300, 'Rubber duck', 'common'], ['star', 350, 'Happy star', 'common'], ['dice', 400, 'Lucky dice', 'common'], ['skull', 700, 'Tiny skull', 'rare'], ['heart', 700, 'Heart', 'rare'], ['bell', 900, 'Little bell', 'rare'], ['donut', 1000, 'Donut', 'rare'],
+      ['bomb', 1500, 'Tiny bomb', 'epic'], ['ghost', 1700, 'Little ghost', 'epic'], ['dino', 2000, 'Baby dinosaur', 'epic'], ['cube', 2200, 'Puzzle cube', 'epic'], ['moon', 3000, 'Moon and star', 'legendary'], ['eye', 3800, 'Dragon eye', 'legendary'], ['gem', 6500, 'Magic gem', 'mythic']].map(([id, price, name, tier]) => ({ id: 'd-' + id, kind: 'charm', price, name, tier })),
+    ...[['paws', 300, 'Paw prints', 'common'], ['paint', 450, 'Paint feet', 'common'], ['flowers', 800, 'Flowers', 'rare'], ['bubbles', 900, 'Bubbles', 'rare'], ['hearts', 1000, 'Hearts', 'rare'], ['ice', 1500, 'Ice', 'epic'], ['fire', 1900, 'Fire', 'epic'], ['neon', 2100, 'Glowing steps', 'epic'],
+      ['stars', 3200, 'Stardust', 'legendary'], ['rainbow', 3800, 'Rainbow', 'legendary'], ['bolt', 7000, 'Lightning', 'mythic']].map(([id, price, name, tier]) => ({ id: 't-' + id, kind: 'step', price, name, tier })),
   ];  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
   /* What travels to the other phones is the place in this list, so hats only ever join at the end of the shop.
      'h-crown' to the number that travels, and back. 0 is no hat. */
@@ -398,14 +410,17 @@
   CS.PACK_LIST = CS.GOODS.filter((g) => g.kind === 'pack').map((g) => g.id);
   CS.packNo = (id) => CS.PACK_LIST.indexOf(id) + 1;
   CS.packAt = (n) => (Number.isInteger(n) && CS.PACK_LIST[n - 1]) || '';
+  /* And for charms and footprints. */
+  const LISTED = (kind) => { const all = CS.GOODS.filter((g) => g.kind === kind).map((g) => g.id); return [(id) => all.indexOf(id) + 1, (n) => (Number.isInteger(n) && all[n - 1]) || '', all]; };
+  [CS.charmNo, CS.charmAt, CS.CHARM_LIST] = LISTED('charm'); [CS.stepNo, CS.stepAt, CS.STEP_LIST] = LISTED('step');
   /* The holiday that is on (days.js), or ''. newyear.js sets it. */
   CS.season = '';
-  CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['blade', 'Blades'], ['gear', 'Gear'], ['part', 'Upgrades'], ['gadget', 'Gadgets'], ['paints', 'Paint'], ['clothes', 'Clothes'], ['emote', 'Emotes'], ['win', 'Win effects']];
+  CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['blade', 'Blades'], ['gear', 'Gear'], ['part', 'Upgrades'], ['gadget', 'Gadgets'], ['paints', 'Paint'], ['charm', 'Charms'], ['clothes', 'Clothes'], ['step', 'Footprints'], ['emote', 'Emotes'], ['win', 'Win effects']];
   /* What shares a page in the shop, one under the other. */
   CS.RACKS = { clothes: [['suit', 'Outfits'], ['jacket', 'Jackets'], ['hat', 'Hats'], ['pack', 'Backpacks']], paints: [['paint', 'For your guns'], ['edge', 'For your blades']] };
   CS.shelfOf = (kind) => Object.keys(CS.RACKS).find((k) => CS.RACKS[k].some(([q]) => q === kind)) || kind;
   /* The ones anybody can do, and the ones you bought. */
-  CS.emotesOf = (own) => CS.EMOTES.filter((e) => !e.price || own.includes('e-' + e.id));
+  CS.emotesOf = (own) => CS.EMOTES.filter((e) => !e.duo && !e.half && (!e.price || own.includes('e-' + e.id)));
   CS.good = (id) => CS.GOODS.find((g) => g.id === id);
   CS.goodName = (g) => g.name || CS.WEAPONS[g.id].name;
   const FREE_LOOKS = 8;
@@ -429,14 +444,15 @@
      an emote, and one that you can only get there. What you saved is kept with the thing itself (cuts).          */
   CS.CUTS = [0, 20, 30, 50];
   CS.priceOf = (g, cut = 0) => Math.round((g.price * (100 - (CS.CUTS[cut] || 0))) / 1000) * 10;
-  const sales = new Map(), OLDER = CS.GOODS.findIndex((g) => g.id === 'b-frost'), NEWER = CS.GOODS.findIndex((g) => g.id === 'jetpack');
+  const sales = new Map(), OLDER = CS.GOODS.findIndex((g) => g.id === 'b-frost'), NEWER = CS.GOODS.findIndex((g) => g.id === 'jetpack'), NEWEST = CS.GOODS.findIndex((g) => g.id === 'd-duck');
   /* The same goes for what came with 4.2: from the 6th of January 2027 on. */
   CS.DAYS_42 = Date.UTC(2027, 0, 6) / 864e5;
+  /* And the charms and footprints of 4.4 come in on the 9th. */
   CS.salesOf = (day) => {
     if (!(day > 0)) return [];
     if (!sales.has(day)) {
       /* What came with 3.1 joins on a day of its own, so that the four of today do not change with an update. */
-      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : day < CS.DAYS_42 ? CS.GOODS.slice(0, NEWER) : CS.GOODS).filter((g) => g.road === undefined && !g.owner && !CS.wonOnly(g));
+      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : day < CS.DAYS_42 ? CS.GOODS.slice(0, NEWER) : day < CS.DAYS_44 ? CS.GOODS.slice(0, NEWEST) : CS.GOODS).filter((g) => g.road === undefined && !g.owner && !CS.wonOnly(g));
       const plain = all.filter((g) => !g.daily && !g.season && g.kind !== 'emote'), pools = [plain.filter((g) => g.price < 1000), plain.filter((g) => g.price >= 1000), all.filter((g) => g.kind === 'emote'), all.filter((g) => g.daily)];
       sales.set(day, pools.map((pool, i) => {
         const n = pool.length, r = CS.random(Math.floor(day / n) * 89 + i * 37 + 11), order = pool.map((_, j) => j);
@@ -618,7 +634,8 @@
      goods in one word, then the next), c what you paid less for, 0 and up what is counted, w what you wear: when you chose it
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
-  CS.WORN = ['win', 'edge', 'hat', 'pack'];
+  CS.WORN = ['win', 'edge', 'hat', 'pack', 'charm', 'step'];
+  const goods44 = CS.GOODS.findIndex((g) => g.id === 'd-duck'), count44 = CS.FRESH.indexOf('bosshouse');
   const goods42 = CS.GOODS.findIndex((g) => g.id === 'jetpack'), count42 = CS.FRESH.indexOf('boomerang');
   const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted'), goods38 = CS.GOODS.findIndex((g) => g.pages), count38 = CS.FRESH.indexOf('photos'), goods41 = CS.GOODS.findIndex((g) => g.secret === 20), goods39 = goods41, count39 = CS.FRESH.indexOf('giantwins'), count40 = CS.FRESH.indexOf('towerbest'), count41 = CS.FRESH.indexOf('bossbedroom');
   const MARKS = [
@@ -642,7 +659,9 @@
     /* 4.1 has a backpack that nobody can buy, and more to count. */
     { mark: '%2', goods: [goods41, goods42], counts: [count41, count42], worn: [] },
     /* 4.2 sells four things, and counts what you do with them. */
-    { mark: '%3', goods: [goods42, CS.GOODS.length], counts: [count42, CS.FRESH.length], worn: [] },
+    { mark: '%3', goods: [goods42, goods44], counts: [count42, count44], worn: [] },
+    /* 4.4 has charms and footprints, and two more maps to count things on. */
+    { mark: '%4', goods: [goods44, CS.GOODS.length], counts: [count44, CS.FRESH.length], worn: ['charm', 'step'] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };

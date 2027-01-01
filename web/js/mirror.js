@@ -83,7 +83,7 @@
       if (b) {
         const { gun, mark } = this.on, id = gun || app.set.loadout.primary;
         pose(b, this.t, this.act || undefined);
-        b.hold(this.act ? '' : id, true, gun ? mark : (app.marks || {})[id] || 0);
+        b.hold(this.act ? '' : id, true, gun ? mark : (app.marks || {})[id] || 0); CS.hangOn(b, app.set.charm);
         b.root.rotation.y = this.yaw;
       }
       this.glow.material.color.lerp(this.ring, 1 - Math.exp(-dt * 6));
@@ -192,7 +192,7 @@
       stage.addEventListener('keydown', (e) => { const d = { ArrowLeft: -0.3, ArrowRight: 0.3 }[e.key]; if (d) { m().turn(d); e.preventDefault(); } else if (e.key === 'Enter' || e.key === ' ') { move(); e.preventDefault(); } });
     },
     lookMove() {
-      const { app } = this, own = CS.owned(app.set), all = CS.EMOTES.filter((e) => !CS.GOODS.some((g) => g.emote === e.id) || CS.GOODS.some((g) => g.emote === e.id && own.includes(g.id))), e = all[(this.moveN = (this.moveN || 0) + 1) % all.length];
+      const { app } = this, own = CS.owned(app.set), all = CS.EMOTES.filter((e) => !e.duo && !e.half && (!CS.GOODS.some((g) => g.emote === e.id) || CS.GOODS.some((g) => g.emote === e.id && own.includes(g.id)))), e = all[(this.moveN = (this.moveN || 0) + 1) % all.length];
       if (app.mirror.act) return;
       app.sound.wake(); app.mirror.show(e.id);
       const s = CS.EMOTE_SOUND[e.id]; if (s) app.sound.play(s[0], { vol: 0.5, vary: 0 });

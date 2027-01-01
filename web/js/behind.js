@@ -52,9 +52,9 @@
       const yaw = me.yaw + (this.veer || 0), c = Math.cos(me.pitch), fx = -Math.sin(yaw) * c, fy = Math.sin(me.pitch), fz = -Math.cos(yaw) * c, side = (slim ? 0.3 : 0.55) * big, far = (slim ? 3.2 : 2.7) * big, up = 0.24 * big;
       const high = me.alive ? me.eye + 0.1 * big : me.y + 1.2 * big;
       this.backY = this.backY === undefined || Math.abs(this.backY - high) > 3 ? high : damp(this.backY, high, 16, dt);
-      const from = [me.x, this.backY, me.z], d = [Math.cos(yaw) * side - fx * far, up - fy * far, -Math.sin(yaw) * side - fz * far], len = Math.hypot(...d), u = d.map((n) => n / len), wall = game.rayWorld(from, u, len + 0.3);
+      const from = [me.x, this.backY, me.z], d = [Math.cos(yaw) * side - fx * far, up - fy * far, -Math.sin(yaw) * side - fz * far], len = Math.hypot(...d), u = d.map((n) => n / len), wall = game.roomFor(from, u, len + 0.3);
       let free = wall ? Math.max(0.3, wall.t - 0.28) : len;
-      const half = game.half ? game.half + 0.4 : 99;
+      const half = game.half && !game.fold ? game.half + 0.4 : 99;
       for (const i of [0, 2]) if (Math.abs(from[i] + u[i] * free) > half && Math.abs(u[i]) > 1e-3) free = Math.max(0.3, Math.min(free, (Math.sign(u[i]) * half - from[i]) / u[i]));
       /* A wall pushes it closer at once. Then it goes back slowly. */
       this.backFar = this.backFar === undefined || free < this.backFar ? free : damp(this.backFar, free, 5, dt);
@@ -73,7 +73,7 @@
       q.on = on && !frozen;
       b.wear(this.hat, own, this.back); b.burns = me.jets ? me.flying : undefined;
       this.sizeUp(b, me);
-      this.arm(b, { look, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id] || 0 });
+      this.arm(b, { look, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id] || 0, charm: this.charm });
       q.speed = damp(q.speed, me.alive ? now : 0, 12, dt);
       const swipe = q.cut === undefined ? -1 : game.time - q.cut, air = me.flying || (!me.grounded && Math.abs(me.vy || 0) > 0.9);
       CS.pose(b, { kind: 'human', flying: air, act: null, easy: game.calm, look: own, pace: me.walked || 0, speed: Math.min(q.speed, 5), state: 'move', t: 0, n: 0, pitch: me.pitch, swipe, low: me.low || 0, lean: this.legs(q, { x: me.x, y: me.y, z: me.z, low: me.low, skid: 0 }, me.yaw + Math.PI, dt) }, this.t);
@@ -87,7 +87,7 @@
     /* A line from the middle of the screen, or from where you tapped, turned into one from your own eyes. */
     through(o, d) {
       const c = this.camera.position, { game } = this, ahead = Math.max(0, (o[0] - c.x) * d[0] + (o[1] - c.y) * d[1] + (o[2] - c.z) * d[2]), from = [c.x + d[0] * ahead, c.y + d[1] * ahead, c.z + d[2] * ahead];
-      const h = game.trace(from, d, { range: 90 }), at = h.hits.length ? h.hits[0].at : h.drop ? [h.drop.x, 0.45, h.drop.z] : h.end, to = at.map((n, i) => n - o[i]), len = Math.hypot(...to);
+      const h = game.trace(from, d, { range: 90, px: o[0] }), spot = h.hits.length ? h.hits[0].at : h.drop ? [h.drop.x, 0.45, h.drop.z] : h.end, bent = game.fold ? CS.fold.seen(o[0], spot[0], spot[1]) : spot, at = [bent[0], bent[1], spot[2]], to = at.map((n, i) => n - o[i]), len = Math.hypot(...to);
       return { o, d: len < 1 ? d : to.map((n) => n / len) };
     },
     /* The front end of what your double holds, or its left hand. */
@@ -113,6 +113,8 @@
   (CS.ADDONS = CS.ADDONS || []).push({
     turnView(on = !(this.homely ? this.view.wish : this.set.behind)) {
       const { set, view } = this;
+      /* On somebody's back, or with somebody on yours, it is only for that ride. */
+      if (this.me && this.me.ride && this.playing) { view.rideSee = view.rideSee === false; return; }
       /* In the clan house it is only for as long as you are in there. */
       if (this.homely) { view.wish = Boolean(on); this.showBehind(); return; }
       set.behind = Boolean(on); set.sawBehind = true;

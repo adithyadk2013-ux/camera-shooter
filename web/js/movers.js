@@ -27,9 +27,12 @@
     hospital: { wall: '#a9bfb6', rib: '#5f7a72', roof: '#d5ddd6', door: '#b0282a', lamp: '#9affc0', metal: 0.05, wear: 0.4 },
     stadium: { wall: '#f0f2f4', rib: '#2a62c8', roof: '#c8ced4', door: '#e0392f', lamp: '#ffffff', metal: 0.1, wear: 0.1 },
     den: { wall: '#6d4122', rib: '#3a2112', roof: '#7a4a28', door: '#a8713e', lamp: '#ffc27a', metal: 0, wear: 0.1 },
+    house: { wall: '#7a2f3a', rib: '#e0ac3a', roof: '#4a2a1c', door: '#1f5f58', lamp: '#ffdf9a', metal: 0, wear: 0 },
+    times: { wall: '#8a5f2e', rib: '#d8a84a', roof: '#3f4a52', door: '#2f5f6a', lamp: '#ffc24a', metal: 0.35, wear: 0.2 },
     islands: { wall: '#e6dcc6', rib: '#c9a85a', roof: '#4fa89a', door: '#8a5fc0', lamp: '#8affea', metal: 0, wear: 0.1 },
   };
   const now = () => STYLE[CS.theme] || STYLE.arena;
+  CS.moverStyle = now;
 
   /* ---------- a lift: a mast with a rail, and a plate on the ground ---------- */
   MAKE.lift = (k, p) => {
@@ -108,7 +111,8 @@
       for (let i = 0; i <= n; i++) k.box(0.05, h, 0.04, { at: [-w / 2 + 0.025 + (i * (w - 0.05)) / n, 0, 0.062], bevel: 0.01, ...rib });
     });
     /* Seen from outside: back, two sides, both sides of the door and over it. */
-    board(3.8, 2.9, 0, 1.45, -1.72, Math.PI); board(3.4, 2.9, -1.82, 1.45, 0, -Math.PI / 2); board(3.4, 2.9, 1.82, 1.45, 0, Math.PI / 2);
+    /* The back and the sides can break, so they have a hole already: what fills it is a piece of its own (breachshow.js). */
+    for (const [w, x, z, turn] of [[3.8, 0, -1.72, Math.PI], [3.4, -1.82, 0, -Math.PI / 2], [3.4, 1.82, 0, Math.PI / 2]]) k.place({ at: [x, 0, z], rot: [0, turn, 0] }, () => CS.hutWall(k, w, 2.9, st));
     board(1.05, 2.9, -1.375, 1.45, 1.72, 0); board(1.05, 2.9, 1.375, 1.45, 1.72, 0); board(1.7, 0.6, 0, 2.6, 1.72, 0);
     k.box(4.1, 0.16, 3.9, { at: [0, 2.99, 0], bevel: 0.025, color: st.roof, rough: 0.85, metal: st.metal * 0.6, wear: st.wear * 0.6 });
     for (const s of [1, -1]) { k.box(4.14, 0.06, 0.06, { at: [0, 3.07, s * 1.93], bevel: 0.01, ...rib }); k.box(0.06, 0.06, 3.9, { at: [s * 2.03, 3.07, 0], bevel: 0.01, ...rib }); }

@@ -1,6 +1,6 @@
 /* What the tests of the battles share: one battle on its own, and a room full of phones that play one together. */
 globalThis.window = globalThis;
-for (const f of ['data', 'lands', 'lands2', 'progress', 'rules', 'traps', 'teams', 'last', 'hide', 'lava', 'mix', 'toss', 'giant', 'paint', 'snow', 'own', 'gadgets', 'bullets', 'net']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'traps', 'teams', 'last', 'hide', 'lava', 'mix', 'toss', 'giant', 'paint', 'snow', 'own', 'gadgets', 'bullets', 'fold', 'breach', 'duo', 'net']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, T = CS.TEAM, DT = 1 / 60, LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };
 
 function battle({ kind = 'fight', size = 2, world = 'arena', seat = 0, seed = 3, level = 1, luck = 1, own = 0 } = {}) {

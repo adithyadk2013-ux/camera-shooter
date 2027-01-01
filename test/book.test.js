@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-for (const f of ['data', 'lands', 'lands2', 'progress', 'rules', 'teams', 'last', 'hide', 'lava', 'mix']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'teams', 'last', 'hide', 'lava', 'mix', 'fold', 'breach']) require(`../web/js/${f}.js`);
 globalThis.window = globalThis;
 require('../web/js/gifts.js');
 /* The page parts only need these to be there. */
@@ -21,7 +21,7 @@ const round = (s) => CS.tidySave(JSON.parse(JSON.stringify(CS.packSave(s))));
 
 /* ---------- the monster book ---------- */
 test('a page for every enemy and every boss, each with a count that is really kept', () => {
-  assert.equal(CS.PAGES.length, 31); assert.equal(new Set(CS.PAGES.map((p) => p.id)).size, 31);
+  assert.equal(CS.PAGES.length, 33); assert.equal(new Set(CS.PAGES.map((p) => p.id)).size, 33);
   const kinds = Object.keys(CS.ENEMIES).filter((k) => !['boss', 'human', 'dummy', 'mini'].includes(k));
   assert.deepEqual(CS.PAGES.filter((p) => p.kind !== 'boss').map((p) => p.kind).sort(), kinds.sort());
   assert.deepEqual(CS.PAGES.filter((p) => p.kind === 'boss').map((p) => p.at), CS.PLACES);
@@ -38,7 +38,7 @@ test('pages open with the first one, stars come at their numbers, and old number
   assert.deepEqual([0, 1, 24, 25, 149, 150, 9999].map((v) => n(v).stars), [0, 1, 1, 2, 2, 3, 3]);
   const some = save(Object.fromEntries(CS.PAGES.slice(0, 13).map((q) => [q.k, 1])), Object.fromEntries(CS.PAGES.slice(0, 13).map((q) => [q.k, 1])));
   assert.equal(CS.pagesIn(some), 13); assert.ok(CS.owned(some).includes('h-ranger')); assert.ok(!CS.owned(some).includes('s-ranger'));
-  const all = save(Object.fromEntries(CS.PAGES.map((q) => [q.k, 1])), Object.fromEntries(CS.PAGES.map((q) => [q.k, 1]))); assert.equal(CS.pagesIn(all), 31); assert.ok(CS.owned(all).includes('s-ranger'));
+  const all = save(Object.fromEntries(CS.PAGES.map((q) => [q.k, 1])), Object.fromEntries(CS.PAGES.map((q) => [q.k, 1]))); assert.equal(CS.pagesIn(all), 33); assert.ok(CS.owned(all).includes('s-ranger'));
   assert.deepEqual(CS.owned(round(all)).sort(), CS.owned(all).sort());
 });
 test('what you can only win is never for sale, on the road, or in a bought list', () => {

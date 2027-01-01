@@ -185,7 +185,7 @@
     on_level() { this.sound.play('level', { vol: 0.8 }); }
     on_foeslash({ foe: f }) { f.slash = this.game.time; this.sound.play('swish', { x: f.x, z: f.z, vol: 0.8, rate: f.look === CS.TEAM.zed ? 0.7 : 1.2 }); if (f.look === CS.TEAM.zed) this.sound.play('snarl', { x: f.x, z: f.z, vol: 0.6, gap: 0.4 }); }
     on_chilled() { this.sound.play('freeze', { vol: 0.6 }); this.hud.tip('Snow! You are slow for a moment', 1.6); }
-    on_bolt({ bolt: b }) { if (b.kind === 'book') this.sound.play('swish', { x: b.x, z: b.z, vol: 1, rate: 0.8, gap: 0.05 }); else if (b.kind === 'spit') this.sound.play('spit', { x: b.x, z: b.z, vol: 1.1 }); else if (b.kind === 'snow') this.sound.play('swish', { x: b.x, z: b.z, vol: 1.2, rate: 0.6 }); else if (b.kind === 'laser') this.sound.play('raygun', { x: b.x, z: b.z, vol: 0.55, rate: 1.3, gap: 0.07 }); else if (b.kind === 'orb') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.8, rate: 0.55, gap: 0.2 }); else if (b.kind === 'plasma') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.6 }); else if (b.kind === 'meteor') this.sound.play('whistle', { x: b.x, z: b.z, vol: 0.7, rate: 0.8, far: 60, gap: 0.12 }); else if (b.kind === 'pie' || b.kind === 'gum') this.sound.play('swish', { x: b.x, z: b.z, vol: 1, rate: 0.7, gap: 0.05 }); else if (b.kind === 'bomb') this.sound.play('fuse', { x: b.x, z: b.z, vol: 0.9, rate: 1.4, gap: 0.1 }); else this.sound.play('grunt', { x: b.x, z: b.z, vol: 1.2, rate: 0.7 }); }
+    on_bolt({ bolt: b }) { if (b.kind === 'plate') this.sound.play('swish', { x: b.x, z: b.z, vol: 1, rate: 1.3, gap: 0.05 }); else if (b.kind === 'book') this.sound.play('swish', { x: b.x, z: b.z, vol: 1, rate: 0.8, gap: 0.05 }); else if (b.kind === 'spit') this.sound.play('spit', { x: b.x, z: b.z, vol: 1.1 }); else if (b.kind === 'snow') this.sound.play('swish', { x: b.x, z: b.z, vol: 1.2, rate: 0.6 }); else if (b.kind === 'laser') this.sound.play('raygun', { x: b.x, z: b.z, vol: 0.55, rate: 1.3, gap: 0.07 }); else if (b.kind === 'orb') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.8, rate: 0.55, gap: 0.2 }); else if (b.kind === 'plasma') this.sound.play('zap', { x: b.x, z: b.z, vol: 0.6 }); else if (b.kind === 'meteor') this.sound.play('whistle', { x: b.x, z: b.z, vol: 0.7, rate: 0.8, far: 60, gap: 0.12 }); else if (b.kind === 'pie' || b.kind === 'gum') this.sound.play('swish', { x: b.x, z: b.z, vol: 1, rate: 0.7, gap: 0.05 }); else if (b.kind === 'bomb') this.sound.play('fuse', { x: b.x, z: b.z, vol: 0.9, rate: 1.4, gap: 0.1 }); else this.sound.play('grunt', { x: b.x, z: b.z, vol: 1.2, rate: 0.7 }); }
     on_gumhop({ bolt: b }) { this.sound.play('hop', { x: b.x, z: b.z, vol: 0.6, rate: 0.6, gap: 0.05, far: 25 }); }
     on_whirl({ foe: f }) { this.sound.play('whirl', { x: f.x, z: f.z, vol: 1.7, rate: 0.75, far: 45 }); this.sound.play('gurgle', { x: f.x, z: f.z, vol: 1.2, rate: 0.6, far: 40 }); if (this.me && this.me.alive && Math.hypot(this.me.x - f.x, this.me.z - f.z) < CS.TRICKS.whirl.far) this.hud.tip('Run away from the whirlpool!', 1.6); }
     on_whirled({ foe: f }) { this.fx.slam(f.x, f.z, CS.TRICKS.whirl.slam, Math.max(0, f.up)); this.fx.shakeAt(f.x, f.z, 0.8); for (let i = 0; i < 14; i++) { const a = i * 0.449; this.fx.puff(f.x + Math.sin(a) * 1.4, f.up + 0.3, f.z + Math.cos(a) * 1.4, [Math.sin(a) * 2.4, 1.4, Math.cos(a) * 2.4], 1, [0.62, 0.8, 0.86], 0.4, 0.45, 1.2); } this.sound.play('splash', { x: f.x, z: f.z, vol: 1.8, rate: 0.5, far: 40 }); this.sound.play('slam', { x: f.x, z: f.z, vol: 1.5, rate: 0.8, echo: true, far: 50 }); }
@@ -204,6 +204,7 @@
       if (b.kind === 'pie') { this.fx.puff(b.x, Math.max(0.1, b.y), b.z, n || [0, 0.8, 0], 9, [1, 0.94, 0.86], 0.3, 0.5, 1.1); this.fx.spark(b.x, b.y, b.z, n || [0, 0.8, 0], 9, [1.4, 0.5, 0.6], 2.6); this.sound.play('snow1', { x: b.x, z: b.z, vol: 1.5, rate: 0.5, gap: 0.05 }); return; }
       if (b.kind === 'book') { this.fx.puff(b.x, Math.max(0.1, b.y), b.z, n || [0, 0.8, 0], 7, [0.95, 0.9, 0.78], 0.22, 0.6, 1); this.fx.spark(b.x, b.y, b.z, n || [0, 0.6, 0], 10, [1.4, 0.7, 2.6], 3.4); this.sound.play('clap', { x: b.x, z: b.z, vol: 1.1, rate: 0.7, gap: 0.05 }); return; }
       if (b.kind === 'potion') { this.fx.gobs(b.x, Math.max(0.1, b.y), b.z, [0.35, 1, 0.2], 16); this.fx.spark(b.x, b.y, b.z, [0, 0.8, 0], 16, [0.8, 2.4, 0.4], 4); this.sound.play('crack', { x: b.x, z: b.z, vol: 1.2, gap: 0.05 }); this.sound.play('fizz', { x: b.x, z: b.z, vol: 0.8, rate: 0.6 }); return; }
+      if (b.kind === 'plate') { this.fx.spark(b.x, b.y, b.z, n || [0, 0.8, 0], 16, [1.5, 1.6, 1.8], 4); this.fx.puff(b.x, Math.max(0.1, b.y), b.z, n || [0, 0.8, 0], 4, [0.95, 0.95, 0.96], 0.2, 0.4, 1); this.sound.play('china', { x: b.x, z: b.z, vol: 1, gap: 0.05, vary: 0.3 }); return; }
       if (b.kind === 'ball') { this.fx.puff(b.x, b.y, b.z, n || [0, 0.6, 0], 10, [0.95, 0.95, 0.92], 0.35, 0.5, 1); this.sound.play('pop', { x: b.x, z: b.z, vol: 1.1, rate: 0.6, gap: 0.05 }); return; }
       if (b.kind === 'gum') { this.fx.spark(b.x, b.y, b.z, n || [0, 0.8, 0], 14, [[2, 0.4, 0.8], [0.4, 1.4, 2], [2, 1.6, 0.4]][b.id % 3], 3.4); this.sound.play('pop', { x: b.x, z: b.z, vol: 0.9, gap: 0.05 }); return; }
       if (b.kind === 'rock') { this.fx.slam(b.x, b.z, 2.4); this.sound.play('crash', { x: b.x, z: b.z, vol: 1, rate: 0.6, echo: true }); return; }
@@ -411,7 +412,7 @@
     lying(on) {
       if (!on) { if (this.self) { this.store(this.self); this.self = null; } return; }
       const { me } = this;
-      if (!this.self) { this.self = this.borrow('human', this.myLook); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); this.self.wear(this.hat, this.myLook, this.back); this.arm(this.self, { look: this.myLook, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id] }); }
+      if (!this.self) { this.self = this.borrow('human', this.myLook); CS.pose(this.self, { kind: 'human', look: 0, pace: 0, speed: 0, state: 'move', t: 0, n: 0, pitch: 0 }, 0); this.self.wear(this.hat, this.myLook, this.back); this.arm(this.self, { look: this.myLook, gun: me.gun.id, holds: me.gun.id, mark: (this.arms.marks || {})[me.gun.id], charm: this.charm }); }
       const b = this.self;
       b.root.position.set(me.x, me.y, me.z); b.root.rotation.y = me.yaw + Math.PI;
       b.mesh.rotation.x = -1.45; b.mesh.position.y = 0.14;
@@ -464,10 +465,10 @@
       const s = Math.sin(c.yaw), k = Math.cos(c.yaw), side = w.orbit ? 0 : 0.5, want = w.far || (w.orbit ? 3.3 : 3), hy = c.y + 1.55, up = w.far ? 0.42 : w.orbit ? 0.18 : 0.3, all = this.game.solids;
       /* Round your base: over the things that you built. */
       if (w.far) this.game.solids = all.filter((s) => !s.core && !s.built && !s.rolls && s.kind !== 'bigsafe' && s.kind !== 'busstop');
-      const d = [s * want + k * side, up * want, k * want - s * side], len = Math.hypot(...d), u = d.map((q) => q / len), wall = this.game.rayWorld([c.x, hy, c.z], u, len + 0.3);
+      const d = [s * want + k * side, up * want, k * want - s * side], len = Math.hypot(...d), u = d.map((q) => q / len), wall = this.game.roomFor([c.x, hy, c.z], u, len + 0.3);
       this.game.solids = all;
-      let far = wall && wall.solid ? Math.max(0.7, wall.t - 0.3) : len;
-      const half = this.game.half ? this.game.half + 0.4 : 99;
+      let far = wall && (wall.solid || this.game.fold) ? Math.max(0.7, wall.t - 0.3) : len;
+      const half = this.game.half && !this.game.fold ? this.game.half + 0.4 : 99;
       for (const [p, q] of [[c.x, u[0]], [c.z, u[2]]]) if (Math.abs(p + q * far) > half && Math.abs(q) > 1e-3) far = Math.max(0.7, Math.min(far, (Math.sign(q) * half - p) / q));
       c.far = far < c.far ? damp(c.far, far, 22, dt) : damp(c.far, far, 3, dt);
       const eye = [c.x + u[0] * c.far, Math.max(0.35, hy + u[1] * c.far), c.z + u[2] * c.far], look = [c.x - eye[0] + k * side * 0.6, hy - 0.2 - eye[1], c.z - eye[2] - s * side * 0.6];
@@ -546,7 +547,7 @@
           this.sizeUp(b, f);
           this.arm(b, f, act);
         }
-        else if (!f.dead) b.wear(CS.season ? CS.feastHat(f) : '');
+        else if (!f.dead) b.wear(CS.season ? CS.feastHat(f) : this.world.eraHat(f));
         if (f.kind === 'human') { f.lean = this.legs(b, f, f.yaw, dt); f.swipe = f.slash === undefined ? -1 : game.time - f.slash; }
         if (!(f.ice > 0 && b.own.uIce.value > 0.4)) CS.pose(b, f.showing ? { ...f, act: f.showing } : f.act ? { ...f, act: null } : f, t + (f.look % 50));
         b.root.position.set(f.x, f.y, f.z);
@@ -588,7 +589,7 @@
           }
           if (f.trick === 'charge' && f.t > q.at && f.t < q.till && Math.random() < 0.8) fx.puff(f.x - Math.sin(f.yaw) * 0.6, f.up + 0.2, f.z - Math.cos(f.yaw) * 0.6, [0, 0.5, 0], 2, [0.34, 0.31, 0.3], 0.45, 0.4);
         }
-        if (f.kind === 'boss' && !['neon', 'moon', 'station', 'park', 'candy', 'castle', 'ship', 'deep', 'mall', 'school', 'orbit', 'bedroom', 'hospital', 'stadium', 'islands'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, f.base === 'train' ? [0.85, 0.86, 0.88] : [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
+        if (f.kind === 'boss' && !['neon', 'moon', 'station', 'park', 'candy', 'castle', 'ship', 'deep', 'mall', 'school', 'orbit', 'bedroom', 'hospital', 'stadium', 'islands', 'house', 'times'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, f.base === 'train' ? [0.85, 0.86, 0.88] : [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
         /* A moan now and then, from whoever feels like it. */
         if (f.state === 'move' && !['human', 'drone', 'dummy'].includes(f.kind) && (f.moan = (f.moan === undefined ? rand(0, 6) : f.moan) - dt) < 0) { f.moan = rand(3.5, 9); this.sound.play(f.kind === 'runner' || f.kind === 'leaper' ? 'snarl' : f.kind === 'spitter' && Math.random() < 0.5 ? 'gurgle' : VOICE[f.kind] ? pick(VOICE[f.kind]) : WALKERS.includes(f.kind) ? pick(['moan1', 'moan2', 'moan3']) : 'grunt', { x: f.x, z: f.z, vol: f.kind === 'boss' ? 1.1 : 0.75, vary: 0.3, rate: f.kind === 'boss' ? 0.6 : f.kind === 'mini' ? 1.7 : 1, gap: 0.25 }); }
       }
@@ -642,6 +643,7 @@
       fx.nades(game.nades);
       fx.rockets(game.rockets, dt);
       fx.bolts(game.bolts, dt, game);
+      if (game.ticks.length && this.showTicks) this.showTicks(game);
       if (dt) fx.rings(game.rings);
       fx.mines(game.mines);
       if (dt) fx.fires(game.fires);

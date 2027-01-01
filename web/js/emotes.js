@@ -9,7 +9,7 @@
   const REST = { legL: 0, legR: 0, shinL: 0.08, shinR: 0.08, outL: 0.05, outR: -0.05, bend: 0.03, twist: 0, tilt: 0, nod: 0, look: 0, aL: 0.06, aR: 0.06, oL: 0.13, oR: -0.13, fL: -0.18, fR: -0.18, zL: 0, zR: 0, up: 0, on: 0, side: 0, yaw: 0, flip: 0, roll: 0, jaw: 0, float: false };
   const squat = (q, v) => { q.legL -= v; q.legR -= v; q.shinL += v * 1.9; q.shinR += v * 1.9; };
 
-  const MOVES = {
+  const MOVES = CS.MOVES = {
     /* Just standing there and breathing: not an emote but how you look at yourself in "My look". */
     stand(q, t) { const b = sin(t * 1.7); q.bend = 0.01 + b * 0.012; q.twist = sin(t * 0.6) * 0.05; q.tilt = sin(t * 0.45) * 0.02; q.nod = 0.02 - b * 0.01; q.look = sin(t * 0.52) * 0.16; q.aL = 0.05 + b * 0.02; q.aR = 0.02 - b * 0.02; q.oL = 0.24; q.oR = -0.24; q.fL = -0.3; q.fR = -0.34; q.outL = 0.09; q.outR = -0.09; },
     wave(q, t) { q.aR = -2.75; q.oR = -0.42 - sin(t * 9) * 0.32; q.fR = -0.35; q.tilt = 0.05; q.nod = -0.08; q.look = 0.1; },

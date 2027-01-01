@@ -42,6 +42,8 @@
     hospital: [['zap', -6.5, 2, 60, -6, 6.25], ['ice', 5, 1.5, 0, 4.25, -2.75]],
     stadium: [['saw', 4.5, 2.5, 0, 4, 5.75], ['ice', -5, 1.5, 0, -5, -2.75]],
     islands: [['zap', 0, -1, 90, 4.25, 3], ['stamp', 9, 6, 150, 4.5, 5.75]],
+    house: [['saw', 0.3, -1.4, 90, 3.6, -1.6], ['zap', -8.4, 4.6, 90, -7.1, 7.25]],
+    times: [['fire', 4, 2.3, 0, 3.25, 5.25], ['stamp', -6.6, 4.6, 270, -3.4, 6.6]],
   };
 
   /* What sticks out of the ground: a mast at one edge of the hammer, a coil at both ends of the fence. */
@@ -69,8 +71,9 @@
         if (!me || me.away || !(type === 'shot' || type === 'blast' || type === 'slash')) return;
         for (const q of this.traps) {
           if (q.on > 0 || q.rest > 0) continue;
-          const c = [q.sx, Q.tall, q.sz];
-          if (type === 'shot' && d.by === me.id && d.lines.some((l) => misses(d.ray.o, l.end, c) < Q.wide) && this.clear(...d.ray.o, ...c)) this.switchOn(q, true);
+          /* In the house with its walls and ceiling a shot goes straight through the room. */
+          const c = [q.sx, Q.tall, q.sz], as = (p) => (this.fold ? [...CS.fold.seen(me.x, p[0], p[1]), p[2]] : p);
+          if (type === 'shot' && d.by === me.id && d.lines.some((l) => misses(d.ray.o, as(l.end), as(c)) < Q.wide) && this.canSpot(d.ray.o, ...c)) this.switchOn(q, true);
           else if (type === 'slash' && d.by === me.id && Math.hypot(q.sx - me.x, q.sz - me.z) < 1.8 && Math.abs(CS.wrap(Math.atan2(me.x - q.sx, me.z - q.sz) - me.yaw)) < 0.8) this.switchOn(q, true);
         }
       });

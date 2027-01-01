@@ -25,6 +25,7 @@
     B('Tyres to bounce', 'tyres', {}, true), B('Jump pad', 'booster', {}, true), B('Lift', 'lift', { up: 2.7 }), B('Zip line', 'zip', {}, true),
     B('Broken wall', 'wall'), B('Pillar', 'pillar'), B('Rock', 'rock', { look: 1 }), B('Tree', 'tree', { look: 2 }), B('Palm', 'palm', { look: 3 }), B('Pine', 'pine', { look: 2 }), B('Cactus', 'cactus'), B('Big tree', 'bigtree', { look: 1 }),
     B('Street light', 'streetlight', { color: 'blue' }), B('Torch', 'torch'), B('Well', 'well'), B('Market stall', 'stall', { color: 'red' }), B('Vending machine', 'vending', { look: 1 }), B('Snow bank', 'snowbank'), B('Moon rover', 'rover'), B('Tank', 'tank'),
+    B('Cracked wall', 'weakwall'),
   ];
   /* Kept free, because this is where players start: the waves, the duels and the middle. */
   CS.PLAN = { half: HALF, most: MOST, step: STEP, long: 8, free: [{ x: 0, z: 3.5, r: 1.3, name: 'Start' }, { x: 1.6, z: 7.6, r: 0.9, name: 'Duel' }, { x: -1.4, z: -9.3, r: 1, name: 'Duel' }] };
