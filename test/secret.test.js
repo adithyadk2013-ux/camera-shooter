@@ -1,7 +1,7 @@
 /* The secret places of version 3.4, and what you get for them. Run with: node --test test/secret.test.js */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'fold', 'breach']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'lands4', 'progress', 'rules', 'fold', 'breach', 'alive']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, IDS = Object.keys(CS.SECRETS);
 
 /* The ground you can get to on a map, and whether you can see a spot from there. */

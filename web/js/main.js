@@ -150,7 +150,7 @@
       this.view.look = this.set.look; this.view.hat = this.set.hat; this.view.pack = this.set.pack; this.view.charm = this.set.charm; this.view.stepOn = this.set.step; this.view.arms.charmOn(this.set.charm);
       this.showBehind();
       this.knowAll();
-      document.body.classList.toggle('dark', CS.feastDark(CS.season) || ['neon', 'moon', 'deep', 'orbit', 'hospital'].includes(CS.baseOf(kind)));
+      document.body.classList.toggle('dark', CS.feastDark(CS.season) || ['neon', 'moon', 'deep', 'orbit', 'hospital', 'museum', 'mine'].includes(CS.baseOf(kind)));
       this.view.video = $('cam');
       this.fit();
     }
@@ -203,7 +203,7 @@
     /* What you are carrying, on the buttons. */
     hands() {
       const now = this.me.gun.def;
-      this.sound.soon(this.me.gun.id, ...(now.spin ? ['spin'] : []), ...(now.reach ? ['swish', 'slice', 'whack'] : []), ...(now.draw ? ['pull', 'taut', 'nock', 'stick'] : []), ...({ firebomb: ['fireup', 'crash'], icebomb: ['freeze', 'crack'], mine: ['clunk', 'beep'], shield: ['guard', 'block'], hook: ['hookshot', 'hookbite', 'reel'], jetpack: ['jet', 'jetup', 'jetout'], portal: ['portal', 'zap', 'through'], blackhole: ['holein', 'holeout', 'boom'] }[this.me.kit.id] || []), ...(now.comes ? ['swish', 'whir', 'caught', 'clack', 'whack'] : []));
+      this.sound.soon(this.me.gun.id, ...(now.spin ? ['spin'] : []), ...(now.reach ? ['swish', 'slice', 'whack'] : []), ...(now.draw ? ['pull', 'taut', 'nock', 'stick'] : []), ...({ firebomb: ['fireup', 'crash'], icebomb: ['freeze', 'crack'], mine: ['clunk', 'beep'], shield: ['guard', 'block'], hook: ['hookshot', 'hookbite', 'reel'], jetpack: ['jet', 'jetup', 'jetout'], portal: ['portal', 'zap', 'through'], blackhole: ['holein', 'holeout', 'boom'], umbrella: ['unfold', 'refold', 'ping'], jelly: ['plop', 'boing'], cloak: ['veilon', 'veiloff'] }[this.me.kit.id] || []), ...(now.comes ? ['swish', 'whir', 'caught', 'clack', 'whack'] : []));
       const { me, pics } = this;
       if (!me) return;
       /* Gun game and Infection give you one weapon, so there is nothing to change to. */
@@ -409,6 +409,7 @@
       this.view.zoom = 1;
       game.on((type, d) => { if (this.game === game && this['on_' + type]) this['on_' + type](d); });
       this.hunt();
+      this.raceNew();
       if (opt.net) this.net.enter(game, opt);
       if (opt.bot) game.spawn('human', CS.DUEL_SPOTS[2], { name: opt.bot, look: (this.set.look + 3) % 8, hat: CS.hatAt([...opt.bot].reduce((n, c) => n + c.charCodeAt(0), 0) % 15) });
       /* One life, or a place to hide: friends in your room get a moment to join before it starts. */
@@ -436,7 +437,7 @@
     hints() {
       if (this.game.calm) return;
       this.hintBehind(this.game);
-      this.hintGadget(this.game);
+      this.hintGadget(this.game); this.hintExtra(this.game);
       if (this.me.hops && !this.set.more.daggers) setTimeout(() => { if (this.playing) this.hud.tip('Daggers: jump, then jump again in the air', 4); }, this.set.total.games > 3 ? 3500 : 9500);
       if (this.game.core) { this.hud.banner('Build your base', 'Keep the power core safe', 3); this.forgeHint(); return; }
       if (this.game.quest) { this.questHints(); return; }
@@ -488,7 +489,7 @@
     }
     async exit() {
       this.reelOff();
-      if (!this.idle) { this.save(); this.cupDone(); this.warDone(); }
+      if (!this.idle) { this.save(); this.cupDone(); this.warDone(); this.raceDone(); }
       this.denOff();
       this.net.leave();
       if (this.roomBefore !== undefined) this.quickOver();
@@ -560,6 +561,7 @@
         case 'slide': me.skid(); break;
         case 'scope': if (me.gun.def.zoom) me.aim(data === undefined ? !me.wants : data); break;
         case 'about': if (me.alive && !this.view.world.real) this.input.spin(); break;
+        case 'spray': this.spray(); break;
         case 'step': if (me.alive) { me.stride(data); this.sound.play(this.view.world.steps[me.steps % 2], { vol: 0.3 }); } break;
         case 'kitdown': if (me.sets && me.kit.count > 0 && me.alive) return 'hold'; me.useKit(this.ray()); break;
         case 'kit': if (data === 'quick' && !this.toldHold && this.set.total.games <= 3) { this.toldHold = true; this.hud.tip('Hold it to see where it lands, let go to throw', 4); } me.useKit(this.ray()); break;
@@ -583,6 +585,7 @@
     /* The three missions of today. */
     day(k, n = 1) {
       if (this.training) return;
+      this.mate(k, n);
       const { set } = this, { daily, news, all } = CS.countDay(CS.dayFor(set.daily), k, n);
       set.daily = daily;
       if (!news.length) return;
@@ -951,6 +954,7 @@
       if (waves && !made) this.credit(this.lastRun);
       this.cupDone();
       this.warDone();
+      this.raceDone();
       this.missions();
       this.save();
       this.offer = null;
@@ -964,6 +968,7 @@
         if (team && words) this.partyOver(r, aim, paid);
         else if (team) { const a = game.points[game.side], b = game.points[1 - game.side], me2 = game.mySeat || { downs: 0 }; this.menu.result({ head: r.draw ? 'A draw' : r.won ? 'Your team wins' : 'They win', line: `${CS.TEAM.names[game.kind]}: ${a} to ${b}.`, facts: [['Takedowns', me.kills], ['Went down', this.run.downs || me2.downs], ...(game.kind === 'flag' ? [['Flags', this.run.flags]] : []), ['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], sides: [0, 1].map((k) => game.seats.filter((q) => (q.side === game.side) === !k).map((q) => ({ name: q.name, kills: q === game.mySeat ? me.kills : q.kills, me: q === game.mySeat }))), canShare: false }); }
         else if (duel) this.menu.result({ head: even ? 'A draw' : up ? 'You win' : 'You lose', line: r.left ? `${rival} left the duel.` : game.rounds > 1 ? `Rounds: you ${won}, ${rival} ${lost}.` : up ? `${rival} is down. You had ${Math.ceil(me.hp)} health left.` : even ? 'You got each other.' : `${rival} got you.`, facts: [['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: false, again: this.opt.net ? 'Ask for a rematch' : 'Play again' });
+        else if (this.opt.race) this.raceOver(aim, paid);
         else if (base) this.baseOver(paid);
         else if (game.quest) this.questOver(r, paid);
         else if (rush) { const top = CS.rushTime(set.more.rushbest), all = CS.RUSH.length; this.menu.result({ head: r.won ? (r.fresh ? 'New best time' : `All ${all} beaten`) : `The ${CS.BOSSES[game.lair].name} got you`, line: r.won ? `You beat all ${all} bosses in ${CS.clock(r.time)}.${top && !r.fresh ? ` Your best is ${CS.clock(top)}.` : ''}` : `You beat ${Math.max(0, game.wave - 1)} of ${all} bosses.${top ? ` Your best time is ${CS.clock(top)}.` : ''}`, facts: [...(r.won ? [['Time', CS.clock(r.time)]] : [['Bosses', Math.max(0, game.wave - 1)]]), ['Kills', me.kills], ['Headshots', me.heads], ['Aim', aim], ['Coins', '+' + paid.toLocaleString('en')]], canShare: false }); }
@@ -1015,6 +1020,8 @@
         if (this.vault) this.vaultStep(dt);
         this.findStep(dt);
         this.trapHint();
+        this.mateHint();
+        if (dt) this.raceStep(dt);
         this.duoHint(dt);
         if (!waits) this.tapeStep(dt);
       }
@@ -1037,7 +1044,7 @@
       if (this.game.calm) this.denStep(dt); else if (this.game.mode === 'range') this.rangeStep();
       const line = this.vault ? this.vaultLine() : this.game.calm ? this.denLine : this.game.mode === 'range' ? 'Practice range' : this.opt.mode === 'team' ? game.party || CS.TEAM.late(game.kind) ? this.partyLine() : (game.kind === 'fight' ? `Team fight to ${game.goal}` : `First to ${game.goal} flags`) : this.opt.mode === 'duel' ? (game.rounds > 1 ? `Round ${game.round} of ${game.rounds}. You ${game.won}, ${this.rivalName} ${game.lost}` : 'Duel') : game.core ? this.baseLine() : game.quest ? game.quest.line() : game.play === 'rush' ? (game.phase === 'rest' ? (game.wave ? 'Next boss in ' : 'First boss in ') + Math.max(1, Math.ceil(game.clock)) : `Boss ${Math.max(1, game.wave)} of ${CS.RUSH.length}. ${CS.clock(game.raced)}`) : game.phase === 'rest' ? (game.wave ? 'Next wave in ' : 'First wave in ') + Math.max(1, Math.ceil(game.clock)) : `Wave ${game.wave}, ${game.left} left`;
       if (this.stripOn && (this.stripFor -= dt) <= 0) this.strip(false);
-      this.hud.update({ me, game: this.quiet || game, find: this.find, view, dt, line, locked: this.locked, watch, forge: this.forge, hurry: this.canHurry(), back: game.core ? game.phase === 'over' ? '' : 'Back in ' + Math.max(1, Math.ceil(me.backIn || 0)) : game.quest ? this.questBack(watch) : this.opt.mode === 'team' ? (game.phase === 'fight' && game.mySeat && game.mySeat.down ? this.backIn(game) : '') : this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : input.isPad ? 'Shoot' : 'Click'} to see another friend` : '') : '' });
+      this.hud.update({ me, game: this.quiet || game, find: this.find, view, dt, line, locked: this.locked, watch, race: this.race, forge: this.forge, hurry: this.canHurry(), back: game.core ? game.phase === 'over' ? '' : 'Back in ' + Math.max(1, Math.ceil(me.backIn || 0)) : game.quest ? this.questBack(watch) : this.opt.mode === 'team' ? (game.phase === 'fight' && game.mySeat && game.mySeat.down ? this.backIn(game) : '') : this.opt.mode !== 'duel' ? 'You are back when the wave is cleared' + (watch && watch.many ? `. ${input.isTouch ? 'Tap' : input.isPad ? 'Shoot' : 'Click'} to see another friend` : '') : '' });
     }
     /* Minutes played and metres walked. */
     wander(dt) {

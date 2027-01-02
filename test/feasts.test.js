@@ -1,7 +1,7 @@
 /* Run with: node --test test/feasts.test.js - the holidays of version 3.7: when they are, what they sell, what you can find, and that saves stay whole. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'days', 'rules', 'teams', 'fold', 'breach', 'controls']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'lands4', 'progress', 'days', 'rules', 'teams', 'fold', 'breach', 'alive', 'controls']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, day = (y, m, d) => new Date(y, m - 1, d, 12), quiet = () => false;
 const NEW = CS.FEAST_IDS.filter((id) => id !== 'newyear');
 

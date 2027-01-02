@@ -23,7 +23,7 @@
         document.body.classList.toggle('party', Boolean(on));
         document.body.style.setProperty('--garland', on ? CS.garlandOf(on) : 'none');
         if (!this.view) return;
-        document.body.classList.toggle('dark', CS.feastDark(on) || ['neon', 'moon', 'deep', 'orbit', 'hospital'].includes(CS.baseOf(this.view.kind)));
+        document.body.classList.toggle('dark', CS.feastDark(on) || ['neon', 'moon', 'deep', 'orbit', 'hospital', 'museum', 'mine'].includes(CS.baseOf(this.view.kind)));
         const { world } = this.view; if (!world.real) { world.mood = ''; world.setMood(this.game && !this.idle && this.game.mode === 'survival' ? CS.moodFor(this.game.wave) : 'day'); }
         if (this.menu.at === 'shop') this.menu.shop();
       }

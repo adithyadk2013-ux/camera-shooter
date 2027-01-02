@@ -95,10 +95,10 @@ test('a friend sees your trap run, and only one of you does the damage', () => {
 /* ================= the new bosses ================= */
 
 test('every map has a boss with a name, and the five new ones all have a trick of their own', () => {
-  assert.equal(CS.PLACES.length, 22); assert.deepEqual(CS.PLACES.slice(15, 20), NEW); assert.deepEqual(CS.PLACES.slice(20), ['house', 'times']);
+  assert.equal(CS.PLACES.length, 25); assert.deepEqual(CS.PLACES.slice(15, 20), NEW); assert.deepEqual(CS.PLACES.slice(20), ['house', 'times', 'museum', 'mine', 'pixel']);
   const tricks = CS.PLACES.map((id) => CS.BOSSES[id].trick), names = CS.PLACES.map((id) => CS.BOSSES[id].name);
-  assert.equal(new Set(names).size, 22); for (const id of CS.PLACES) assert.ok(CS.TRICKS[CS.BOSSES[id].trick], id);
-  for (const id of [...NEW, 'house', 'times']) assert.equal(tricks.filter((t) => t === CS.BOSSES[id].trick).length, 1, id);
+  assert.equal(new Set(names).size, 25); for (const id of CS.PLACES) assert.ok(CS.TRICKS[CS.BOSSES[id].trick], id);
+  for (const id of [...NEW, 'house', 'times', 'museum', 'mine', 'pixel']) assert.equal(tricks.filter((t) => t === CS.BOSSES[id].trick).length, 1, id);
 });
 
 /* The boss of a map at (0, 0) with you somewhere, and one go of the trick. */

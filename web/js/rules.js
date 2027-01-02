@@ -488,7 +488,7 @@
     nearMiss(o, d, range, slack, wall) {
       let best = null;
       for (const f of this.foes) {
-        if (f.dead || f.thing !== undefined) continue;
+        if (f.dead || f.thing !== undefined || f.veil) continue;
         for (const z of this.zones(f))
           for (let i = 0; i <= 2; i++) {
             const k = i / 2, p = [0, 1, 2].map((a) => z.a[a] + (z.b[a] - z.a[a]) * k);
@@ -770,6 +770,7 @@
       this.stepNades(dt);
       this.stepRockets(dt);
       if (this.stepGadgets) this.stepGadgets(dt);
+      if (this.stepExtras) this.stepExtras(dt);
       this.stepMines(dt);
       this.stepFires(dt);
       if (this.traps.length) this.stepTraps(dt);
@@ -815,7 +816,7 @@
       } else if (this.host && !f.remote) {
         this.think(f, def, dt);
         /* Busy with something else, such as a swing or a stagger: no climbing, but the ground still counts. */
-        if (!def.flies && !def.floats && f.kind !== 'human' && f.state !== 'move' && !this.airborne(f) && !(f.kind === 'leaper' && f.hop)) this.footing(f, def, dt, null);
+        if (!def.flies && !def.floats && f.kind !== 'human' && f.state !== 'move' && !f.boing && !this.airborne(f) && !(f.kind === 'leaper' && f.hop)) this.footing(f, def, dt, null);
       }
       else this.follow(f, dt);
       this.setHeight(f);
@@ -845,7 +846,7 @@
       if (job) return job;
       let best = null, low = FAR;
       for (const p of this.players) {
-        if (!p.alive || p.away) continue;
+        if (!p.alive || p.away || (p.veil > 0 && f.kind !== 'human' && this.hidden(p, f.x, f.z))) continue;
         let d = Math.hypot(p.x - f.x, p.z - f.z);
         if (p.id === f.goal) d *= 0.8;
         if (d < low) { low = d; best = p; }
@@ -860,7 +861,7 @@
     }
 
     think(f, def, dt) {
-      if (f.target) return;
+      if (f.target || f.boing) return;
       if (f.kind === 'human') return f.seat === undefined ? this.thinkBot(f, def, dt) : this.thinkSeat(f, def, dt);
       if (f.state === 'stun') { if (f.t >= 0.5) this.setState(f, 'move'); return; }
       const p = this.target(f);
@@ -1287,7 +1288,8 @@
 
     /* ---------- a computer opponent for duels ---------- */
     thinkBot(f, def, dt) {
-      const p = this.target(f), skill = CS.LEVELS[this.level].bot;
+      const seen = this.target(f), p = seen && seen.veil > 0 ? this.lostSight(f, seen) : seen, skill = CS.LEVELS[this.level].bot;
+      if (seen && !(seen.veil > 0)) f.saw = null;
       /* It beat you, and it is happy about it. */
       if (this.phase !== 'fight' && this.me && !this.me.alive) {
         f.cheer = (f.cheer || 0) + dt;
@@ -1494,6 +1496,7 @@
         const y = Math.max(0.15, n.y);
         if (n.kind === 'ice') this.freeze(n.x, y, n.z, n.radius, n.mine ? { by: n.by, weapon: 'icebomb' } : null, n.dmg);
         else if (n.kind === 'fire') this.addFire(n.x, y, n.z, n.radius, n.mine ? { by: n.by, weapon: 'firebomb' } : null, n.dmg);
+        else if (n.kind === 'jelly') this.addJelly(n.x, n.y, n.z, { by: n.by, mine: n.mine, dmg: n.dmg });
         else if (n.kind === 'hole') this.addHole(n.x, n.y, n.z, { by: n.by, mine: n.mine, dmg: n.dmg, radius: n.radius });
         else this.blast(n.x, y, n.z, n.radius, n.dmg, n.mine ? { by: n.by, weapon: n.weapon || 'grenade' } : null);
       }
@@ -2389,7 +2392,7 @@
     resupply(wave) {
       this.revive();
       this.heal(20);
-      this.addUtility(/medkit|shield/.test(this.kit.id) ? wave % 2 : Math.max(0, this.kit.def.count - this.kit.count) || 1);
+      this.addUtility(/medkit|shield|cloak/.test(this.kit.id) ? wave % 2 : Math.max(0, this.kit.def.count - this.kit.count) || 1);
       for (const g of Object.values(this.bag)) if (g.def.mag) g.spare = Math.min(g.spare + this.pack(g), Math.max(this.room(g), g.spare));
       this.score += wave * 50;
     }

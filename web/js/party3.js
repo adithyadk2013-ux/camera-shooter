@@ -11,7 +11,7 @@
 
   const old = {}, ADD = (CS.ADDONS = CS.ADDONS || []);
   /* The words of the modes before: whatever is not new here goes to them. */
-  for (const k of ['lateLine', 'lateDown', 'backIn', 'lateWin', 'lateOver']) old[k] = ADD.map((q) => q[k]).filter(Boolean).pop();
+  for (const k of ['lateLine', 'lateDown', 'backIn', 'lateWin', 'lateOver', 'on_hurt']) old[k] = ADD.map((q) => q[k]).filter(Boolean).pop();
   ADD.push({
     /* ---------- before it starts ---------- */
     openWords(game) {
@@ -67,7 +67,7 @@
     on_thawed({ seat, saved }) {
       if (saved) { this.run.saved = (this.run.saved || 0) + 1; this.tally('thawed'); this.hud.tip(`You saved ${seat.name}`, 2); this.buzz(20); this.missions(); }
     },
-    on_hurt({ foe, dmg, info }) { if (foe && foe.big && info && info.by === this.me.id && this.run) this.run.dealt = (this.run.dealt || 0) + dmg; },
+    on_hurt(d) { const { foe, dmg, info } = d; old.on_hurt.call(this, d); if (foe && foe.big && info && info.by === this.me.id && this.run) this.run.dealt = (this.run.dealt || 0) + dmg; },
     /* Where your own snowman stands, or somebody else once you have no lives left. */
     lateWatch() {
       const { game, me } = this, s = game.mySeat, q = s && s.icy;

@@ -1,7 +1,7 @@
 /* Run with: node --test test/newyear.test.js - what came with version 2.8: five enemies, Boss rush, win effects, the New Year party. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'days', 'rules', 'teams', 'fold', 'breach', 'controls']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'lands4', 'progress', 'days', 'rules', 'teams', 'fold', 'breach', 'alive', 'controls']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, DT = 1 / 60, LOAD = { primary: 'rifle', secondary: 'pistol', melee: 'katana', utility: 'grenade' };
 function setup({ world = 'arena', wave = 5, bare = world === 'arena' } = {}) {
   const g = new CS.Game({ world, mode: 'survival', seed: 3, level: 1 }), log = [];
@@ -163,8 +163,8 @@ test('version 3.0 finds its own words where they were, and none of the new ones 
   for (const w of hash) { if (w[1] === 'o') assert.ok(w.length <= 3 + Math.ceil(11 / 6)); if (w[1] === '1') assert.ok(w.length <= 2 + 5 * 4); assert.ok(w[1] !== '2'); if (w[1] === 'w') assert.equal(w.split('.').length, 4); }
   assert.deepEqual(CS.tidySave(old30(sent)), CS.tidySave(sent));
   /* The same for whatever comes after this version. */
-  const later = CS.tidySave({ ...sent, got: [...sent.got, '%5o00A', '%5wabc.1'] });
-  assert.ok(later.got.includes('%5o00A') && CS.packSave(later).got.includes('%5wabc.1'));
+  const later = CS.tidySave({ ...sent, got: [...sent.got, '%6o00A', '%6wabc.1'] });
+  assert.ok(later.got.includes('%6o00A') && CS.packSave(later).got.includes('%6wabc.1'));
   /* Two of one kind: the best of both, and the newest choice. */
   const x = CS.packSave(dressed({ own: ['h-cap'], hat: 'h-cap', edge: '', win: '' })), y = CS.packSave(dressed({ own: ['h-ufo'], hat: 'h-ufo', edge: '', win: '', when: 1798453354000 })), both = CS.tidySave({ ...y, got: [...x.got, ...y.got] });
   assert.deepEqual(both.own.filter((id) => id.startsWith('h-')), ['h-cap', 'h-ufo']); assert.equal(both.hat, 'h-ufo');

@@ -30,6 +30,9 @@
         for (let i = 0; i < 14; i++) { const x = (rand() * 2 - 1) * most, z = (rand() * 2 - 1) * most, k = fits(x, z) * (1 + rand() * 0.4); if (k > score) { score = k; best = { x, z }; } }
         if (best) list.push({ kind: kinds[n % kinds.length], ...best, y: 0, rot: rand() * 6.28 });
       }
+      /* Crates that shut off a piece of the map go away again, the one that helps most first. */
+      const real = this.solids, room = (things) => { if (things) grid.rebuild(real.concat(CS.makeSolids(things))); let k = 0; for (const v of grid.flood(this.starts[0].x, this.starts[0].z, new Uint16Array(grid.n * grid.n))) if (v < 65535) k++; return k; };
+      const all = room(); for (let n = 0; n < 4 && room(list) < all * 0.88; n++) { let best = 0, at = 0; list.forEach((_, i) => { const k = room(list.filter((q, j) => j !== i)); if (k > best) { best = k; at = i; } }); list.splice(at, 1); }
       this.things = list;
       const more = CS.makeSolids(list);
       for (const s of more) { s.id += this.solids.length; s.extra = true; s.blast = false; s.hp = s.full = 0; }

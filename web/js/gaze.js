@@ -8,7 +8,7 @@
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const nap = (ms) => new Promise((r) => setTimeout(r, ms)), rid = () => Math.random().toString(36).slice(2, 10);
   /* The words in a message, and what they mean: mode and kind of waves. */
-  const WORDS = { coop: ['coop', ''], coop2: ['coop', ''], rush: ['coop', 'rush'], base: ['coop', 'base'], tower: ['coop', 'tower'], heist: ['coop', 'heist'], bus: ['coop', 'bus'], team: ['team', ''], party: ['team', ''], party2: ['team', ''], party3: ['team', ''], duel: ['duel', ''] };
+  const WORDS = { coop: ['coop', ''], coop2: ['coop', ''], rush: ['coop', 'rush'], base: ['coop', 'base'], tower: ['coop', 'tower'], heist: ['coop', 'heist'], bus: ['coop', 'bus'], diner: ['coop', 'diner'], team: ['team', ''], party: ['team', ''], party2: ['team', ''], party3: ['team', ''], party4: ['team', ''], party5: ['team', ''], duel: ['duel', ''] };
   const whole = (v, lo, hi, or) => (Number.isInteger(v) ? clamp(v, lo, hi) : or);
   const COLOUR = ['#9cc9ff', '#ff9d8f'];
 

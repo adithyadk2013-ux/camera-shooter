@@ -9,6 +9,8 @@
   function build(o) {
     const k = new CS.Sculpt(), rig = 'heavy', { main, seg = 16, square = 2.3, wide = 1, thick = 1, flat = false } = o, limb = o.limb || main, low = o.low || limb, foot = o.foot || low, hand = o.hand || limb;
     const part = (name, fn) => on(k, rig, name, fn), ring = (list, w) => list.map(([y, x, z, ...q]) => [y, x * w, z * w, ...q]);
+    /* Nothing but bones, or blocks: then they bring a body of their own. */
+    if (o.bare) return { k, part };
     part('hips', () => k.loft(ring([[-0.16, 0.2, 0.17], [-0.04, 0.33, 0.25], [0.08, 0.345, 0.26], [0.2, 0.32, 0.245]], wide), { seg, square, flat, ...low }));
     part('spine', () => k.loft(ring([[-0.04, 0.3, 0.23], [0.1, 0.37, 0.3, 0, 0.03], [0.24, 0.44, 0.35, 0, 0.045], [0.42, 0.5, 0.36, 0, 0.03], [0.58, 0.54, 0.34, 0, 0], [0.7, 0.49, 0.3, 0, -0.03], [0.8, 0.34, 0.24, 0, -0.02], [0.88, 0.18, 0.17, 0, 0.05]], wide), { seg, square, flat, ...main }));
     for (const [s, d] of SIDES) {

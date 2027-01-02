@@ -246,6 +246,6 @@ test('four on each side: everybody has their own place to start, and nothing cha
     const { g } = battle({ kind: 'snow', size: 4, world }); for (const side of [0, 1]) { const list = g.seats.filter((s) => s.side === side).map((s) => g.startOf(s)); assert.equal(list.length, 4); for (let i = 0; i < 4; i++) for (let k = i + 1; k < 4; k++) assert.ok(Math.hypot(list[i].x - list[k].x, list[i].z - list[k].z) > 0.8, world); for (const s of list) assert.ok(g.grid.open(s.x, s.z), world); }
     assert.equal(CS.teamSpots(battle({ kind: 'fight', size: 3, world }).g)[0].start.length, 3);
   }
-  assert.deepEqual(T.kinds.slice(0, 8), ['fight', 'flag', 'guns', 'infect', 'last', 'hide', 'lava', 'mix']); assert.deepEqual(T.kinds.map((k) => T.word(k)), ['team', 'team', 'party', 'party', 'party2', 'party2', 'party3', 'party3', 'party4', 'party4', 'party4', 'party4']);
+  assert.deepEqual(T.kinds.slice(0, 8), ['fight', 'flag', 'guns', 'infect', 'last', 'hide', 'lava', 'mix']); assert.deepEqual(T.kinds.map((k) => T.word(k)), ['team', 'team', 'party', 'party', 'party2', 'party2', 'party3', 'party3', 'party4', 'party4', 'party4', 'party4', 'party5', 'party5']);
   for (const id of ['snowball', 'paintgun', 'paintbomb', 'club', 'boulder']) { assert.ok(CS.WEAPONS[id].hidden); assert.ok(CS.WEAPON_IDS.indexOf(id) > CS.WEAPON_IDS.indexOf('hook')); for (const s of CS.SLOTS) assert.ok(!s.picks.includes(id)); }
 });

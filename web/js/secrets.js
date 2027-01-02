@@ -107,6 +107,7 @@
     deep: ['#0f5f73', '#3df0ff', '#7f9492'], mall: ['#b8322c', '#ffd23c', '#a69f95'], school: ['#1f5a3a', '#ffe066', '#a06a52'], orbit: ['#26327a', '#7f8cff', '#8b93a3'],
     bedroom: ['#7a3fb0', '#ffe07a', '#a4b4c4'], train: ['#7a2a24', '#ffb04a', '#8a7a68'], hospital: ['#1f6a5a', '#7affb0', '#9aa8a2'], stadium: ['#1f4fa0', '#ffffff', '#9aa09a'], islands: ['#5a3f9a', '#7affe8', '#c2b8a6'],
     house: ['#1f5f58', '#ffe08a', '#b49a8a'], times: ['#7a4a1a', '#ffc24a', '#8f8a7a'],
+    museum: ['#5a1f3a', '#8fb4ff', '#9a93a0'], mine: ['#7a4a1a', '#ffb43a', '#7a6a58'], pixel: ['#3a2a9a', '#7affea', '#8a8ab0'],
   };
   CS.vaultGlow = (map) => (STYLE[map] || STYLE.arena)[1];
   const X = 4.6, BACK = -6.7, FRONT = 5.9, WALL = 2.65, TOP = 4.35, CHEST = -3.75, STAND = -5.45, RIBS = [5.6, 2.7, -0.2, -3.1, -6];

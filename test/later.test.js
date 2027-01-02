@@ -5,6 +5,7 @@ require('../web/js/data.js');
 require('../web/js/lands.js');
 require('../web/js/lands2.js');
 require('../web/js/lands3.js');
+require('../web/js/lands4.js');
 require('../web/js/progress.js');
 require('../web/js/rules.js');
 require('../web/js/teams.js');
@@ -17,6 +18,7 @@ require('../web/js/controls.js');
 globalThis.window = globalThis;
 require('../web/js/gifts.js');
 require('../web/js/fold.js');
+require('../web/js/alive.js');
 require('../web/js/breach.js');
 const CS = globalThis.CS;
 

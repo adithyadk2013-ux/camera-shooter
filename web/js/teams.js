@@ -16,19 +16,22 @@
    With two teams again, since version 3.9:
                paint  colour the floor, the team with more of it wins (paint.js)
                snow   one snowball turns you into a snowman, every hit is a point (snow.js)
+   And since version 4.5:
+               bomb   everybody for themselves: pass the ticking bomb on before it goes off (hotbomb.js)
+               king   two teams, and each has to look after a king without a gun (king.js)
    One phone, the host, runs the bots, the flags and the score. Every phone owns its own player.      */
 (function (root) {
   const CS = root.CS, { clamp, damp, wrap } = CS;
   const T = (CS.TEAM = {
     /* Their order travels between phones, so only add at the end. */
-    kinds: ['fight', 'flag', 'guns', 'infect', 'last', 'hide', 'lava', 'mix', 'giant', 'paint', 'snow', 'own'], names: { fight: 'Team fight', flag: 'Capture the flag', guns: 'Gun game', infect: 'Infection', last: 'Last one standing', hide: 'Hide and seek', lava: 'Floor is lava', mix: 'Surprise mode', giant: 'Beat the giant', paint: 'Paint battle', snow: 'Snowball fight', own: 'Your own rules' }, sizes: [2, 3, 4],
+    kinds: ['fight', 'flag', 'guns', 'infect', 'last', 'hide', 'lava', 'mix', 'giant', 'paint', 'snow', 'own', 'bomb', 'king'], names: { fight: 'Team fight', flag: 'Capture the flag', guns: 'Gun game', infect: 'Infection', last: 'Last one standing', hide: 'Hide and seek', lava: 'Floor is lava', mix: 'Surprise mode', giant: 'Beat the giant', paint: 'Paint battle', snow: 'Snowball fight', own: 'Your own rules', bomb: 'Hot bomb', king: 'Guard the king' }, sizes: [2, 3, 4],
     /* What came with version 3.0 and later has room for eight. Older apps do not know these, so they travel under another word. */
     late: (kind) => T.kinds.indexOf(kind) > 3, sizesOf: (kind) => (T.late(kind) ? [2, 3, 4] : [2, 3]),
-    word: (kind) => (T.kinds.indexOf(kind) > 7 ? 'party4' : kind === 'lava' || kind === 'mix' ? 'party3' : T.late(kind) ? 'party2' : T.party(kind) ? 'party' : 'team'),
+    word: (kind) => (T.kinds.indexOf(kind) > 11 ? 'party5' : T.kinds.indexOf(kind) > 7 ? 'party4' : kind === 'lava' || kind === 'mix' ? 'party3' : T.late(kind) ? 'party2' : T.party(kind) ? 'party' : 'team'),
     /* One life each, and everybody for themselves. */
-    once: (kind) => kind === 'last' || kind === 'lava', alone: (kind) => ['guns', 'last', 'lava', 'mix', 'own'].includes(kind),
-    goal: { fight: { 2: 15, 3: 20 }, flag: { 2: 3, 3: 3 }, guns: { 2: 10, 3: 13 }, infect: { 2: 1, 3: 1 }, last: { 2: 1, 3: 1, 4: 1 }, hide: { 2: 1, 3: 1, 4: 1 }, lava: { 2: 1, 3: 1, 4: 1 }, mix: { 2: 99, 3: 99, 4: 99 }, giant: { 2: 1, 3: 1, 4: 1 }, paint: { 2: 100, 3: 100, 4: 100 }, snow: { 2: 20, 3: 30, 4: 40 }, own: { 2: 99, 3: 99, 4: 99 } }, time: { fight: 300, flag: 420, guns: 480, infect: 150, last: 140, hide: 150, lava: 130, mix: 180, giant: 210, paint: 120, snow: 210, own: 240 },
-    party: (kind) => !['fight', 'flag', 'paint', 'snow'].includes(kind),
+    once: (kind) => ['last', 'lava', 'bomb'].includes(kind), alone: (kind) => ['guns', 'last', 'lava', 'mix', 'own', 'bomb'].includes(kind),
+    goal: { fight: { 2: 15, 3: 20 }, flag: { 2: 3, 3: 3 }, guns: { 2: 10, 3: 13 }, infect: { 2: 1, 3: 1 }, last: { 2: 1, 3: 1, 4: 1 }, hide: { 2: 1, 3: 1, 4: 1 }, lava: { 2: 1, 3: 1, 4: 1 }, mix: { 2: 99, 3: 99, 4: 99 }, giant: { 2: 1, 3: 1, 4: 1 }, paint: { 2: 100, 3: 100, 4: 100 }, snow: { 2: 20, 3: 30, 4: 40 }, own: { 2: 99, 3: 99, 4: 99 }, bomb: { 2: 1, 3: 1, 4: 1 }, king: { 2: 3, 3: 3, 4: 4 } }, time: { fight: 300, flag: 420, guns: 480, infect: 150, last: 140, hide: 150, lava: 130, mix: 180, giant: 210, paint: 120, snow: 210, own: 240, bomb: 240, king: 300 },
+    party: (kind) => !['fight', 'flag', 'paint', 'snow', 'king'].includes(kind),
     /* Seconds until you are back, how long nobody can hurt you then, how close you take a flag, how long it lies around. */
     back: 4, safe: 1.6, grab: 1.35, lie: 15, load: 0.9,
     bots: ['Rook', 'Echo', 'Pike', 'Juno', 'Moss', 'Wren', 'Finch', 'Dash'],
@@ -113,6 +116,8 @@
       if (kind === 'paint') this.setPaint();
       if (kind === 'snow') this.setSnow();
       if (kind === 'own') this.setOwn(own);
+      if (kind === 'bomb') this.setBomb();
+      if (kind === 'king') this.setKing();
     },
     /* How big somebody in this place is, and how much health they begin with. Only the giant is different: see giant.js. */
     bigOf() { return undefined; },
@@ -201,7 +206,7 @@
     /* Everyone who is up on the other side. */
     rivals(side) {
       const out = [];
-      for (const s of this.seats) { if (s.side === side) continue; const p = this.standing(s); if (p) out.push(p); }
+      for (const s of this.seats) { if (s.side === side) continue; const p = this.standing(s); if (p && !(p.veil > 0)) out.push(p); }
       return out;
     },
     /* Whoever sits there, if they are on their feet: a player (with y) or a fighter (y as well). */
@@ -278,6 +283,8 @@
       if (this.kind === 'paint') this.stepPaint(dt);
       if (this.kind === 'snow') this.stepSnow(dt);
       if (this.kind === 'own') this.stepOwn(dt);
+      if (this.kind === 'bomb') this.stepBomb(dt);
+      if (this.kind === 'king') this.stepKing(dt);
       if (!this.host) return;
       this.stepFlags(dt);
       if (this.phase === 'fight' && (this.timeLeft <= 0 || (this.party ? this.partyDone(dt) : this.points.some((p) => p >= this.goal)))) this.endTeam();
@@ -394,7 +401,7 @@
         b.prey = null; b.sees = false;
         for (const p of this.rivals(f.side)) {
           const tall = this.tallOf(p), sees = this.clear(f.x, f.up + (1.45 - 0.6 * f.low) * this.sizeOf(f), f.z, p.x, p.y + 1.35 * tall, p.z) && (this.kind !== 'last' || this.notices(f, b, p)) && (!this.mixed || !this.mixed.far || Math.hypot(p.x - f.x, p.z - f.z) < this.mixed.far);
-          const d = Math.hypot(p.x - f.x, p.z - f.z) * (sees ? 1 : 3) * (p === b.last ? 0.7 : 1) * (this.flags.length && this.flags[f.side].at === 'held' && this.standing(this.seats[this.flags[f.side].by] || {}) === p ? 0.5 : 1);
+          const d = Math.hypot(p.x - f.x, p.z - f.z) * (sees ? 1 : 3) * (p === b.last ? 0.7 : 1) * this.worth(p) * (this.flags.length && this.flags[f.side].at === 'held' && this.standing(this.seats[this.flags[f.side].by] || {}) === p ? 0.5 : 1);
           if (d < low) { low = d; b.prey = p; b.sees = sees; }
         }
         if (b.prey !== b.last) { b.last = b.prey; b.see = 0; }
@@ -409,7 +416,7 @@
         b.to = this.errand(f, seat, b);
         b.flow = this.grid.flood(b.to.x, b.to.z, b.flow || new Uint16Array(this.grid.n * this.grid.n));
       }
-      const left = Math.hypot(b.to.x - f.x, b.to.z - f.z), helps = this.kind === 'snow' && Boolean(this.rescue(f, seat)), dance = !helps && !zed && sees && !carries && !b.hurry && dist < 12 && (['fight', 'last', 'giant', 'snow'].includes(this.kind) || b.stay || dist < 5) && left > 1.2;
+      const left = Math.hypot(b.to.x - f.x, b.to.z - f.z), helps = this.kind === 'snow' && Boolean(this.rescue(f, seat)), dance = !helps && !zed && sees && !carries && !b.hurry && dist < 12 && (['fight', 'last', 'giant', 'snow', 'king'].includes(this.kind) || b.stay || dist < 5) && left > 1.2;
       let gx = 0, gz = 0, speed = 0;
       if (dance) {
         b.goal -= dt;
@@ -454,6 +461,8 @@
       if (!shot.hit || far) return;
       if (p.me) p.hurt(dmg, f.x, f.z, f.id); else this.hurtFoe(p, dmg * (this.kind === 'last' ? CS.ZONE.mild : 1), { by: f.id, part: 'body', at: shot.to, dir: shot.dir });
     },
+    /* Is somebody more worth aiming at than the others? See king.js. */
+    worth() { return 1; },
     /* How much of somebody there is to aim at: less while they slide, and in Surprise mode people come in all sizes. */
     tallOf(p) { return p.me ? p.tall : (1 - 0.42 * (p.low || 0)) * this.sizeOf(p); },
     /* A bot with claws or a knife has to come close. */

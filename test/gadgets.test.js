@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'traps', 'reach', 'gadgets', 'bullets', 'teams', 'last', 'hide', 'lava', 'mix', 'toss', 'giant', 'paint', 'snow', 'own', 'base', 'quest', 'tower', 'heist', 'bus', 'fold', 'breach', 'net']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'lands4', 'progress', 'rules', 'traps', 'reach', 'gadgets', 'extras', 'bullets', 'teams', 'last', 'hide', 'lava', 'mix', 'toss', 'giant', 'paint', 'snow', 'own', 'base', 'quest', 'tower', 'heist', 'bus', 'fold', 'breach', 'alive', 'net']) require(`../web/js/${f}.js`);
 const { room } = require('./room.js');
 const CS = globalThis.CS, { JET: J, RANG: R, DOOR: D, HOLE: H } = CS, MINE = ['jetpack', 'boomerang', 'portal', 'blackhole'], DT = 1 / 60;
 

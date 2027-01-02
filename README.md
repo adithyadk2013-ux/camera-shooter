@@ -1,6 +1,6 @@
 # Camera Shooter
 
-A first-person wave shooter with twenty-two maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base, a jungle temple, a pirate ship, a theme park at night, a volcano, a haunted castle, a candy land, an underwater base, a shopping mall, a school, a space station, a giant bedroom, a moving train, a haunted hospital, a football stadium, sky islands, a house where you walk on the walls and the ceiling, and a time machine. You can also play in your own room through the camera.
+A first-person wave shooter with twenty-five maps: a foggy wasteland, a snowed-in railway station, a desert town, a neon city at night, a moon base, a jungle temple, a pirate ship, a theme park at night, a volcano, a haunted castle, a candy land, an underwater base, a shopping mall, a school, a space station, a giant bedroom, a moving train, a haunted hospital, a football stadium, sky islands, a house where you walk on the walls and the ceiling, a time machine, a museum at night, an old gold mine and a pixel world. You can also play in your own room through the camera.
 It runs in any browser, can be added to the Home Screen, and has an Android app.
 
 | Folder | What is in it |
@@ -26,9 +26,16 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Beat the giant:** one player grows as tall as a house, with a club, rocks and a ring on the ground after every jump. Everybody else has three lives to bring the giant down.
 - **Paint battle:** two teams shoot paint at the floor. You are fast on your own colour, and after two minutes the team with more colour wins.
 - **Snowball fight:** no guns, only snowballs. One hit makes you a snowman, and a friend can free you.
+- **Hot bomb:** one player holds a ticking bomb. Touch somebody to pass it on before it goes off. The last one left wins (`web/js/hotbomb.js`).
+- **Guard the king:** one player on each team wears a crown and has no gun, only a sceptre. Keep yours safe and catch theirs. When a king falls, the crown goes to the next one (`web/js/king.js`).
+- **Zombie restaurant:** hungry zombies sit down at the tables. Take the food they want from the counter and throw it to them before they get angry. After five rounds you close. Alone or with friends, on every map (`web/js/diner.js`).
+- **Race your ghost:** play a map again with a see-through copy of yourself from your best game, and try to get more points than it did (`web/js/race.js`).
 - **Your own rules:** pick the gravity, the weapon, the speed, the lives and the size for a match with friends.
 - **Upside-down house:** walk from the floor up the wall and on along the ceiling, or jump high enough and fall up. Shots go straight through the room. How that works is in `web/js/fold.js`.
 - **Time machine:** a map that changes while you play, from dinosaurs to knights to the future, with other enemies' hats, other weather and another look for everything you can hide behind.
+- **Museum at night:** every time the big clock strikes, everything wakes up: the dinosaur bites, the knights swing their axes and a storm blows out of the paintings. They do not care whether you or a zombie stands in front of them (`web/js/alive.js`).
+- **Old gold mine:** jump into a mine cart and ride it all the way round, over the bridge and through the zombies.
+- **Pixel world:** everything in it is made of blocks, also the zombies, your gun and your hands (`web/js/blocks.js`). Jump up against the yellow boxes to get something out of them.
 - **Walls you can blow up:** two on every map, and the huts. Look for the cracks (brick walls have an orange cross too), throw a bomb, and run through the hole.
 - **Traps you can switch on:** two on every map: saw blades, an electric fence, flame jets, ice vents or a big hammer. Shoot the green switch, or walk up to it, and the trap runs for nine seconds. Then it has to rest (`web/js/traps.js`).
 - **Endless tower:** a building without a top. Every floor is harder than the one below, with a twist here and there and a boss on every tenth. You choose an upgrade in the lift.
@@ -44,6 +51,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Real weapons in hand:** everybody holds what they are really using, from the bat to the rocket launcher.
 - **Bow and grappling hook:** hold to pull the string and let go to shoot; the longer you pull, the harder the arrow hits. The hook pulls you up onto roofs in wave games, again and again.
 - **Jetpack, portal gun and black hole bomb:** fly over the zombies until the tank is empty, set two doors and walk (or shoot) from one to the other, or throw a small black hole that pulls everybody in. They work in wave games and on the practice range (`web/js/gadgets.js`).
+- **Umbrella, jelly grenade and invisible cloak:** the umbrella stops what comes from the front until it turns inside out, the jelly is a trampoline for you and sticky for zombies, and under the cloak nobody sees you until you shoot (`web/js/extras.js`).
 - **Boomerang:** it hits on the way out and again on the way back, in every mode.
 - **Six guns to claim with missions:** a cowboy rifle that shoots through two, a tommy gun, a dragon shotgun that sets fire, a grenade launcher, a freeze ray and a lightning gun that jumps from one enemy to the next. Each has its own missions, then a gold Claim button (`web/js/bullets.js`, `web/js/newguns.js`).
 - **Weapon mastery:** the more enemies you beat with a weapon, the cooler it looks: bronze, silver, gold, glowing, legend. Friends see it too.
@@ -52,6 +60,7 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Hats and blade paint:** 38 hats from a baseball cap to a little UFO, and 15 paints for every blade you carry. Friends see your hat, and you see it when you show an emote.
 - **Gun charms and footprints:** a tiny skull, a duck or a star that swings from your gun, and fire, flowers, ice or a rainbow where you have walked. Friends see them too.
 - **Emotes for two:** a high five, a piggyback ride or a dance together. One of you asks, the other one comes close and taps the smile. In team battles the computer players join in.
+- **Stickers:** pictures from the shop that you spray on a wall with the emote wheel. Everybody who plays with you sees them. Only fixed pictures, no text (`web/js/sprays.js`).
 - **Win effects:** confetti, lightning, fireworks and more when you beat somebody, from the shop. Friends see them too.
 - **Seven holidays:** Valentine's Day, Holi, Easter, Diwali, Halloween, Christmas and New Year. Each comes by itself on its own days (`web/js/days.js`) and changes every map: the sky, lights, snow, balloons or bats, hats for the zombies and its own tune. There is a present, things in the shop that are only there on those days, and ten hidden things to find on every map in a wave game. Super admins can start each one on any day or stop it.
 - **Things that move:** zip lines, jump pads, lifts and doors on every map.
@@ -59,12 +68,13 @@ It runs in any browser, can be added to the Home Screen, and has an Android app.
 - **Friends:** see who is online and invite them with one tap.
 - **Clans and clan battles:** a team with its own name and colour, and a leaderboard for clans. The leader can challenge another clan, or the robots: for two days every game in waves counts, and the five best of each clan are added up. Everybody who played gets coins, and winners get a golden laurel and a battle flag.
 - **Clan house:** a hall for every clan, with its own colour and name on the walls. Walk about in it with the others, dance on the lights, ride the zip line from the gallery, and look at the twelve trophies the clan has or still has to win. Nobody can be hurt in there, and only members come in.
+- **Friend missions:** three jobs for two every day. Play with a friend, and both of you get the coins (`web/js/mates.js`).
 - **Watch a friend play** and cheer for them, from the friends list or from a room. You can switch it off for yourself in Settings.
 - **Player pages:** tap a name in a list and see what that player wears, their best score, their clan and the gun they like best.
 - **Your best moment as a video,** with a button to download it and one to send it. How that works on each kind of phone is in `web/js/film.js`.
 - **Record everything:** press Record on the first screen (or O on a computer), and the whole game is filmed with its sound: menus, shop, matches. It goes on until you press Stop or close the game, and saves by itself: in the gallery with the Android app, in Downloads in a browser. The page is painted into the video by `web/js/painter.js`; how a video stays whole when the game is closed in the middle is in `web/js/record.js`.
 - **Photo mode:** press F on a computer (or the little camera at the top), "Take a photo" when you stop the game on a phone, or open it on the last page. Then move the camera around: go back a few seconds, change the colours, do an emote, put a frame around it, then download or send the picture (`web/js/photo.js`).
-- **Monster book:** a page for all 11 enemies and 20 bosses, with a tip for each. Beat one to open its page, beat more for its stars. Half the book and the whole book have prizes nobody can buy (`web/js/book.js`).
+- **Monster book:** a page for all 11 enemies and 25 bosses, with a tip for each. Beat one to open its page, beat more for its stars. Half the book and the whole book have prizes nobody can buy (`web/js/book.js`).
 - **A present every day:** each one is better than the one before, with something to wear in every seventh. Whoever misses a day loses nothing (`web/js/daily.js`).
 - **Smooth on old phones:** the game looks at the phone, picks how detailed the picture is, and makes it lighter when it stutters. There is a Fastest picture and a switch to save battery in Settings (`web/js/pace.js`).
 - **The rarest things in the game:** a glow in the dark set that only the owner of the game has and can give away.

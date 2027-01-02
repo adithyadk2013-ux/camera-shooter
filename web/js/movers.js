@@ -29,6 +29,9 @@
     den: { wall: '#6d4122', rib: '#3a2112', roof: '#7a4a28', door: '#a8713e', lamp: '#ffc27a', metal: 0, wear: 0.1 },
     house: { wall: '#7a2f3a', rib: '#e0ac3a', roof: '#4a2a1c', door: '#1f5f58', lamp: '#ffdf9a', metal: 0, wear: 0 },
     times: { wall: '#8a5f2e', rib: '#d8a84a', roof: '#3f4a52', door: '#2f5f6a', lamp: '#ffc24a', metal: 0.35, wear: 0.2 },
+    museum: { wall: '#4a3a5a', rib: '#c39a45', roof: '#2f2a3c', door: '#7a2a34', lamp: '#8fb4ff', metal: 0, wear: 0.05 },
+    mine: { wall: '#7a5230', rib: '#4f3520', roof: '#5f5a52', door: '#3f4f5a', lamp: '#ffb04a', metal: 0, wear: 0.4 },
+    pixel: { wall: '#4f7fd8', rib: '#f4f0e0', roof: '#e0483c', door: '#f2b632', lamp: '#7affea', metal: 0, wear: 0 },
     islands: { wall: '#e6dcc6', rib: '#c9a85a', roof: '#4fa89a', door: '#8a5fc0', lamp: '#8affea', metal: 0, wear: 0.1 },
   };
   const now = () => STYLE[CS.theme] || STYLE.arena;
@@ -74,7 +77,7 @@
     for (const s of [1, -1]) k.box(0.14, h, thick, { at: [s * (w / 2 - 0.07), h / 2, 0], bevel: 0.018, ...STEEL });
     k.box(w, 0.1, thick, { at: [0, h - 0.05, 0], bevel: 0.018, ...top });
     /* In the dark places a line of light along the top. */
-    if (['neon', 'moon', 'deep', 'orbit', 'hospital'].includes(CS.theme)) for (const s of [1, -1]) k.box(w - 0.34, 0.035, 0.03, { at: [0, h - 0.16, s * thick * 0.5], bevel: 0.006, color: skins().st.lamp, glow: 2.1 });
+    if (['neon', 'moon', 'deep', 'orbit', 'hospital', 'museum', 'mine'].includes(CS.theme)) for (const s of [1, -1]) k.box(w - 0.34, 0.035, 0.03, { at: [0, h - 0.16, s * thick * 0.5], bevel: 0.006, color: skins().st.lamp, glow: 2.1 });
   };
   MAKE.board = (k, o, r) => panel(k, 4, 2.6, 0.3, r);
   MAKE.ledge = (k, o, r) => panel(k, 3, 1.05, 0.36, r);

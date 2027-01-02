@@ -1,6 +1,6 @@
-/* Camera Shooter - Endless tower, Treasure robbery and Save the bus on the screen: what you are told, the bar at the top
+/* Camera Shooter - Endless tower, Treasure robbery, Save the bus and the Zombie restaurant on the screen: what you are told, the bar at the top
    left, the arrows, and how it ended. It adds to the app in main.js and to the screen in hud.js.
-   The rules are in quest.js, tower.js, heist.js and bus.js, the drawing is in scenes.js. */
+   The rules are in quest.js, tower.js, heist.js, bus.js and diner.js, the drawing is in scenes.js. */
 (function () {
   const CS = window.CS, { clamp } = CS, $ = (id) => document.getElementById(id);
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -32,15 +32,24 @@
     gate: { big: 'The gate is shut', small: 'Beat the boss to open it', sound: 'wave' },
     weak: { big: 'The bus is falling apart', small: 'Get them off it', sound: 'siren', buzz: [60, 40, 60] },
     waits: { tip: 'The bus only drives when you are near', long: 3 },
+    /* The restaurant. */
+    took: { sound: 'take', vol: 0.5, buzz: 12 },
+    giant: { big: 'Giggles the Clown', small: 'He is so hungry. Feed him until he is full', sound: 'wave', buzz: [60, 40, 60] },
+    mad: { tip: 'Somebody lost their patience. Food still helps!', long: 2.2, buzz: [40, 30, 40] },
+    calmed: { tip: 'Calm again. You have your star back', long: 1.8, sound: 'award' },
+    yuck: { tip: 'They wanted something else', long: 1.3 },
+    full: { big: 'He is full!', small: '', sound: 'award', buzz: [40, 40, 80] },
   };
+
+  const q0 = (game) => game.quest && game.quest.id;
 
   (CS.ADDONS = CS.ADDONS || []).push({
     questHints() {
       const { game } = this, q = game.quest;
-      const [big, small] = { tower: ['Endless tower', 'How high can you get?'], heist: ['Treasure robbery', 'The safe is where the arrow points'], bus: ['Save the bus', 'Keep the zombies off it'] }[q.id];
+      const [big, small] = { tower: ['Endless tower', 'How high can you get?'], heist: ['Treasure robbery', 'The safe is where the arrow points'], bus: ['Save the bus', 'Keep the zombies off it'], diner: ['Zombie restaurant', 'Your guests are hungry'] }[q.id];
       this.hud.banner(big, small, 3);
-      if ((this.set.more[{ tower: 'floors', heist: 'heists', bus: 'buses' }[q.id]] || 0) > 1) return;
-      const say = { tower: 'Beat everybody on a floor, then step into the lift. Every second floor you choose an upgrade.', heist: 'Start the drill, guard it, then carry the gold to the van. Two bags at a time.', bus: 'They want the bus, not you. Jump on its bonnet and then on its roof to ride along.' }[q.id];
+      if ((this.set.more[{ tower: 'floors', heist: 'heists', bus: 'buses', diner: 'diners' }[q.id]] || 0) > 1) return;
+      const say = { tower: 'Beat everybody on a floor, then step into the lift. Every second floor you choose an upgrade.', heist: 'Start the drill, guard it, then carry the gold to the van. Two bags at a time.', bus: 'They want the bus, not you. Jump on its bonnet and then on its roof to ride along.', diner: 'Walk to the food at the counter and it lands on your tray. Look at the bubbles, then throw everybody what they want.' }[q.id];
       $('hint').textContent = say;
       clearTimeout(this.hintT);
       this.hintT = setTimeout(() => { if (this.game === game) $('hint').textContent = ''; }, 9000);
@@ -57,7 +66,18 @@
       if (d.what === 'stashed') { this.me.score += d.n * 100; this.tally('bags', d.n); this.missions(); hud.tip(`${count(d.n, 'bag', 'bags')} in the van`, 1.8); sound.play('coin', { vol: 1 }); this.buzz(40); }
       if (d.what === 'gold') sound.play('coin', { vol: 0.5, gap: 0.2 });
       if (d.what === 'life') hud.tip(d.n ? `${count(d.n, 'life', 'lives')} left` : 'No lives left. Stay on your feet', 2.4);
+      if (q0(game) === 'diner') this.served(d);
       if (d.what === 'hit' && (this.busTold || -99) < game.time - 6) { this.busTold = game.time; hud.tip('They are at the bus!', 2); this.buzz([30, 30, 30]); }
+    },
+    /* The restaurant: what you earned, how many stars there are, and what is new on the menu. */
+    served(d) {
+      const { game, me, hud, sound } = this, q = game.quest, { dishes, rounds } = CS.DINER;
+      if (d.what === 'tip' && d.ok) { me.score += d.n; hud.score(d.at, d.n, d.mad ? 'Calmed' : d.done ? 'Yummy' : ''); if (d.done) this.tally('fed'); this.buzz(20); if (q.chain === 5 || q.chain === 10 || q.chain % 20 === 0 && q.chain) hud.tip(`${q.chain} in a row!`, 1.6); }
+      if (d.what === 'between' && game.time > 3) { const now = rounds[d.round - 1], old = d.round > 1 ? rounds[d.round - 2].dishes : 0; hud.banner(d.round > 1 ? `Round ${d.round}` : 'Zombie restaurant', now.boss ? 'The last guest is a very big one' : d.round === 1 ? 'Your guests are hungry' : now.dishes > old ? `New on the menu: ${dishes[now.dishes - 1].name}` : 'More guests, less patience', 2.6); if (d.round > 1) { sound.play('clear', { vol: 0.8 }); this.missions(); this.save(); } }
+      if (d.what === 'opened') hud.tip('The door is open', 1.6);
+      if (d.what === 'star') { hud.banner('A star is gone', d.n === 1 ? 'Only one left!' : d.n ? `${d.n} left` : '', 1.5); sound.play('siren', { vol: 0.4, vary: 0 }); this.buzz([60, 40, 60]); }
+      if (d.what === 'soon') sound.play('beep', { vol: 0.35, vary: 0, gap: 0.6 });
+      if (d.what === 'tooth' && d.mine && (this.toothTold || -99) < game.time - 4) { this.toothTold = game.time; hud.tip('Only food helps against this hunger', 2); }
     },
     questWave(wave, boss) {
       const { game } = this, T = CS.TOWER, twist = T.twists[T.twist(wave)];
@@ -104,6 +124,12 @@
         if (r.won) { this.tally('buses'); this.tally('people', r.people); this.me.score += r.people * 150; if (r.all) this.award('Everybody Home'); }
         this.hud.banner(r.won ? 'Home!' : 'The bus broke down', r.won ? `${count(r.people, 'person', 'people')} saved` : '', 2.4);
       }
+      if (q.id === 'diner') {
+        r.fresh = r.fed > (more.dinerbest || 0) && r.fed > 0;
+        if (r.fed) this.tally('dinerbest', r.fed);
+        if (r.won) { this.tally('diners'); this.me.score += r.stars * 200; if (r.stars === CS.DINER.stars) this.award('Five Stars'); }
+        this.hud.banner(r.won ? 'Closing time!' : 'The diner is closed', r.won ? `${count(r.stars, 'star', 'stars')}, and everybody is full` : 'They were too hungry', 2.4);
+      }
       this.missions();
       if (r.won) this.bigShow(14);
       this.finish({ ...r, won: Boolean(r.won) });
@@ -124,6 +150,11 @@
         head: r.won ? (r.all ? 'Everybody is home' : 'The bus is home') : 'The bus broke down',
         line: r.won ? `You saved ${r.people} of ${CS.BUS.all} people.` : `You brought it ${Math.round((r.at || 0) * 100)}% of the way.`,
         facts: [['People saved', r.won ? r.people : 0], score, kills, coins], canShare: false,
+      });
+      if (q.id === 'diner') this.menu.result({
+        head: r.won ? (r.stars === CS.DINER.stars ? 'Five stars!' : 'Everybody is full') : 'The diner closed early',
+        line: r.won ? `Your team fed ${count(r.fed, 'guest', 'guests')}, and the giant one too.` : `Your team fed ${count(r.fed, 'guest', 'guests')} and got to round ${r.round} of ${CS.DINER.rounds.length}.`,
+        facts: [['Stars', r.stars], ['Guests fed', r.fed], score, coins], canShare: false,
       });
     },
   });

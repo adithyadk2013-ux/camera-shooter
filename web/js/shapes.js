@@ -466,6 +466,8 @@
         g.setAttribute('skinWeight', new T.Float32BufferAttribute(w, 4));
       }
       g.setIndex(this.i);
+      /* Made of blocks from the start: see blocks.js. */
+      if (this.blocks) g.userData.blocks = true;
       return g;
     }
   }

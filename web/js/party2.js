@@ -6,7 +6,7 @@
   const nth = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   CS.nth = nth;
   /* Somebody who looks like a crate, and was not shot at a moment ago. */
-  CS.veiled = (f, t) => f.thing !== undefined && t - (f.seenHurt === undefined ? -9 : f.seenHurt) > 2.6;
+  CS.veiled = (f, t) => (f.thing !== undefined || f.veil > 0) && t - (f.seenHurt === undefined ? -9 : f.seenHurt) > 2.6;
 
   (CS.ADDONS = CS.ADDONS || []).push({
     /* The line at the top left. */

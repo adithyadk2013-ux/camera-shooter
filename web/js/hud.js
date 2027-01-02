@@ -100,20 +100,23 @@
       this.flag('hud', 'calm', Boolean(game.calm));
       this.basePanel(s); this.questPanel(s);
       this.text('score', me.score.toLocaleString('en'));
+      this.flag('hud', 'race', Boolean(s.race && s.race.ghost));
       this.text('combo', me.combo > 1 ? 'x' + (1 + (me.combo - 1) * 0.1).toFixed(1) + ' combo' : '');
       const melee = Boolean(gun.def.reach || gun.def.pitch || gun.def.comes), clip = me.magSize();
       if (this.shown.down !== !me.alive) { this.shown.down = !me.alive; document.body.classList.toggle('down', !me.alive); }
-      const key = melee ? 'blade' : gun.mag + '/' + (gun.spare === Infinity || me.only ? '∞' : gun.spare) + (me.reloading > 0 ? 'r' : '');
-      if (this.shown.ammo !== key && !this.shown.price) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity || me.only ? '∞' : gun.spare); }
+      const key = melee ? gun.id + (gun.def.food ? me.dish + ',' + me.plates : '') : gun.mag + '/' + (gun.spare === Infinity || me.only ? '∞' : gun.spare) + (me.reloading > 0 ? 'r' : '');
+      if (this.shown.ammo !== key && !this.shown.price) { this.shown.ammo = key; const [b, r] = $('ammo').children; b.textContent = melee ? '' : gun.mag; r.textContent = gun.def.food && me.plates > 0 ? `${CS.DINER.dishes[me.dish].name} x${me.plates}` : gun.def.food ? 'Empty tray' : melee ? gun.def.name : me.reloading > 0 ? 'Reloading' : '/ ' + (gun.spare === Infinity || me.only ? '∞' : gun.spare); }
       if (!this.shown.price) this.flag('ammo', 'low', !melee && gun.mag <= clip * 0.25);
-      this.text('kitn', me.jets ? Math.round(me.fuel * 100) + '%' : me.kit.count === Infinity ? me.kitCool > 0.95 ? String(Math.ceil(me.kitCool)) : '∞' : String(me.kit.count));
-      this.flag('kit', 'none', me.jets ? me.fuel < 0.06 : me.kit.count <= 0 || (me.kit.count === Infinity && me.kitCool > 0));
+      this.text('kitn', me.jets ? Math.round(me.fuel * 100) + '%' : me.kit.def.opens ? Math.round(CS.brollyLeft(me) * 100) + '%' : me.kit.count === Infinity ? me.kitCool > 0.95 ? String(Math.ceil(me.kitCool)) : '∞' : String(me.kit.count));
+      this.flag('kit', 'none', me.jets ? me.fuel < 0.06 : me.kit.def.opens ? Boolean(me.brolly && me.brolly.torn) : me.kit.count <= 0 || (me.kit.count === Infinity && me.kitCool > 0));
       this.flag('slide', 'none', !me.canSkid && me.skidding <= 0);
       const guard = me.guard ? me.guard.hp / me.guard.full : 0;
       /* The same bar shows how much is left in your jetpack. */
       const tank = me.jets && me.alive && (me.flying || me.fuel < 1);
-      this.hide('shieldbar', !(guard > 0 || tank)); this.flag('shieldbar', 'fuel', tank); this.flag('shieldbar', 'low', tank && me.fuel < 0.25);
-      if (guard > 0 || tank) this.bar('guardbar', guard || me.fuel);
+      /* And how long nobody sees you, or what your umbrella can still take. */
+      const veil = me.alive && me.veil > 0 ? me.veil / CS.WEAPONS.cloak.veils : 0, cover = me.alive && me.brolly && me.kit.def.opens && (me.shade || me.brolly.hp < CS.BROLLY.holds) ? Math.max(0.01, CS.brollyLeft(me)) : 0;
+      this.hide('shieldbar', !(guard > 0 || tank || veil || cover)); this.flag('shieldbar', 'fuel', tank); this.flag('shieldbar', 'low', (tank && me.fuel < 0.25) || Boolean(!veil && cover && (cover < 0.3 || me.brolly.torn))); this.flag('shieldbar', 'veil', Boolean(veil));
+      if (guard > 0 || tank || veil || cover) this.bar('guardbar', guard || veil || (tank ? me.fuel : cover));
       this.hide('scope', !gun.def.zoom);
       this.flag('scope', 'on', me.wants);
       if (this.shown.slot !== me.slot) { this.shown.slot = me.slot; $('slots').querySelectorAll('[data-slot]').forEach((b, i) => b.setAttribute('aria-pressed', i === me.slot)); }
@@ -206,6 +209,7 @@
       if (game.mode === 'team') { if (CS.TEAM.late(game.kind)) this.late(s, cx, cy, u); else if (game.party) this.party(s, cx, cy, u); else this.battle(s, cx, cy, u); }
       if (game.core) this.baseMarks(s, cx, cy, u);
       if (game.quest) this.questMarks(s, cx, cy, u);
+      if (s.race) this.raceMarks(s, cx, cy, u);
       if (s.find && s.find.is === 'open' && me.alive) this.treasure(s, s.find.door, cx, cy, u, 'Secret door', '#ffc83c', '#ffeeb8');
       if (this.calls.length) this.calling(s, dt, cx, cy, u);
 
@@ -392,7 +396,7 @@
       const { me, game, view } = s, g = this.g, half = Math.atan(Math.tan((view.camera.fov * Math.PI) / 360) * view.camera.aspect);
       const list = [];
       for (const f of game.foes) {
-        if (f.dead || CS.veiled(f, view.t) || f.y < -1 || (f.kind === 'ghost' && Math.hypot(f.x - me.x, f.z - me.z) > 6)) continue;
+        if (f.dead || f.calmly || CS.veiled(f, view.t) || f.y < -1 || (f.kind === 'ghost' && Math.hypot(f.x - me.x, f.z - me.z) > 6)) continue;
         const dx = f.x - me.x, dz = f.z - me.z, off = wrap(Math.atan2(-dx, -dz) - me.yaw);
         if (Math.abs(off) < half * 0.96 || (game.mode === 'team' && Math.hypot(dx, dz) > 9)) continue;
         list.push({ off, d: Math.hypot(dx, dz), hot: f.state === 'attack' || f.state === 'charge' || f.state === 'throw' });

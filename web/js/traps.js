@@ -16,7 +16,7 @@
   CS.TRAP_KINDS = Object.keys(CS.TRAPS);
   /* on: how long it runs, rest: how long until the next time, near: how close you have to be to use the switch, and for how long,
      tall: how high the button is, wide: how close a shot has to be, boss: what is left of a hit when it is a big one. */
-  CS.TRAP = { on: 9, rest: 26, near: 0.95, hold: 0.25, tall: 1.16, wide: 0.24, boss: 0.45, plays: ['', 'rush'], teams: ['fight', 'flag', 'last', 'mix', 'giant', 'own'] };
+  CS.TRAP = { on: 9, rest: 26, near: 0.95, hold: 0.25, tall: 1.16, wide: 0.24, boss: 0.45, plays: ['', 'rush'], teams: ['fight', 'flag', 'last', 'mix', 'giant', 'own', 'king'] };
   const Q = CS.TRAP;
 
   /* Where they are: kind, x, z, turn in degrees, and x, z of the switch. The test looks after these: nothing stands in the way,
@@ -44,6 +44,7 @@
     islands: [['zap', 0, -1, 90, 4.25, 3], ['stamp', 9, 6, 150, 4.5, 5.75]],
     house: [['saw', 0.3, -1.4, 90, 3.6, -1.6], ['zap', -8.4, 4.6, 90, -7.1, 7.25]],
     times: [['fire', 4, 2.3, 0, 3.25, 5.25], ['stamp', -6.6, 4.6, 270, -3.4, 6.6]],
+    museum: [['stamp', 0, 0.5, 0, -2, 4], ['zap', -6, 0, 0, -5.5, 4]], mine: [['saw', -0.5, 0, 120, 3, 2], ['zap', 2.5, 5.5, 120, 2.5, 1.5]], pixel: [['zap', 0, 0, 0, -3.5, 0], ['ice', 3.5, -6, 0, 5.5, -2.5]],
   };
 
   /* What sticks out of the ground: a mast at one edge of the hammer, a coil at both ends of the fence. */

@@ -131,6 +131,7 @@
     <div class="field"><span>Blade paint</span><div class="pick" id="edges" role="radiogroup" aria-label="Blade paint"></div></div>
     <div class="field"><span>Gun charm</span><div class="pick" id="charms" role="radiogroup" aria-label="Gun charm"></div></div>
     <div class="field"><span>Footprints</span><div class="pick" id="steps" role="radiogroup" aria-label="Footprints"></div></div>
+    <div class="field"><span>Sticker to spray</span><div class="pick" id="sprays" role="radiogroup" aria-label="Sticker to spray"></div></div>
   </section>
 
   <section id="look" class="screen" hidden>
@@ -211,6 +212,7 @@
       <div class="field" id="where"><span>Map</span><div class="pick places" role="radiogroup" aria-label="Map"></div></div>
       <div class="go"><button id="together" class="main">Play waves together</button><button id="tobattle" data-to="modes">Game modes</button></div>
     </div>
+    <div id="matebox"><h3>Friend missions</h3><p class="note">They count when you play together, and you both get the coins. Three new ones every day.</p><ul id="matelist"></ul></div>
   </section>
 
   <section id="news" class="screen sheet small" hidden>
@@ -541,12 +543,14 @@
 <script src="js/lands.js"></script>
 <script src="js/lands2.js"></script>
 <script src="js/lands3.js"></script>
+<script src="js/lands4.js"></script>
 <script src="js/progress.js"></script>
 <script src="js/days.js"></script>
 <script src="js/rules.js"></script>
 <script src="js/traps.js"></script>
 <script src="js/reach.js"></script>
 <script src="js/gadgets.js"></script>
+<script src="js/extras.js"></script>
 <script src="js/bullets.js"></script>
 <script src="js/teams.js"></script>
 <script src="js/last.js"></script>
@@ -556,16 +560,20 @@
 <script src="js/toss.js"></script>
 <script src="js/fold.js"></script>
 <script src="js/breach.js"></script>
+<script src="js/alive.js"></script>
 <script src="js/duo.js"></script>
 <script src="js/giant.js"></script>
 <script src="js/paint.js"></script>
 <script src="js/snow.js"></script>
 <script src="js/own.js"></script>
+<script src="js/hotbomb.js"></script>
+<script src="js/king.js"></script>
 <script src="js/base.js"></script>
 <script src="js/quest.js"></script>
 <script src="js/tower.js"></script>
 <script src="js/heist.js"></script>
 <script src="js/bus.js"></script>
+<script src="js/diner.js"></script>
 <script src="js/plans.js"></script>
 <script src="js/shapes.js"></script>
 <script src="js/models.js"></script>
@@ -585,6 +593,9 @@
 <script src="js/places5.js"></script>
 <script src="js/places6.js"></script>
 <script src="js/places7.js"></script>
+<script src="js/places8.js"></script>
+<script src="js/places9.js"></script>
+<script src="js/places10.js"></script>
 <script src="js/bosses3.js"></script>
 <script src="js/bosses4.js"></script>
 <script src="js/fx.js"></script>
@@ -600,6 +611,7 @@
 <script src="js/music.js"></script>
 <script src="js/tunes.js"></script>
 <script src="js/view.js"></script>
+<script src="js/blocks.js"></script>
 <script src="js/stage.js"></script>
 <script src="js/fort.js"></script>
 <script src="js/scenes.js"></script>
@@ -607,6 +619,8 @@
 <script src="js/scenes-town.js"></script>
 <script src="js/trapshow.js"></script>
 <script src="js/bosses5.js"></script>
+<script src="js/bosses6.js"></script>
+<script src="js/aliveshow.js"></script>
 <script src="js/breachshow.js"></script>
 <script src="js/device.js"></script>
 <script src="js/controls.js"></script>
@@ -656,9 +670,11 @@
 <script src="js/ogre.js"></script>
 <script src="js/crowd.js"></script>
 <script src="js/party3.js"></script>
+<script src="js/party4.js"></script>
 <script src="js/held.js"></script>
 <script src="js/charms.js"></script>
 <script src="js/steps.js"></script>
+<script src="js/sprays.js"></script>
 <script src="js/bow.js"></script>
 <script src="js/mark.js"></script>
 <script src="js/secrets.js"></script>
@@ -666,9 +682,14 @@
 <script src="js/gaze.js"></script>
 <script src="js/build.js"></script>
 <script src="js/tasks.js"></script>
+<script src="js/mates.js"></script>
 <script src="js/behind.js"></script>
 <script src="js/hall.js"></script>
 <script src="js/gadgetshow.js"></script>
+<script src="js/extrashow.js"></script>
+<script src="js/bombshow.js"></script>
+<script src="js/scenes-diner.js"></script>
+<script src="js/race.js"></script>
 <script src="js/newguns.js"></script>
 <script src="js/appfile.js"></script>
 <script src="js/foldshow.js"></script>

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 globalThis.window = globalThis;
-for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'reach', 'teams', 'fold', 'breach']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'lands4', 'progress', 'rules', 'reach', 'teams', 'fold', 'breach', 'alive']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS;
 
 function solo({ world = 'camera', loadout = { primary: 'rifle', utility: 'hook' }, spot, bare = false } = {}) {

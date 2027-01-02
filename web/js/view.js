@@ -589,7 +589,7 @@
           }
           if (f.trick === 'charge' && f.t > q.at && f.t < q.till && Math.random() < 0.8) fx.puff(f.x - Math.sin(f.yaw) * 0.6, f.up + 0.2, f.z - Math.cos(f.yaw) * 0.6, [0, 0.5, 0], 2, [0.34, 0.31, 0.3], 0.45, 0.4);
         }
-        if (f.kind === 'boss' && !['neon', 'moon', 'station', 'park', 'candy', 'castle', 'ship', 'deep', 'mall', 'school', 'orbit', 'bedroom', 'hospital', 'stadium', 'islands', 'house', 'times'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, f.base === 'train' ? [0.85, 0.86, 0.88] : [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
+        if (f.kind === 'boss' && !['neon', 'moon', 'station', 'park', 'candy', 'castle', 'ship', 'deep', 'mall', 'school', 'orbit', 'bedroom', 'hospital', 'stadium', 'islands', 'house', 'times', 'museum', 'mine', 'pixel'].includes(f.base) && Math.random() < 0.3) fx.puff(f.x - Math.sin(f.yaw) * 0.5, f.y + 3.2, f.z - Math.cos(f.yaw) * 0.5, [0, 1, 0], 1, f.base === 'train' ? [0.85, 0.86, 0.88] : [0.05, 0.045, 0.04], 0.3, 0.4, 1.5);
         /* A moan now and then, from whoever feels like it. */
         if (f.state === 'move' && !['human', 'drone', 'dummy'].includes(f.kind) && (f.moan = (f.moan === undefined ? rand(0, 6) : f.moan) - dt) < 0) { f.moan = rand(3.5, 9); this.sound.play(f.kind === 'runner' || f.kind === 'leaper' ? 'snarl' : f.kind === 'spitter' && Math.random() < 0.5 ? 'gurgle' : VOICE[f.kind] ? pick(VOICE[f.kind]) : WALKERS.includes(f.kind) ? pick(['moan1', 'moan2', 'moan3']) : 'grunt', { x: f.x, z: f.z, vol: f.kind === 'boss' ? 1.1 : 0.75, vary: 0.3, rate: f.kind === 'boss' ? 0.6 : f.kind === 'mini' ? 1.7 : 1, gap: 0.25 }); }
       }

@@ -5,11 +5,14 @@
   const BUBBLE = 'M4 4h16v11.500H12.500L8 20v-4.500H4z';
   /* Two people next to each other. */
   const TWO = 'M7.500 11a3.300 3.300 0 1 0 0-6.600 3.300 3.300 0 0 0 0 6.600zM16.500 11a3.300 3.300 0 1 0 0-6.600 3.300 3.300 0 0 0 0 6.600zM1 20v-2.500C1 14.500 4 12.700 7.500 12.700c1.700 0 3.300.4 4.500 1.200 1.200-.8 2.800-1.200 4.500-1.200 3.500 0 6.500 1.800 6.500 4.800V20z';
+  /* A spray can. */
+  const CAN = 'M7 9h9a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V11a2 2 0 0 1 2-2zM8.500 5h6v3h-6zM10 2h3v2h-3zM15.500 2.200h2v1.600h-2zM19 1h2v1.600h-2zM19 3.600h2v1.600h-2z';
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
   (CS.ADDONS = CS.ADDONS || []).push({
     /* What you can pick, in order: the signals first, then what you do with somebody else, then your emotes. */
-    get wheelList() { return [...CS.SIGNALS.map((s) => ({ ...s, signal: true })), ...CS.EMOTES.filter((e) => e.duo), ...CS.emotesOf(CS.owned(this.set))]; },
+    /* Your sticker is in here only for fingers and controllers: on a computer it has a key. */
+    get wheelList() { const { input } = this, can = input && (input.isTouch || input.isPad) && this.view && !this.view.world.real; return [...CS.SIGNALS.map((s) => ({ ...s, signal: true })), ...CS.EMOTES.filter((e) => e.duo), ...(can ? [{ id: 'spray', name: 'Spray sticker', spray: true }] : []), ...CS.emotesOf(CS.owned(this.set))]; },
     wheel(open) {
       if (Boolean(this.wheelOn) === open) return;
       this.wheelOn = open;
@@ -26,11 +29,12 @@
         const b = make('button', { textContent: q.name }), t = CS.TIERS[q.tier];
         if (q.signal) b.prepend(Object.assign(make('span', { className: 'say' }), { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${BUBBLE}"/></svg>` }));
         if (q.duo) b.prepend(Object.assign(make('span', { className: 'say' }), { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TWO}"/></svg>` }));
+        if (q.spray) b.prepend(Object.assign(make('span', { className: 'say' }), { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${CAN}"/></svg>` }));
         if (t) b.style.setProperty('--tier', t.color);
         if (mouse && i < 10) b.prepend(make('kbd', { textContent: (i + 1) % 10 }));
         /* On release, so a long list can be scrolled with a finger. */
         b.addEventListener('click', (e) => { e.preventDefault(); if (this.wheelTouched || !e.detail) this.wheelPick(i); });
-        $(q.signal ? 'says' : q.duo ? 'twos' : 'moves').append(b);
+        $(q.signal ? 'says' : q.duo || q.spray ? 'twos' : 'moves').append(b);
       });
       $('wheelnote').textContent = input.isTouch ? '' : input.isPad ? `Go to one with the arrows, ${CS.padName('jump', input.padId)} picks it` : `Move the mouse and click, or press a number. ${input.label('emote')} closes this.`;
       const box = $('wheel').getBoundingClientRect(), dot = $('cursor');
@@ -60,6 +64,7 @@
       if (q.signal) { this.signal(q); return; }
       if (!this.me.alive) return;
       if (q.duo) { this.duoAsk(q); return; }
+      if (q.spray) { this.spray(); return; }
       if (!this.me.show(q.id)) { this.hud.tip('Stand still for an emote'); return; }
       this.tally('emotes'); this.missions();
     },

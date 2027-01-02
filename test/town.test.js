@@ -6,7 +6,7 @@ globalThis.window = globalThis;
 globalThis.document = { getElementById: () => null };
 globalThis.CS = {};
 const need = (list) => list.forEach((f) => require(`../web/js/${f}.js`));
-need(['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'teams']);
+need(['data', 'lands', 'lands2', 'lands3', 'lands4', 'progress', 'rules', 'alive', 'teams']);
 const CS = globalThis.CS;
 /* These two live in account.js, which needs a browser. */
 CS.refused = (e) => e.status === 401;

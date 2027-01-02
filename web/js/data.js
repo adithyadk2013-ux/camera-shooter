@@ -3,7 +3,7 @@
 (function (root) {
   const CS = (root.CS = root.CS || {});
 
-  CS.VERSION = '4.4.0';
+  CS.VERSION = '4.5.0';
   /* Whose game this is: a name to show. What the owner may do is decided in the database, not here. */
   CS.OWNER = 'BLOXER';
 
@@ -110,6 +110,18 @@
     lobber: { slot: 'primary', earn: true, vs: 0.4, name: 'Grenade launcher', short: 'Launcher', dmg: 165, radius: 3.4, lob: 24, rate: 0.6, mag: 6, spare: 30, reload: 2.8, spread: 0.003, zoom: 1.35, bloom: 0, assist: 0.03, kick: 0.045, shake: 0.6, blurb: 'Six grenades, one after the other' },
     icegun: { slot: 'secondary', earn: true, vs: 0.8, name: 'Freeze ray', dmg: 15, rate: 0.1, auto: true, chill: 0.16, cold: 2.6, mag: 45, spare: Infinity, reload: 1.5, spread: 0.003, zoom: 1.3, bloom: 0, fall: [14, 30, 0.5], assist: 0.034, kick: 0.003, shake: 0.05, blurb: 'Keep it on them until they are ice' },
     zapper: { slot: 'primary', earn: true, vs: 0.6, name: 'Lightning gun', short: 'Lightning', dmg: 58, rate: 0.34, auto: true, arcs: [4, 5.5, 0.72], mag: 24, spare: 120, reload: 1.9, spread: 0, zoom: 1.4, bloom: 0, assist: 0.045, kick: 0.014, shake: 0.22, blurb: 'Lightning that jumps from one to the next' },
+    /* These came with version 4.5: see extras.js.
+       opens  an umbrella: it stops what comes from the front, and lets you float down
+       veils  for how many seconds nobody sees you
+       glove, hotbomb and sceptre are for Hot bomb and Guard the king, so nobody can choose them */
+    umbrella: { slot: 'utility', shop: true, name: 'Umbrella', rate: 0.28, count: Infinity, max: Infinity, opens: true, blurb: 'Stops bullets, and you float down slowly' },
+    jelly: { slot: 'utility', shop: true, name: 'Jelly grenade', short: 'Jelly', dmg: 60, radius: 1.75, rate: 0.7, count: 3, max: 5, throws: 'jelly', blurb: 'A big bouncy jelly. Jump on it!' },
+    cloak: { slot: 'utility', shop: true, name: 'Invisible cloak', short: 'Cloak', veils: 7, rate: 0.8, count: 2, max: 3, blurb: 'Nobody sees you for 7 seconds' },
+    glove: { slot: 'melee', hidden: true, name: 'Boxing glove', dmg: 1, rate: 0.7, reach: 2.5, arc: 0.85, assist: 0, kick: 0, shake: 0.2, blurb: 'Push them away' },
+    hotbomb: { slot: 'melee', hidden: true, name: 'Hot bomb', dmg: 1, rate: 0.4, reach: 2.2, arc: 1, swift: 1.14, assist: 0, kick: 0, shake: 0.12, blurb: 'Touch somebody, quick!' },
+    sceptre: { slot: 'melee', hidden: true, name: 'Royal sceptre', dmg: 45, rate: 0.5, reach: 2.7, arc: 0.95, assist: 0, kick: 0, shake: 0.14, blurb: 'A king has no gun' },
+    /* For the Zombie restaurant: you throw what is on it, and hit with it when it is empty. See diner.js. */
+    tray: { slot: 'melee', hidden: true, food: true, name: 'Tray', dmg: 48, pitch: 13.5, rate: 0.4, auto: false, assist: 0.02, kick: 0, shake: 0.06, hits: { reach: 2.7, arc: 0.9, rate: 0.52, push: 6.5 }, blurb: 'Dinner is served' },
   };
   CS.WEAPON_IDS = Object.keys(CS.WEAPONS); /* Their order travels between phones, so only add at the end. */
   CS.EARNED = CS.WEAPON_IDS.filter((id) => CS.WEAPONS[id].earn);
@@ -152,7 +164,7 @@
     { id: 'primary', name: 'Primary', picks: ['rifle', 'shotgun', 'sniper', 'bow', 'crossbow', 'lmg', 'lever', 'tommy', 'dragon', 'lobber', 'zapper', 'burst', 'double', 'flame', 'rail', 'minigun', 'arx'] },
     { id: 'secondary', name: 'Secondary', picks: ['pistol', 'revolver', 'uzi', 'raygun', 'icegun', 'gold', 'twin', 'flare'] },
     { id: 'melee', name: 'Melee', picks: ['katana', 'knife', 'daggers', 'bat', 'axe', 'hammer', 'saber', 'boomerang'] },
-    { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield', 'hook', 'jetpack', 'portal', 'blackhole'] },
+    { id: 'utility', name: 'Utility', picks: ['grenade', 'medkit', 'firebomb', 'icebomb', 'mine', 'shield', 'hook', 'jetpack', 'portal', 'blackhole', 'umbrella', 'jelly', 'cloak'] },
   ];
 
   /* ---------- emotes and signals ----------

@@ -4,7 +4,7 @@
 (function () {
   const CS = window.CS, T = window.THREE, $ = (id) => document.getElementById(id), { clamp, lerp, damp } = CS, V = CS.View.prototype;
   /* Where there are two sides that look alike otherwise. In hide and seek a ring would give you away. */
-  const SIDES = ['fight', 'flag', 'paint', 'snow'];
+  const SIDES = ['fight', 'flag', 'paint', 'snow', 'king'];
 
   /* ================= whose side somebody is on ================= */
   const RIM = [null, new T.Color(0.03, 0.16, 0.6), new T.Color(0.66, 0.06, 0.02)], TONE = [null, '#2f86ff', '#ff3b22'];

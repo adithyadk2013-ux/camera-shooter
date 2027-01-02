@@ -1,7 +1,7 @@
 /* Run with: node --test test/road.test.js - what came with version 3.2: the reward road, and the best moment of a game. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-for (const f of ['data', 'lands', 'lands2', 'lands3', 'progress', 'rules', 'teams']) require(`../web/js/${f}.js`);
+for (const f of ['data', 'lands', 'lands2', 'lands3', 'lands4', 'progress', 'rules', 'alive', 'teams']) require(`../web/js/${f}.js`);
 const CS = globalThis.CS, M = CS.roadMonth();
 const player = (more = {}) => CS.tidySave({ total: { kills: 1000, duels: 4 }, more: { waves: 50, minutes: 90, dailies: 6, teams: 2, takedowns: 10 }, ...more });
 /* What the app does when it opens. */

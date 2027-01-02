@@ -19,7 +19,8 @@
     ['Hot Feet', 'Win Floor is lava'], ['Full of Surprises', 'Win Surprise mode'],
     ['Secret Finder', 'Find a secret place'], ['Nothing Stays Hidden', 'Find 15 secret places'],
     ['Giant Slayer', 'Beat the giant together'], ['Big Foot', 'Win as the giant'], ['Painter', 'Win a Paint battle'], ['Cold Hands', 'Win a Snowball fight'], ['House Rules', 'Win with Your own rules'],
-    ['Top Floor', 'Reach floor 10 of the Endless tower'], ['Skyscraper', 'Reach floor 25 of the Endless tower'], ['Clean Getaway', 'Get away with a Treasure robbery'], ['Diamond Hands', 'Bring the diamond to the van'], ['Everybody Home', 'Save everybody in Save the bus'],
+    ['Top Floor', 'Reach floor 10 of the Endless tower'], ['Skyscraper', 'Reach floor 25 of the Endless tower'], ['Clean Getaway', 'Get away with a Treasure robbery'], ['Diamond Hands', 'Bring the diamond to the van'], ['Everybody Home', 'Save everybody in Save the bus'], ['Five Stars', 'Close the Zombie restaurant with all five stars'],
+    ['Hot Potato', 'Win Hot bomb'], ['Royal Guard', 'Win Guard the king'],
   ];
   CS.awardsIn = (got) => CS.AWARDS.filter(([name]) => got.includes(name)).length;
 
@@ -76,7 +77,14 @@
     /* and what you beat with the six new guns. */
     'lever', 'tommy', 'dragon', 'lobber', 'icegun', 'zapper',
     /* 4.4: two more maps, walls you broke, times you fell onto the ceiling, and emotes for two that you did with somebody. */
-    'bosshouse', 'bosstimes', 'onhouse', 'ontimes', 'sechouse', 'sectimes', 'holes', 'flips', 'duos'];
+    'bosshouse', 'bosstimes', 'onhouse', 'ontimes', 'sechouse', 'sectimes', 'holes', 'flips', 'duos',
+    /* 4.5: three more maps, wins in Hot bomb and how often you passed it on, wins in Guard the king and kings you caught, nights in the
+       Zombie restaurant, guests you fed and the most in one night, races you won against your own ghost, */
+    'bossmuseum', 'bossmine', 'bosspixel', 'onmuseum', 'onmine', 'onpixel', 'secmuseum', 'secmine', 'secpixel',
+    'bombwins', 'passes', 'kingwins', 'kings', 'diners', 'fed', 'dinerbest', 'ghostwins',
+    /* enemies you beat with a jelly and bounces on one, damage your umbrella stopped, how often nobody saw you, rides in a mine cart,
+       stickers you sprayed, missions with a friend, and how far along today's three are: see mates.js. */
+    'jelly', 'boings', 'shades', 'veils', 'carts', 'sprays', 'pals', 'pal1', 'pal2', 'pal3'];
   /* No two counters may share a name. The bags of gold were called 'gold' in 4.0.0, like the gold revolver. The place they had in the
      saves stays empty (spare40), so that nobody's enemies turn into bags. */
   CS.COUNTED = [...CS.MORE, ...CS.LATER, ...CS.NEWER, ...CS.FRESH];
@@ -86,7 +94,7 @@
   CS.rushTime = (n) => (n > 0 ? (SLOWEST - n) / 10 : 0);
   CS.rushMark = (seconds) => Math.max(1, SLOWEST - Math.max(1, Math.round(seconds * 10)));
   /* These keep the best there was. Everything else adds up. */
-  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas', 'gifts', 'towerbest', 'heistbest'];
+  CS.MOST = ['blast', 'streak', 'spree', 'aces', 'rushbest', 'nyear', 'basebest', 'yvalentine', 'yholi', 'yeaster', 'ydiwali', 'yhalloween', 'ychristmas', 'gifts', 'towerbest', 'heistbest', 'dinerbest', 'pal1', 'pal2', 'pal3'];
 
   /* ================= missions ================= */
 
@@ -129,6 +137,9 @@
     row('blades', 'mine', 'Mine', 'Beat {n} enemies with mines', [10, 50, 150, 500]),
     row('blades', 'icebomb', 'Freeze bomb', 'Freeze {n} enemies', [10, 50, 200, 600]),
     row('blades', 'blackhole', 'Black hole', 'Beat {n} enemies with a black hole', [10, 50, 150, 500]),
+    row('blades', 'jelly', 'Jelly', 'Beat {n} enemies with a jelly', [5, 25, 100, 400]),
+    row('blades', 'shades', 'Rainy day', 'Let your umbrella stop {n} damage', [100, 500, 2000, 6000]),
+    row('blades', 'veils', 'Nobody here', 'Put on the invisible cloak {n} times', [3, 20, 80, 300]),
     row('blades', 'fetched', 'Good dog', 'Let your boomerang bring you {n} things', [3, 15, 60, 200]),
     row('blades', 'shield', 'Shield', 'Let your shield stop {n} damage', [100, 500, 2000, 6000]),
     row('blades', 'heals', 'Medkit', 'Use {n} medkits', [5, 25, 75, 200]),
@@ -201,6 +212,17 @@
     row('play', 'bags', 'Gold fingers', 'Bring {n} bags of gold to the van', [10, 60, 250], [60, 200, 600]),
     row('play', 'buses', 'Bus driver', 'Bring {n} buses home', [1, 5, 20], [100, 300, 900]),
     row('play', 'people', 'Everybody on board', 'Save {n} people in Save the bus', [15, 80, 300], [60, 200, 600]),
+    row('play', 'bombwins', 'Cold fingers', 'Win {n} games of Hot bomb', [1, 5, 20], [100, 300, 900]),
+    row('play', 'passes', 'Not mine', 'Pass the hot bomb on {n} times', [3, 20, 100, 400]),
+    row('play', 'kingwins', 'Long live the king', 'Win {n} times in Guard the king', [1, 5, 20], [100, 300, 900]),
+    row('play', 'kings', 'King catcher', 'Catch {n} kings', [1, 10, 40, 150]),
+    row('play', 'diners', 'Star cook', 'Keep the Zombie restaurant open {n} times until closing time', [1, 5, 20], [100, 300, 900]),
+    row('play', 'fed', 'Hot food', 'Feed {n} hungry zombies', [10, 60, 250, 1000]),
+    row('play', 'ghostwins', 'Faster than yourself', 'Beat your own ghost {n} times', [1, 5, 20], [80, 250, 700]),
+    row('play', 'pals', 'Best friends', 'Finish {n} missions with a friend', [1, 10, 40, 150], [60, 200, 600, 1500]),
+    row('play', 'boings', 'Bouncy', 'Bounce on a jelly {n} times', [5, 50, 250, 1000]),
+    row('play', 'carts', 'Hold on tight', 'Ride {n} mine carts', [1, 10, 50, 200]),
+    row('play', 'sprays', 'Street artist', 'Spray {n} stickers', [3, 25, 100, 400]),
     row('play', 'zips', 'High wire', 'Ride {n} zip lines', [5, 25, 100, 400]),
     row('play', 'hooks', 'Up we go', 'Land on {n} roofs with the grappling hook', [5, 25, 100, 400]),
     row('play', 'flights', 'Lift off', 'Fly {n} times with the jetpack', [5, 50, 250, 1000]),
@@ -267,7 +289,9 @@
   CS.DAYS_41 = Math.round(Date.UTC(2027, 0, 4) / 864e5);
   /* And those of 4.4 a week after that. */
   CS.DAYS_44 = Math.round(Date.UTC(2027, 0, 9) / 864e5);
-  const poolOf = (i, day) => (i === 1 && day < CS.DAYS_44 ? EVERYDAY[i].slice(0, EVERYDAY[i].length - (CS.PLACES.length - (day < CS.NEW_DAYS ? CS.OLD_PLACES : day < CS.DAYS_41 ? 15 : 20))) : EVERYDAY[i]);
+  /* And those of 4.5 a few days after that. */
+  CS.DAYS_45 = Math.round(Date.UTC(2027, 0, 13) / 864e5);
+  const poolOf = (i, day) => (i === 1 && day < CS.DAYS_45 ? EVERYDAY[i].slice(0, EVERYDAY[i].length - (CS.PLACES.length - (day < CS.NEW_DAYS ? CS.OLD_PLACES : day < CS.DAYS_41 ? 15 : day < CS.DAYS_44 ? 20 : 22))) : EVERYDAY[i]);
   CS.DAY_BONUS = 150;
   /* A number for each day, which changes at midnight where you are. */
   CS.today = (now = Date.now()) => Math.floor((now - new Date(now).getTimezoneOffset() * 60000) / 864e5);
@@ -388,6 +412,10 @@
       ['bomb', 1500, 'Tiny bomb', 'epic'], ['ghost', 1700, 'Little ghost', 'epic'], ['dino', 2000, 'Baby dinosaur', 'epic'], ['cube', 2200, 'Puzzle cube', 'epic'], ['moon', 3000, 'Moon and star', 'legendary'], ['eye', 3800, 'Dragon eye', 'legendary'], ['gem', 6500, 'Magic gem', 'mythic']].map(([id, price, name, tier]) => ({ id: 'd-' + id, kind: 'charm', price, name, tier })),
     ...[['paws', 300, 'Paw prints', 'common'], ['paint', 450, 'Paint feet', 'common'], ['flowers', 800, 'Flowers', 'rare'], ['bubbles', 900, 'Bubbles', 'rare'], ['hearts', 1000, 'Hearts', 'rare'], ['ice', 1500, 'Ice', 'epic'], ['fire', 1900, 'Fire', 'epic'], ['neon', 2100, 'Glowing steps', 'epic'],
       ['stars', 3200, 'Stardust', 'legendary'], ['rainbow', 3800, 'Rainbow', 'legendary'], ['bolt', 7000, 'Lightning', 'mythic']].map(([id, price, name, tier]) => ({ id: 't-' + id, kind: 'step', price, name, tier })),
+    /* And these with 4.5: see extras.js, and stickers for the walls (sprays.js). Everybody has the one that says GG. */
+    { id: 'umbrella', kind: 'gadget', price: 1800 }, { id: 'jelly', kind: 'gadget', price: 1400 }, { id: 'cloak', kind: 'gadget', price: 3200 },
+    ...[['smile', 150, 'Smile', 'common'], ['star', 200, 'Gold star', 'common'], ['arrow', 250, 'This way', 'common'], ['heart', 500, 'Heart', 'rare'], ['skull', 700, 'Skull', 'rare'], ['cat', 800, 'Cat', 'rare'], ['crown', 1200, 'Crown', 'epic'],
+      ['boom', 1300, 'Boom!', 'epic'], ['flame', 1500, 'Flame', 'epic'], ['ghost', 1700, 'Ghost', 'epic'], ['alien', 2800, 'Alien', 'legendary'], ['dragon', 3600, 'Dragon', 'legendary'], ['space', 6500, 'Hole to space', 'mythic']].map(([id, price, name, tier]) => ({ id: 'a-' + id, kind: 'spray', price, name, tier })),
   ];  const OLD_GOODS = 34, GOODS_27 = 56, GOODS_271 = 80;
   /* What travels to the other phones is the place in this list, so hats only ever join at the end of the shop.
      'h-crown' to the number that travels, and back. 0 is no hat. */
@@ -412,10 +440,10 @@
   CS.packAt = (n) => (Number.isInteger(n) && CS.PACK_LIST[n - 1]) || '';
   /* And for charms and footprints. */
   const LISTED = (kind) => { const all = CS.GOODS.filter((g) => g.kind === kind).map((g) => g.id); return [(id) => all.indexOf(id) + 1, (n) => (Number.isInteger(n) && all[n - 1]) || '', all]; };
-  [CS.charmNo, CS.charmAt, CS.CHARM_LIST] = LISTED('charm'); [CS.stepNo, CS.stepAt, CS.STEP_LIST] = LISTED('step');
+  [CS.charmNo, CS.charmAt, CS.CHARM_LIST] = LISTED('charm'); [CS.stepNo, CS.stepAt, CS.STEP_LIST] = LISTED('step'); [CS.sprayNo, CS.sprayAt, CS.SPRAY_LIST] = LISTED('spray');
   /* The holiday that is on (days.js), or ''. newyear.js sets it. */
   CS.season = '';
-  CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['blade', 'Blades'], ['gear', 'Gear'], ['part', 'Upgrades'], ['gadget', 'Gadgets'], ['paints', 'Paint'], ['charm', 'Charms'], ['clothes', 'Clothes'], ['step', 'Footprints'], ['emote', 'Emotes'], ['win', 'Win effects']];
+  CS.KINDS = [['today', 'Today'], ['gun', 'Guns'], ['blade', 'Blades'], ['gear', 'Gear'], ['part', 'Upgrades'], ['gadget', 'Gadgets'], ['paints', 'Paint'], ['charm', 'Charms'], ['clothes', 'Clothes'], ['step', 'Footprints'], ['spray', 'Stickers'], ['emote', 'Emotes'], ['win', 'Win effects']];
   /* What shares a page in the shop, one under the other. */
   CS.RACKS = { clothes: [['suit', 'Outfits'], ['jacket', 'Jackets'], ['hat', 'Hats'], ['pack', 'Backpacks']], paints: [['paint', 'For your guns'], ['edge', 'For your blades']] };
   CS.shelfOf = (kind) => Object.keys(CS.RACKS).find((k) => CS.RACKS[k].some(([q]) => q === kind)) || kind;
@@ -444,15 +472,15 @@
      an emote, and one that you can only get there. What you saved is kept with the thing itself (cuts).          */
   CS.CUTS = [0, 20, 30, 50];
   CS.priceOf = (g, cut = 0) => Math.round((g.price * (100 - (CS.CUTS[cut] || 0))) / 1000) * 10;
-  const sales = new Map(), OLDER = CS.GOODS.findIndex((g) => g.id === 'b-frost'), NEWER = CS.GOODS.findIndex((g) => g.id === 'jetpack'), NEWEST = CS.GOODS.findIndex((g) => g.id === 'd-duck');
+  const sales = new Map(), OLDER = CS.GOODS.findIndex((g) => g.id === 'b-frost'), NEWER = CS.GOODS.findIndex((g) => g.id === 'jetpack'), NEWEST = CS.GOODS.findIndex((g) => g.id === 'd-duck'), NEXT = CS.GOODS.findIndex((g) => g.id === 'umbrella');
   /* The same goes for what came with 4.2: from the 6th of January 2027 on. */
   CS.DAYS_42 = Date.UTC(2027, 0, 6) / 864e5;
-  /* And the charms and footprints of 4.4 come in on the 9th. */
+  /* And the charms and footprints of 4.4 come in on the 9th, what 4.5 brought on the 13th. */
   CS.salesOf = (day) => {
     if (!(day > 0)) return [];
     if (!sales.has(day)) {
       /* What came with 3.1 joins on a day of its own, so that the four of today do not change with an update. */
-      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : day < CS.DAYS_42 ? CS.GOODS.slice(0, NEWER) : day < CS.DAYS_44 ? CS.GOODS.slice(0, NEWEST) : CS.GOODS).filter((g) => g.road === undefined && !g.owner && !CS.wonOnly(g));
+      const all = (day < CS.NEW_DAYS ? CS.GOODS.slice(0, OLDER) : day < CS.DAYS_42 ? CS.GOODS.slice(0, NEWER) : day < CS.DAYS_44 ? CS.GOODS.slice(0, NEWEST) : day < CS.DAYS_45 ? CS.GOODS.slice(0, NEXT) : CS.GOODS).filter((g) => g.road === undefined && !g.owner && !CS.wonOnly(g));
       const plain = all.filter((g) => !g.daily && !g.season && g.kind !== 'emote'), pools = [plain.filter((g) => g.price < 1000), plain.filter((g) => g.price >= 1000), all.filter((g) => g.kind === 'emote'), all.filter((g) => g.daily)];
       sales.set(day, pools.map((pool, i) => {
         const n = pool.length, r = CS.random(Math.floor(day / n) * 89 + i * 37 + 11), order = pool.map((_, j) => j);
@@ -486,7 +514,7 @@
 
   /* Coins are worked out, never stored: what you did, minus what you bought. So playing on two phones
      can never lose or double them, and everybody starts with coins for what they did before there was a shop. */
-  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + (save.more.bonus || 0) + ((save.more.gunwins || 0) + (save.more.survived || 0)) * 40 + (save.more.catches || 0) * 3 + (((save.more.lastwins || 0) + (save.more.lavawins || 0) + (save.more.mixwins || 0) + (save.more.giantwins || 0) + (save.more.paintwins || 0) + (save.more.snowwins || 0) + (save.more.ownwins || 0)) * 50 + (save.more.unseen || 0) * 40 + (save.more.found || 0) * 5 + (save.more.bases || 0) * 10 + ((save.more.heists || 0) + (save.more.buses || 0)) * 50 + (save.more.floors || 0) * 10 + (save.more.gold || 0) * 5 + (save.more.people || 0) * 3) + CS.awardsIn(save.got) * 100
+  CS.earnedCoins = (save) => save.total.kills + save.total.duels * 30 + ((save.more.teams || 0) * 40 + (save.more.flags || 0) * 10 + (save.more.takedowns || 0) * 3) + (save.more.bonus || 0) + ((save.more.gunwins || 0) + (save.more.survived || 0)) * 40 + (save.more.catches || 0) * 3 + (((save.more.lastwins || 0) + (save.more.lavawins || 0) + (save.more.mixwins || 0) + (save.more.giantwins || 0) + (save.more.paintwins || 0) + (save.more.snowwins || 0) + (save.more.ownwins || 0)) * 50 + (save.more.unseen || 0) * 40 + (save.more.found || 0) * 5 + (save.more.bases || 0) * 10 + ((save.more.heists || 0) + (save.more.buses || 0)) * 50 + (save.more.floors || 0) * 10 + (save.more.gold || 0) * 5 + (save.more.people || 0) * 3) + (((save.more.bombwins || 0) + (save.more.kingwins || 0) + (save.more.diners || 0)) * 50 + (save.more.ghostwins || 0) * 30 + (save.more.passes || 0) * 3 + (save.more.kings || 0) * 10 + (save.more.fed || 0) * 2) + CS.awardsIn(save.got) * 100
     + CS.EARNED.reduce((s, id) => s + CS.progressOf(id, save).filter((m) => m.done).length * GUN_COINS, 0)
     + CS.dailyCoins(save.daily) + CS.roadCoins(save.road)
     + CS.rowsOf(save).reduce((s, r) => s + r.coins.slice(0, r.done).reduce((a, b) => a + b, 0), 0);
@@ -634,7 +662,8 @@
      goods in one word, then the next), c what you paid less for, 0 and up what is counted, w what you wear: when you chose it
      and then the things in worn, the first mark also gun paint and jacket.
      A version that adds goods or counters gets a line of its own here: an app may only know a line as a whole. */
-  CS.WORN = ['win', 'edge', 'hat', 'pack', 'charm', 'step'];
+  CS.WORN = ['win', 'edge', 'hat', 'pack', 'charm', 'step', 'spray'];
+  const goods45 = NEXT, count45 = CS.FRESH.indexOf('bossmuseum');
   const goods44 = CS.GOODS.findIndex((g) => g.id === 'd-duck'), count44 = CS.FRESH.indexOf('bosshouse');
   const goods42 = CS.GOODS.findIndex((g) => g.id === 'jetpack'), count42 = CS.FRESH.indexOf('boomerang');
   const goods31 = CS.GOODS.findIndex((g) => g.id === 'b-frost'), count31 = CS.FRESH.indexOf('bossship'), goods32 = CS.GOODS.findIndex((g) => g.road === 0), count32 = CS.FRESH.indexOf('stops'), goods33 = 138, count33 = CS.FRESH.indexOf('lavawins'), goods34 = CS.GOODS.findIndex((g) => g.secret), count34 = CS.FRESH.indexOf('bossdeep'), goods35 = CS.GOODS.findIndex((g) => g.id === 'bow'), count35 = CS.FRESH.indexOf('bow'), goods36 = CS.GOODS.findIndex((g) => g.owner), count36 = CS.FRESH.indexOf('clanwins'), goods37 = CS.GOODS.findIndex((g) => g.id === 'h-cupid'), count37 = CS.FRESH.indexOf('hunted'), goods38 = CS.GOODS.findIndex((g) => g.pages), count38 = CS.FRESH.indexOf('photos'), goods41 = CS.GOODS.findIndex((g) => g.secret === 20), goods39 = goods41, count39 = CS.FRESH.indexOf('giantwins'), count40 = CS.FRESH.indexOf('towerbest'), count41 = CS.FRESH.indexOf('bossbedroom');
@@ -661,7 +690,9 @@
     /* 4.2 sells four things, and counts what you do with them. */
     { mark: '%3', goods: [goods42, goods44], counts: [count42, count44], worn: [] },
     /* 4.4 has charms and footprints, and two more maps to count things on. */
-    { mark: '%4', goods: [goods44, CS.GOODS.length], counts: [count44, CS.FRESH.length], worn: ['charm', 'step'] },
+    { mark: '%4', goods: [goods44, goods45], counts: [count44, count45], worn: ['charm', 'step'] },
+    /* 4.5 has three gadgets and stickers for the walls, and a lot to count. */
+    { mark: '%5', goods: [goods45, CS.GOODS.length], counts: [count45, CS.FRESH.length], worn: ['spray'] },
   ].map((m) => ({ ...m, goods: CS.GOODS.slice(...m.goods), counts: CS.FRESH.slice(...m.counts) }));
   const CHUNK = 30, packed = (list, per, bits) => { const out = []; list.forEach((v, i) => { if (v) out[Math.floor(i / per)] = (out[Math.floor(i / per)] || 0) | (v << ((i % per) * bits)); }); return Array.from(out, (b) => digit(b || 0)).join(''); };
   const chunks = (name, s) => { const words = []; for (let i = 0; i * CHUNK < s.length; i++) { const part = s.slice(i * CHUNK, (i + 1) * CHUNK); if (/[^0]/.test(part)) words.push(name + i + part); } return words; };

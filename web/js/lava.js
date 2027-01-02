@@ -28,6 +28,8 @@
           const x = (rand() * 2 - 1) * most, z = (rand() * 2 - 1) * most, d = list.reduce((k, q) => Math.min(k, Math.hypot(q.x - x, q.z - z)), n ? 99 : 14 - Math.hypot(x, z));
           if (d > far && d > 4.6 && fits(x, z, i < 170)) { far = d; best = { x, z }; }
         }
+        /* Nothing, on a map that is full of things: look everywhere, step by step. */
+        if (!best) for (let x = -most; x <= most; x += 0.5) for (let z = -most; z <= most; z += 0.5) { const d = list.reduce((k, q) => Math.min(k, Math.hypot(q.x - x, q.z - z)), n ? 99 : 14 - Math.hypot(x, z)); if (d > far && d > 4.6 && fits(x, z, false)) { far = d; best = { x, z }; } }
         if (!best) break;
         /* You step onto it from a side that is open. */
         let rot = 0, free = -1;

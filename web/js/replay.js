@@ -4,12 +4,12 @@
 (function () {
   const CS = (globalThis.CS = globalThis.CS || {}), { clamp, lerp } = CS;
   const EVERY = 0.05, KEEP = 9, BEFORE = 2.6, AFTER = 1.5, LONGEST = 5.6, CHAIN = 2.6;
-  const LISTS = ['nades', 'rockets', 'bolts', 'rings', 'mines', 'fires', 'drops', 'spills', 'rangs', 'holes', 'portals', 'ticks'];
+  const LISTS = ['nades', 'rockets', 'bolts', 'rings', 'mines', 'fires', 'drops', 'spills', 'rangs', 'holes', 'portals', 'jellies', 'ticks', 'spikes', 'snakes', 'carts', 'boxes'];
   /* What moves smoothly between two pictures of the tape. */
   const SMOOTH = ['x', 'y', 'z', 'up', 'pace', 'speed', 'pitch', 'low', 'spin', 'r', 'age', 'life', 'fuse', 't', 'pan', 'tip'];
   /* What happened, as far as you can see or hear it. */
-  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'breach', 'walled', 'giantup', 'thawed', 'yoyo', 'steam', 'gust', 'spill', 'tock', 'flipped', 'hole', 'trapon', 'trapoff', 'trapready', 'trapstroke',
-    'rang', 'rangclack', 'hole', 'portal', 'ported', 'whoosh', 'doorgone']);
+  const SEEN = new Set(['spawn', 'land', 'windup', 'roar', 'strike', 'quake', 'leap', 'pounced', 'mend', 'broken', 'foeslash', 'bolt', 'boltend', 'gumhop', 'charge', 'crash', 'bounce', 'blast', 'thaw', 'barrel', 'restock', 'clang', 'hurt', 'kill', 'launch', 'foeshot', 'foeskid', 'foejump', 'flair', 'botheal', 'gunfire', 'splash', 'stomp', 'breach', 'walled', 'giantup', 'thawed', 'yoyo', 'steam', 'gust', 'spill', 'tock', 'ticked', 'bombgot', 'bombed', 'crowned', 'flipped', 'hole', 'trapon', 'trapoff', 'trapready', 'trapstroke',
+    'rang', 'rangclack', 'hole', 'portal', 'ported', 'whoosh', 'doorgone', 'jelly', 'boing', 'plop', 'jellygone', 'brolly', 'veil', 'strikes', 'wakes', 'chop', 'snap', 'gale', 'bonk', 'luckyhit', 'bones', 'spike', 'burrow', 'burst', 'snakeout', 'rammed']);
   const ease = (k) => k * k * (3 - 2 * k), turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   /* ================= how good was that? ================= */
@@ -95,7 +95,7 @@
     }
     snap() {
       const { game, me } = this, seat = game.mySeat;
-      const you = { id: 'you', name: me.name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, alive: me.alive, holds: me.gun ? me.gun.id : '', low: me.low || 0, skid: me.skidding > 0 ? 1 : 0, guard: Boolean(me.guard), act: me.act || null, slash: this.slash, thing: me.thing && seat ? seat.thing : undefined, jet: me.jets ? me.flying ? 2 : 1 : 0, rot: me.rot, big: me.big, ...this.face() };
+      const you = { id: 'you', name: me.name, x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, alive: me.alive, holds: me.gun ? me.gun.id : '', low: me.low || 0, skid: me.skidding > 0 ? 1 : 0, guard: Boolean(me.guard), act: me.act || null, slash: this.slash, thing: me.thing && seat ? seat.thing : undefined, jet: me.jets ? me.flying ? 2 : 1 : 0, shade: me.shade || 0, veil: me.veil > 0 ? 1 : 0, cart: me.zip && me.zip.cart ? 1 : 0, rot: me.rot, big: me.big, ...this.face() };
       const f = { at: this.clock, time: game.time, phase: game.phase, me: you, foes: game.foes.filter((q) => !q.dead).map((q) => [q, { ...q }]), pals: game.players.filter((p) => p !== me).map((p) => [p, { ...p }]) };
       for (const k of LISTS) f[k] = (game[k] || []).map((q) => [q, { ...q }]);
       if (game.flags && game.flags.length) f.flags = game.flags.map((q) => ({ ...q }));
@@ -103,6 +103,9 @@
       if (game.zone) f.zone = game.zoneNow();
       if (game.towers) f.lava = game.lavaNow();
       if (game.mixed) f.mixed = game.mixed;
+      if (game.bomb) f.bomb = { ...game.bomb };
+      if (game.night) f.night = game.night;
+      if (game.kings) f.kings = [...game.kings];
       if (game.kind === 'snow') f.icies = game.seats.filter((s) => s.icy && !game.standing(s)).map((s) => ({ ...s.icy, n: s.n, side: s.side }));
       if (this.lifts.length) f.lifts = this.lifts.map((s) => [s.y0, s.y1]);
       if (game.quest) f.quest = game.quest.still();
@@ -141,6 +144,9 @@
       if (game.zone) own('zoneNow', () => this.zone);
       if (game.towers) own('lavaNow', () => this.lava);
       if (game.mixed) own('mixed', game.mixed);
+      if (game.bomb) own('bomb', { ...game.bomb });
+      if (game.exhibits) own('night', clip.frames[0].night || 0);
+      if (game.kings) own('kings', [...game.kings]);
       if (game.kind === 'snow') own('icies', []);
       /* The job as it was back then: how far the bus was, which floor it was and what stood on it. */
       if (game.quest) { own('quest', Object.create(game.quest)); const { solids } = clip.frames[0].quest; if (solids) own('solids', solids); }
@@ -187,6 +193,9 @@
       g.flags = A.flags || []; if (A.traps) g.traps = A.traps;
       if (A.lava) this.lava = { ...A.lava, y: lerp(A.lava.y, B.lava.y, k) };
       if (A.mixed) g.mixed = A.mixed;
+      if (A.night) g.night = lerp(A.night, B.night || A.night, k);
+      if (A.bomb) g.bomb = A.bomb;
+      if (A.kings) g.kings = A.kings;
       if (A.icies) g.icies = A.icies;
       if (A.quest) { for (const x in A.quest) Object.defineProperty(g.quest, x, { value: A.quest[x], writable: true, configurable: true, enumerable: true }); if (A.quest.d !== undefined) { g.quest.d = lerp(A.quest.d, B.quest.d, k); g.quest.at = CS.BUS.pose(g.quest.d); } }
       if (A.zone) this.zone = { ...A.zone, r: lerp(A.zone.r, B.zone.r, k) };
